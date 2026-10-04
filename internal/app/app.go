@@ -21,29 +21,43 @@ type App struct {
 
 func New(c config.Config, l *log.Logger) (*App, error) {
 	if c.Database.Driver != "sqlite" {
-		return nil, fmt.Errorf("stage 2.1 supports sqlite only; configured: %s", c.Database.Driver)
+		return nil, fmt.Errorf("stage 2.2.1 supports sqlite only; configured: %s", c.Database.Driver)
 	}
-	s, err := sqlite.Open(c.Database.SQLite.Path)
+
+	s, err := sqlite.Open(c.Database.SQLite.Path, c.Bootstrap.SeedDemoData)
 	if err != nil {
 		return nil, err
 	}
+
 	h, err := web.NewHandler(c, l, s, service.NewDirectory(s))
 	if err != nil {
-		s.Close()
+		_ = s.Close()
 		return nil, err
 	}
-	return &App{&http.Server{Addr: c.Server.Address, Handler: h}, s}, nil
+
+	return &App{
+		server: &http.Server{Addr: c.Server.Address, Handler: h},
+		store:  s,
+	}, nil
 }
+
 func (a *App) ListenAndServe() error            { return a.server.ListenAndServe() }
 func (a *App) Shutdown(c context.Context) error { return a.server.Shutdown(c) }
 func (a *App) Close() error                     { return a.store.Close() }
+
 func NewLogger(c config.Config) (*log.Logger, func() error, error) {
 	if err := os.MkdirAll(c.Paths.Logs, 0755); err != nil {
 		return nil, nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(c.Paths.Logs, "application.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+
+	f, err := os.OpenFile(
+		filepath.Join(c.Paths.Logs, "application.log"),
+		os.O_CREATE|os.O_APPEND|os.O_WRONLY,
+		0644,
+	)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return log.New(io.MultiWriter(os.Stdout, f), "", log.LstdFlags|log.LUTC), f.Close, nil
 }

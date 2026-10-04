@@ -7,6 +7,9 @@ import (
 	"embed"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io/fs"
+	"sort"
 	"strings"
 	"time"
 
@@ -24,7 +27,7 @@ type Store struct {
 	db *sql.DB
 }
 
-func Open(path string) (*Store, error) {
+func Open(path string, seedDemoData bool) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
@@ -41,7 +44,13 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if err := s.seed(context.Background()); err != nil {
+	if seedDemoData {
+		if err := s.seed(context.Background()); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
+	if err := s.DeleteExpiredSessions(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -54,12 +63,68 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) migrate(ctx context.Context) error {
-	migration, err := migrationFS.ReadFile("migrations/000001_init.sql")
+	if _, err := s.db.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS schema_migrations (
+	version TEXT PRIMARY KEY,
+	applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`); err != nil {
+		return err
+	}
+
+	entries, err := fs.ReadDir(migrationFS, "migrations")
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, string(migration))
-	return err
+
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		var applied int
+		if err := s.db.QueryRowContext(
+			ctx,
+			"SELECT count(*) FROM schema_migrations WHERE version = ?",
+			name,
+		).Scan(&applied); err != nil {
+			return err
+		}
+		if applied > 0 {
+			continue
+		}
+
+		migration, err := migrationFS.ReadFile("migrations/" + name)
+		if err != nil {
+			return err
+		}
+
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+
+		if _, err = tx.ExecContext(ctx, string(migration)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("apply migration %s: %w", name, err)
+		}
+		if _, err = tx.ExecContext(
+			ctx,
+			"INSERT INTO schema_migrations(version) VALUES (?)",
+			name,
+		); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("record migration %s: %w", name, err)
+		}
+		if err = tx.Commit(); err != nil {
+			return fmt.Errorf("commit migration %s: %w", name, err)
+		}
+	}
+
+	return nil
 }
 
 func (s *Store) seed(ctx context.Context) error {
@@ -115,9 +180,9 @@ INSERT INTO company_memberships (user_id, company_id, role, status) VALUES
 (2, 1, 'employee', 'active');
 
 INSERT INTO employees (
-    id, user_id, company_id, first_name, last_name, middle_name,
-    position, city, internal_phone, mobile_phone, work_email,
-    primary_department_id, role, status, date_hired, version
+	id, user_id, company_id, first_name, last_name, middle_name,
+	position, city, internal_phone, mobile_phone, work_email,
+	primary_department_id, role, status, date_hired, version
 ) VALUES
 (1, 1, 1, 'Анна', 'Петрова', '', 'HR-менеджер', 'Владивосток', '101', '+7 900 000-00-01', 'admin@alpha.example', 1, 'company_admin', 'active', '2021-03-01', 1),
 (2, 2, 1, 'Иван', 'Петров', 'Алексеевич', 'Senior Go-разработчик', 'Владивосток', '205', '+7 900 000-00-02', 'ivan@alpha.example', 1, 'employee', 'active', '2021-03-01', 1),
@@ -148,7 +213,7 @@ func (s *Store) Authenticate(ctx context.Context, email, password string) (domai
 SELECT id, password_hash
 FROM users
 WHERE lower(email) = lower(?) AND status = 'active'
-`, email).Scan(&userID, &passwordHash)
+`, strings.TrimSpace(email)).Scan(&userID, &passwordHash)
 	if err != nil {
 		return domain.User{}, errors.New("invalid credentials")
 	}
@@ -209,6 +274,10 @@ ORDER BY m.company_id
 		return domain.User{}, err
 	}
 
+	if user.ActiveCompanyID == 0 {
+		return domain.User{}, errors.New("no active company membership")
+	}
+
 	return user, nil
 }
 
@@ -229,11 +298,26 @@ WHERE user_id = ? AND company_id = ? AND status = 'active'
 }
 
 func (s *Store) UpdateSessionCompany(ctx context.Context, token string, companyID int) error {
-	_, err := s.db.ExecContext(ctx, `
+	result, err := s.db.ExecContext(ctx, `
 UPDATE sessions
 SET active_company_id = ?
 WHERE token = ? AND expires_at > CURRENT_TIMESTAMP
 `, companyID, token)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("session not found or expired")
+	}
+	return nil
+}
+
+func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP")
 	return err
 }
 
@@ -242,15 +326,16 @@ func (s *Store) Directory(ctx context.Context, companyID int, query string) ([]d
 
 	rows, err := s.db.QueryContext(ctx, `
 SELECT
-    id, company_id, first_name, last_name, middle_name, position, city,
-    internal_phone, mobile_phone, work_email,
-    coalesce(personal_email, ''), show_personal_email,
-    coalesce(telegram_url, ''), coalesce(mattermost_url, ''),
-    primary_department_id, role, version, date_hired
+	id, company_id, first_name, last_name, middle_name, position, city,
+	internal_phone, mobile_phone, work_email,
+	CASE WHEN show_personal_email = 1 THEN coalesce(personal_email, '') ELSE '' END,
+	show_personal_email,
+	coalesce(telegram_url, ''), coalesce(mattermost_url, ''),
+	primary_department_id, role, version, date_hired
 FROM employees
 WHERE company_id = ?
-  AND status = 'active'
-  AND lower(last_name || ' ' || first_name || ' ' || middle_name || ' ' || position) LIKE ?
+	AND status = 'active'
+	AND lower(last_name || ' ' || first_name || ' ' || middle_name || ' ' || position) LIKE ?
 ORDER BY last_name, first_name
 `, companyID, like)
 	if err != nil {
@@ -334,34 +419,65 @@ WHERE company_id = ? AND status = 'active'
 }
 
 func (s *Store) Employee(ctx context.Context, companyID, employeeID int) (domain.Employee, error) {
-	employees, _, _, _, err := s.Directory(ctx, companyID, "")
+	var employee domain.Employee
+	var dateHired string
+
+	err := s.db.QueryRowContext(ctx, `
+SELECT
+	id, company_id, first_name, last_name, middle_name, position, city,
+	internal_phone, mobile_phone, work_email,
+	coalesce(personal_email, ''), show_personal_email,
+	coalesce(telegram_url, ''), coalesce(mattermost_url, ''),
+	primary_department_id, role, version, date_hired
+FROM employees
+WHERE id = ? AND company_id = ? AND status = 'active'
+`, employeeID, companyID).Scan(
+		&employee.ID,
+		&employee.CompanyID,
+		&employee.FirstName,
+		&employee.LastName,
+		&employee.MiddleName,
+		&employee.Position,
+		&employee.City,
+		&employee.InternalPhone,
+		&employee.MobilePhone,
+		&employee.WorkEmail,
+		&employee.PersonalEmail,
+		&employee.ShowPersonalEmail,
+		&employee.TelegramURL,
+		&employee.MattermostURL,
+		&employee.PrimaryDepartmentID,
+		&employee.Role,
+		&employee.Version,
+		&dateHired,
+	)
 	if err != nil {
 		return domain.Employee{}, err
 	}
-	for _, employee := range employees {
-		if employee.ID == employeeID {
-			return employee, nil
-		}
-	}
-	return domain.Employee{}, sql.ErrNoRows
+
+	employee.DateHired, _ = time.Parse("2006-01-02", dateHired)
+	return employee, nil
 }
 
 func (s *Store) UpdateOwnContacts(
 	ctx context.Context,
-	userID, employeeID int,
+	userID, companyID, employeeID int,
 	update repository.ContactUpdate,
 ) (domain.Employee, error) {
 	result, err := s.db.ExecContext(ctx, `
 UPDATE employees
 SET
-    mobile_phone = ?,
-    personal_email = ?,
-    show_personal_email = ?,
-    telegram_url = ?,
-    mattermost_url = ?,
-    version = version + 1,
-    updated_at = CURRENT_TIMESTAMP
-WHERE id = ? AND user_id = ? AND version = ?
+	mobile_phone = ?,
+	personal_email = ?,
+	show_personal_email = ?,
+	telegram_url = ?,
+	mattermost_url = ?,
+	version = version + 1,
+	updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+	AND user_id = ?
+	AND company_id = ?
+	AND version = ?
 `,
 		update.MobilePhone,
 		update.PersonalEmail,
@@ -370,6 +486,7 @@ WHERE id = ? AND user_id = ? AND version = ?
 		update.MattermostURL,
 		employeeID,
 		userID,
+		companyID,
 		update.Version,
 	)
 	if err != nil {
@@ -384,11 +501,6 @@ WHERE id = ? AND user_id = ? AND version = ?
 		return domain.Employee{}, errors.New("version conflict or forbidden")
 	}
 
-	var companyID int
-	if err := s.db.QueryRowContext(ctx, "SELECT company_id FROM employees WHERE id = ?", employeeID).Scan(&companyID); err != nil {
-		return domain.Employee{}, err
-	}
-
 	_, err = s.db.ExecContext(ctx, `
 INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
 VALUES (?, ?, ?, ?, ?, ?)
@@ -400,11 +512,16 @@ VALUES (?, ?, ?, ?, ?, ?)
 	return s.Employee(ctx, companyID, employeeID)
 }
 
-func (s *Store) CreateSession(ctx context.Context, userID, companyID int, token string) error {
+func (s *Store) CreateSession(
+	ctx context.Context,
+	userID, companyID int,
+	token string,
+	ttl time.Duration,
+) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO sessions (token, user_id, active_company_id, expires_at)
 VALUES (?, ?, ?, ?)
-`, token, userID, companyID, time.Now().UTC().Add(8*time.Hour))
+`, token, userID, companyID, time.Now().UTC().Add(ttl))
 	return err
 }
 
@@ -425,6 +542,11 @@ WHERE token = ? AND expires_at > CURRENT_TIMESTAMP
 	if err != nil {
 		return domain.User{}, err
 	}
+
+	if err := s.SetActiveCompany(ctx, user.ID, activeCompanyID); err != nil {
+		return domain.User{}, err
+	}
+
 	user.ActiveCompanyID = activeCompanyID
 	return user, nil
 }

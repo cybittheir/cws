@@ -1,1 +1,48 @@
-const chosen=new Set(),people=[...document.querySelectorAll('.person')],count=document.getElementById('count'),send=document.getElementById('send');function draw(){if(!count)return;people.forEach(x=>x.checked=chosen.has(x.closest('tr').dataset.id));count.textContent=`Выбрано: ${chosen.size}`;send.disabled=!chosen.size}people.forEach(x=>x.onchange=e=>{const id=e.target.closest('tr').dataset.id;e.target.checked?chosen.add(id):chosen.delete(id);draw()});document.querySelectorAll('[data-group],.all-group').forEach(x=>x.onclick=e=>{if(x.classList.contains('all-group'))e.preventDefault();document.querySelectorAll(`[data-group-row="${x.dataset.group}"]`).forEach(r=>chosen.add(r.dataset.id));draw()});document.getElementById('all')?.addEventListener('change',e=>people.forEach(x=>{const id=x.closest('tr').dataset.id;e.target.checked?chosen.add(id):chosen.delete(id);draw()}));send?.addEventListener('click',()=>alert(`Выбрано: ${chosen.size}. Рассылки появятся на этапе 4.`));
+(() => {
+  const selected = new Set();
+  const people = [...document.querySelectorAll(".person")];
+  const count = document.getElementById("count");
+
+  function draw() {
+    people.forEach((checkbox) => {
+      checkbox.checked = selected.has(checkbox.closest("tr").dataset.id);
+    });
+
+    if (count) {
+      count.textContent = `Выбрано: ${selected.size}`;
+    }
+  }
+
+  people.forEach((checkbox) => {
+    checkbox.addEventListener("change", (event) => {
+      const id = event.target.closest("tr").dataset.id;
+      if (event.target.checked) {
+        selected.add(id);
+      } else {
+        selected.delete(id);
+      }
+      draw();
+    });
+  });
+
+  document.querySelectorAll("[data-group]").forEach((control) => {
+    control.addEventListener("click", () => {
+      const groupID = control.dataset.group;
+      const rows = [...document.querySelectorAll(`[data-group-row="${groupID}"]`)];
+      const shouldSelect = control.matches("input") ? control.checked : true;
+
+      rows.forEach((row) => {
+        const id = row.dataset.id;
+        if (shouldSelect) {
+          selected.add(id);
+        } else {
+          selected.delete(id);
+        }
+      });
+
+      draw();
+    });
+  });
+
+  draw();
+})();

@@ -1,1 +1,25 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="/static/styles.css"><title>Профиль</title></head><body class="simple"><main><a href="/directory">← Справочник</a><h1>{{.Employee.FullName}}</h1><section class="profile-card"><p><b>Должность:</b> {{.Employee.Position}}</p><p><b>Рабочий email:</b> {{.Employee.WorkEmail}}</p><p><b>Мобильный:</b> {{.Employee.MobilePhone}}</p><p><b>Внутренний:</b> {{.Employee.InternalPhone}}</p><p><b>Принят:</b> {{.Employee.DateHired.Format "02.01.2006"}}</p><a class="primary" href="/profile/edit">Изменить свои контакты</a></section></main></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/styles.css">
+  <title>{{.Title}}</title>
+</head>
+<body class="simple">
+  <main>
+    <a href="/directory">← Справочник</a>
+    <h1>{{.Employee.FullName}}</h1>
+    {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+    <section class="profile-card">
+      <p><b>Должность:</b> {{.Employee.Position}}</p>
+      <p><b>Рабочий email:</b> <a href="mailto:{{.Employee.WorkEmail}}">{{.Employee.WorkEmail}}</a></p>
+      <p><b>Личный email:</b> {{if .Employee.PersonalEmail}}<a href="mailto:{{.Employee.PersonalEmail}}">{{.Employee.PersonalEmail}}</a>{{else}}Не указан{{end}}</p>
+      <p><b>Мобильный:</b> {{.Employee.MobilePhone}}</p>
+      <p><b>Внутренний:</b> {{.Employee.InternalPhone}}</p>
+      <p><b>Принят:</b> {{.Employee.DateHired.Format "02.01.2006"}}</p>
+      <a class="primary" href="/profile/edit">Изменить свои контакты</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,8 +1,10 @@
-# Corporate Workspace — этап 2.1
+# Corporate Workspace — Stage 2.2.1
 
-Эта поставка заменяет демонстрационное хранение в памяти на **реальную SQLite-базу**. Данные, профили, серверные сессии и аудит переживают перезапуск приложения.
+Stage 2.2.1 is a compatible stabilization update for the SQLite-based Stage 2.1 release.
+Profiles, server-side sessions, audit data and existing SQLite data survive application
+restart and update.
 
-## Быстрый запуск
+## Quick start
 
 ```bash
 go mod tidy
@@ -10,33 +12,36 @@ go fmt ./...
 go run ./cmd/server
 ```
 
-Откройте http://localhost:8080
+Open http://localhost:8080.
 
-При первом старте создаётся `data/corporate-workspace.db`, применяются встроенные миграции и записываются демонстрационные данные.
+On the first start, the application creates `data/corporate-workspace.db`, applies
+embedded migrations and, when `bootstrap.seed_demo_data` is enabled, creates demo data.
 
-## Учётные записи
+## Demo access
 
-- `admin@alpha.example` / `demo` — две компании.
-- `ivan@alpha.example` / `demo` — одна компания.
+- `admin@alpha.example` / `demo` — access to two companies.
+- `ivan@alpha.example` / `demo` — access to one company.
 
-## Реализовано
+## Stage 2.2.1 highlights
 
-- SQLite через CGo-free драйвер `modernc.org/sqlite`;
-- SQL-схема встроена в бинарник через `go:embed`;
-- автоматическое создание схемы и начальных демонстрационных данных;
-- bcrypt-хеширование демо-пароля;
-- непрозрачная случайная серверная сессия в таблице `sessions`;
-- хранение активной компании в серверной сессии;
-- выход отзывает сессию;
-- реальные чтение справочника и обновление своих контактов;
-- optimistic locking и аудит изменения контактов;
-- исправленный шаблон вложенного `range` (`{{$department := .}}`).
+- Embedded migration history in `schema_migrations`.
+- Automatic Stage 2.1 to Stage 2.2.1 SQLite upgrade without deleting the database.
+- Server-side session cleanup and configurable TTL.
+- POST-only active-company switch with membership verification.
+- Optimistic locking and audit records for contact changes.
+- Personal email visibility respected by the directory.
+- Safer login, profile and external-link handling.
 
-## Ограничения
+## Configuration
 
-На этом этапе поддерживается только SQLite. Конфигурация PostgreSQL/MySQL сохраняется как будущая точка расширения. MFA, CRUD сотрудников, импорт, SIP-каталог, рассылки и календарь ещё не реализованы.
+`security.session_ttl_seconds` defaults to `28800` seconds if it is missing from an
+existing configuration file. For local HTTP development keep `cookie_secure` set to
+`false`; set it to `true` behind HTTPS.
 
-## Проверка
+`bootstrap.seed_demo_data` controls whether an empty database receives demo users.
+It does not alter a database that already contains users.
+
+## Verification
 
 ```bash
 go vet ./...
@@ -44,4 +49,4 @@ go test ./...
 go build ./cmd/server
 ```
 
-Чтобы начать заново с демонстрационными данными, остановите сервер и удалите файл `data/corporate-workspace.db`.
+See `UPGRADE_FROM_STAGE_2_1.md` for update and rollback steps.
