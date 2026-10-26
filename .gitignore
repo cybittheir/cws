@@ -1,5 +1,8 @@
 bin/
 *.exe
+*.bak
+*.go.old
+*.old
 config/config.json
 data/
 logs/
