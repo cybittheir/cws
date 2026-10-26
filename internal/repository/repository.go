@@ -18,7 +18,25 @@ type Store interface {
 	Employee(context.Context, int, int) (domain.Employee, error)
 	UpdateOwnContacts(context.Context, int, int, int, ContactUpdate) (domain.Employee, error)
 
-	CreateSession(context.Context, int, int, string, time.Duration) error
+	// Accounts returns user, employee and membership data scoped to one company.
+	Accounts(context.Context, int) ([]domain.Account, error)
+	Account(context.Context, int, int) (domain.Account, error)
+
+	// CreateAccount creates a user, membership and employee record atomically.
+	// passwordHash must be bcrypt output; plain-text passwords are never stored.
+	CreateAccount(context.Context, int, int, domain.AccountInput, string) (domain.Account, error)
+
+	// UpdateAccount changes employee and membership data and records its actor.
+	UpdateAccount(context.Context, int, int, int, domain.AccountInput) (domain.Account, error)
+
+	// ResetAccountPassword replaces a bcrypt hash, revokes sessions and records its actor.
+	ResetAccountPassword(context.Context, int, int, int, string) error
+
+	// DeactivateAccount disables a membership, revokes company sessions and records its actor.
+	DeactivateAccount(context.Context, int, int, int) error
+
+	CreateSession(context.Context, int, int, string, string, time.Duration) error
+	CSRFToken(context.Context, string) (string, error)
 	Session(context.Context, string) (domain.User, error)
 	DeleteSession(context.Context, string) error
 

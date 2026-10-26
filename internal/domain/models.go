@@ -20,12 +20,14 @@ type User struct {
 	Theme           string
 	Memberships     []Membership
 }
+
 type Membership struct {
 	CompanyID   int
 	CompanyName string
 	Role        Role
 	Active      bool
 }
+
 type Employee struct {
 	ID                                                                                                                                int
 	CompanyID                                                                                                                         int
@@ -49,4 +51,53 @@ type Department struct {
 	CompanyID int
 	Path      string
 	SortOrder int
+}
+
+// Account is the administrative representation of a user in one company.
+// A user can have a different membership role and status in another company.
+type Account struct {
+	UserID            int
+	EmployeeID        int
+	CompanyID         int
+	Email             string
+	FirstName         string
+	LastName          string
+	MiddleName        string
+	FullName          string
+	Position          string
+	City              string
+	WorkEmail         string
+	InternalPhone     string
+	MobilePhone       string
+	PersonalEmail     string
+	ShowPersonalEmail bool
+	TelegramURL       string
+	MattermostURL     string
+	DepartmentID      int
+	Department        string
+	Role              Role
+	Active            bool
+}
+
+// AccountInput contains the allowed administrator-managed fields.
+// Password is accepted only while creating a user or resetting a password.
+// It must be converted to a bcrypt hash before database storage.
+type AccountInput struct {
+	Email             string
+	FirstName         string
+	LastName          string
+	MiddleName        string
+	Position          string
+	City              string
+	WorkEmail         string
+	InternalPhone     string
+	MobilePhone       string
+	PersonalEmail     string
+	ShowPersonalEmail bool
+	TelegramURL       string
+	MattermostURL     string
+	DepartmentID      int
+	Role              Role
+	Active            bool
+	Password          string
 }

@@ -2,11 +2,14 @@ package http
 
 import (
 	"context"
+	"corporate-workspace/internal/access"
 	"corporate-workspace/internal/config"
 	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/repository"
 	sqlstore "corporate-workspace/internal/repository/sqlite"
 	"corporate-workspace/internal/service"
+	"crypto/subtle"
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -25,26 +28,37 @@ import (
 var assets embed.FS
 
 type Handler struct {
-	cfg    config.Config
-	logger *log.Logger
-	t      *template.Template
-	store  repository.Store
-	dir    *service.DirectoryService
+	cfg      config.Config
+	logger   *log.Logger
+	t        *template.Template
+	store    repository.Store
+	dir      *service.DirectoryService
+	accounts *service.AccountService
 }
 
 type Page struct {
-	Title         string
-	User          domain.User
-	Employees     []domain.Employee
-	Departments   []domain.Department
-	Total, Cities int
-	Employee      *domain.Employee
-	Error         string
-	Notice        string
-	Query         string
+	Title             string
+	User              domain.User
+	Employees         []domain.Employee
+	Departments       []domain.Department
+	Accounts          []domain.Account
+	Account           *domain.Account
+	AvailableRoles    []domain.Role
+	Total, Cities     int
+	Employee          *domain.Employee
+	Error             string
+	Notice            string
+	Query             string
+	FormAction        string
+	SubmitLabel       string
+	TemporaryPassword string
+	CSRFToken         string
+	CanManageAccounts bool
 }
 
 type userKey struct{}
+
+type csrfKey struct{}
 
 func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
 	t, err := template.ParseFS(assets, "web/templates/*.html")
@@ -52,7 +66,15 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 		return nil, err
 	}
 
-	h := &Handler{cfg: c, logger: l, t: t, store: s, dir: d}
+	h := &Handler{
+		cfg:      c,
+		logger:   l,
+		t:        t,
+		store:    s,
+		dir:      d,
+		accounts: service.NewAccountService(s),
+	}
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /", h.home)
@@ -61,10 +83,18 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 	mux.HandleFunc("POST /logout", h.logout)
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
-	mux.HandleFunc("POST /switch-company", h.auth(h.switchCompany))
+	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
 	mux.HandleFunc("GET /profile", h.auth(h.profile))
 	mux.HandleFunc("GET /profile/edit", h.auth(h.edit))
-	mux.HandleFunc("POST /profile/edit", h.auth(h.update))
+	mux.HandleFunc("POST /profile/edit", h.auth(h.csrf(h.update)))
+
+	mux.HandleFunc("GET /accounts", h.auth(h.accountsList))
+	mux.HandleFunc("GET /accounts/new", h.auth(h.accountNew))
+	mux.HandleFunc("GET /accounts/{id}/edit", h.auth(h.accountEdit))
+	mux.HandleFunc("POST /accounts/new", h.auth(h.csrf(h.accountCreate)))
+	mux.HandleFunc("POST /accounts/{id}/edit", h.auth(h.csrf(h.accountUpdate)))
+	mux.HandleFunc("POST /accounts/{id}/reset-password", h.auth(h.csrf(h.accountResetPassword)))
+	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
 
 	mux.HandleFunc("GET /healthz", h.health)
 
@@ -89,7 +119,7 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
 	h.render(w, http.StatusOK, "login.html", Page{Title: "Вход"})
 }
 
@@ -116,8 +146,14 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	csrfToken, err := sqlstore.NewToken()
+	if err != nil {
+		http.Error(w, "session error", http.StatusInternalServerError)
+		return
+	}
+
 	ttl := time.Duration(h.cfg.Security.SessionTTLSeconds) * time.Second
-	if err := h.store.CreateSession(r.Context(), u.ID, u.ActiveCompanyID, token, ttl); err != nil {
+	if err := h.store.CreateSession(r.Context(), u.ID, u.ActiveCompanyID, token, csrfToken, ttl); err != nil {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
@@ -163,21 +199,57 @@ func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
 
 		u, err := h.store.Session(r.Context(), c.Value)
 		if err != nil {
-			http.SetCookie(w, &http.Cookie{
-				Name:     "cw_session",
-				Value:    "",
-				Path:     "/",
-				MaxAge:   -1,
-				HttpOnly: true,
-				SameSite: http.SameSiteLaxMode,
-				Secure:   h.cfg.Security.CookieSecure,
-			})
+			h.clearSessionCookie(w)
 			http.Redirect(w, r, "/login", http.StatusFound)
 			return
 		}
 
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+		csrfToken, err := h.store.CSRFToken(r.Context(), c.Value)
+		if err != nil {
+			h.logger.Printf("load csrf token: %v", err)
+			http.Error(w, "session error", http.StatusInternalServerError)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), userKey{}, u)
+		ctx = context.WithValue(ctx, csrfKey{}, csrfToken)
+		next(w, r.WithContext(ctx))
 	}
+}
+
+func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		expected, ok := r.Context().Value(csrfKey{}).(string)
+		if !ok || expected == "" {
+			http.Error(w, msgCSRFTokenMissing, http.StatusForbidden)
+			return
+		}
+
+		submitted := r.FormValue("csrf_token")
+		if submitted == "" || subtle.ConstantTimeCompare([]byte(submitted), []byte(expected)) != 1 {
+			http.Error(w, msgCSRFTokenInvalid, http.StatusForbidden)
+			return
+		}
+
+		next(w, r)
+	}
+}
+
+func (h *Handler) csrfToken(r *http.Request) string {
+	token, _ := r.Context().Value(csrfKey{}).(string)
+	return token
+}
+
+func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "cw_session",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   h.cfg.Security.CookieSecure,
+	})
 }
 
 func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
@@ -186,18 +258,21 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 
 	employees, departments, total, cities, err := h.dir.List(r.Context(), u.ActiveCompanyID, query)
 	if err != nil {
+		h.logger.Printf("load directory: %v", err)
 		http.Error(w, "directory error", http.StatusInternalServerError)
 		return
 	}
 
 	h.render(w, http.StatusOK, "directory.html", Page{
-		Title:       "Справочник сотрудников",
-		User:        u,
-		Employees:   employees,
-		Departments: departments,
-		Total:       total,
-		Cities:      cities,
-		Query:       query,
+		Title:             msgDirectoryTitle,
+		User:              u,
+		Employees:         employees,
+		Departments:       departments,
+		Total:             total,
+		Cities:            cities,
+		Query:             query,
+		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(u),
 	})
 }
 
@@ -212,19 +287,20 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 
 	notice := ""
 	if r.URL.Query().Get("saved") == "1" {
-		notice = "Контакты сохранены."
+		notice = msgContactsSaved
 	}
 
 	h.render(w, http.StatusOK, "profile.html", Page{
-		Title:    "Мой профиль",
-		User:     u,
-		Employee: &employee,
-		Notice:   notice,
+		Title:     msgProfileTitle,
+		User:      u,
+		Employee:  &employee,
+		Notice:    notice,
+		CSRFToken: h.csrfToken(r),
 	})
 }
 
 func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
-	h.profileTemplate(w, r, "profile_edit.html", "Изменить контакты", "")
+	h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, "")
 }
 
 func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
@@ -237,10 +313,11 @@ func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, 
 	}
 
 	h.render(w, http.StatusOK, name, Page{
-		Title:    title,
-		User:     u,
-		Employee: &employee,
-		Error:    message,
+		Title:     title,
+		User:      u,
+		Employee:  &employee,
+		Error:     message,
+		CSRFToken: h.csrfToken(r),
 	})
 }
 
@@ -249,7 +326,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 
 	version, err := strconv.Atoi(r.FormValue("version"))
 	if err != nil || version < 1 {
-		h.profileTemplate(w, r, "profile_edit.html", "Изменить контакты", "Данные не сохранены: некорректная версия записи.")
+		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgInvalidContactVersion)
 		return
 	}
 
@@ -259,16 +336,17 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		ShowPersonalEmail: r.FormValue("show_personal_email") != "",
 		TelegramURL:       strings.TrimSpace(r.FormValue("telegram_url")),
 		MattermostURL:     strings.TrimSpace(r.FormValue("mattermost_url")),
+		Version:           version,
 	}
 
 	if message := validateContactUpdate(update); message != "" {
-		h.profileTemplate(w, r, "profile_edit.html", "Изменить контакты", message)
+		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, message)
 		return
 	}
 
 	_, err = h.dir.Update(r.Context(), u.ID, u.ActiveCompanyID, u.ID, update)
 	if err != nil {
-		h.profileTemplate(w, r, "profile_edit.html", "Изменить контакты", "Данные не сохранены: запись изменилась в другой вкладке или доступ запрещён.")
+		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgContactsSaveFailed)
 		return
 	}
 
@@ -303,6 +381,312 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/directory", http.StatusSeeOther)
 }
 
+func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	accounts, err := h.accounts.List(r.Context(), u)
+	if err != nil {
+		h.accountError(w, err)
+		return
+	}
+
+	h.render(w, http.StatusOK, "accounts.html", Page{
+		Title:             msgAccountsTitle,
+		User:              u,
+		Accounts:          accounts,
+		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: true,
+	})
+}
+
+func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+	if !h.canManageAccounts(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load departments for account form: %v", err)
+		http.Error(w, "departments error", http.StatusInternalServerError)
+		return
+	}
+
+	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
+	h.render(w, http.StatusOK, "account_form.html", Page{
+		Title:          msgAccountNewTitle,
+		User:           u,
+		Account:        account,
+		Departments:    departments,
+		AvailableRoles: h.availableRoles(u),
+		FormAction:     "/accounts/new",
+		SubmitLabel:    msgAccountCreateSubmit,
+		CSRFToken:      h.csrfToken(r),
+	})
+}
+
+func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	targetUserID, err := accountIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	account, err := h.accounts.Get(r.Context(), u, targetUserID)
+	if err != nil {
+		h.accountError(w, err)
+		return
+	}
+
+	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load departments for account form: %v", err)
+		http.Error(w, "departments error", http.StatusInternalServerError)
+		return
+	}
+
+	notice := ""
+	if r.URL.Query().Get("updated") == "1" {
+		notice = msgAccountUpdated
+	}
+
+	h.render(w, http.StatusOK, "account_form.html", Page{
+		Title:          msgAccountEditTitle,
+		User:           u,
+		Account:        &account,
+		Departments:    departments,
+		AvailableRoles: h.availableRoles(u),
+		FormAction:     "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
+		SubmitLabel:    msgAccountUpdateSubmit,
+		Notice:         notice,
+		CSRFToken:      h.csrfToken(r),
+	})
+}
+
+func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	input, err := accountInputFromForm(r)
+	if err != nil {
+		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/new", msgAccountCreateSubmit)
+		return
+	}
+
+	account, temporaryPassword, err := h.accounts.Create(r.Context(), u, input)
+	if err != nil {
+		h.accountFormError(w, r, u, nil, accountUserMessage(err), "/accounts/new", msgAccountCreateSubmit)
+		return
+	}
+
+	h.render(w, http.StatusOK, "account_password.html", Page{
+		Title:             msgAccountCreatedTitle,
+		User:              u,
+		Account:           &account,
+		Notice:            msgAccountCreated,
+		TemporaryPassword: temporaryPassword,
+		CSRFToken:         h.csrfToken(r),
+	})
+}
+
+func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	targetUserID, err := accountIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	input, err := accountInputFromForm(r)
+	if err != nil {
+		h.accountFormError(w, r, u, &targetUserID, err.Error(), "/accounts/"+strconv.Itoa(targetUserID)+"/edit", msgAccountUpdateSubmit)
+		return
+	}
+
+	if _, err := h.accounts.Update(r.Context(), u, targetUserID, input); err != nil {
+		h.accountFormError(w, r, u, &targetUserID, accountUserMessage(err), "/accounts/"+strconv.Itoa(targetUserID)+"/edit", msgAccountUpdateSubmit)
+		return
+	}
+
+	http.Redirect(w, r, "/accounts/"+strconv.Itoa(targetUserID)+"/edit?updated=1", http.StatusSeeOther)
+}
+
+func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	targetUserID, err := accountIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	temporaryPassword, err := h.accounts.ResetPassword(r.Context(), u, targetUserID)
+	if err != nil {
+		h.accountError(w, err)
+		return
+	}
+
+	account, err := h.accounts.Get(r.Context(), u, targetUserID)
+	if err != nil {
+		h.accountError(w, err)
+		return
+	}
+
+	h.render(w, http.StatusOK, "account_password.html", Page{
+		Title:             msgPasswordResetTitle,
+		User:              u,
+		Account:           &account,
+		Notice:            msgPasswordReset,
+		TemporaryPassword: temporaryPassword,
+		CSRFToken:         h.csrfToken(r),
+	})
+}
+
+func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	targetUserID, err := accountIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if err := h.accounts.Deactivate(r.Context(), u, targetUserID); err != nil {
+		h.accountError(w, err)
+		return
+	}
+
+	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
+}
+
+func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+	_, departments, _, _, err := h.dir.List(ctx, companyID, "")
+	return departments, err
+}
+
+func (h *Handler) canManageAccounts(u domain.User) bool {
+	for _, membership := range u.Memberships {
+		if membership.CompanyID == u.ActiveCompanyID && membership.Active {
+			return access.CanViewAccounts(membership.Role)
+		}
+	}
+	return false
+}
+
+func (h *Handler) availableRoles(u domain.User) []domain.Role {
+	var actorRole domain.Role
+	for _, membership := range u.Memberships {
+		if membership.CompanyID == u.ActiveCompanyID && membership.Active {
+			actorRole = membership.Role
+			break
+		}
+	}
+
+	candidates := []domain.Role{
+		domain.RoleSystemAdmin,
+		domain.RoleCompanyAdmin,
+		domain.RoleHR,
+		domain.RoleDepartmentManager,
+		domain.RoleEmployee,
+	}
+
+	var roles []domain.Role
+	for _, candidate := range candidates {
+		if access.CanAssignRole(actorRole, candidate) {
+			roles = append(roles, candidate)
+		}
+	}
+	return roles
+}
+
+func accountIDFromPath(r *http.Request) (int, error) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id < 1 {
+		return 0, errors.New("invalid account id")
+	}
+	return id, nil
+}
+
+func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
+	departmentID, err := strconv.Atoi(r.FormValue("department_id"))
+	if err != nil || departmentID < 0 {
+		return domain.AccountInput{}, errors.New(msgInvalidDepartment)
+	}
+
+	return domain.AccountInput{
+		Email:             strings.TrimSpace(r.FormValue("email")),
+		FirstName:         strings.TrimSpace(r.FormValue("first_name")),
+		LastName:          strings.TrimSpace(r.FormValue("last_name")),
+		MiddleName:        strings.TrimSpace(r.FormValue("middle_name")),
+		Position:          strings.TrimSpace(r.FormValue("position")),
+		City:              strings.TrimSpace(r.FormValue("city")),
+		WorkEmail:         strings.TrimSpace(r.FormValue("work_email")),
+		InternalPhone:     strings.TrimSpace(r.FormValue("internal_phone")),
+		MobilePhone:       strings.TrimSpace(r.FormValue("mobile_phone")),
+		PersonalEmail:     strings.TrimSpace(r.FormValue("personal_email")),
+		ShowPersonalEmail: r.FormValue("show_personal_email") != "",
+		TelegramURL:       strings.TrimSpace(r.FormValue("telegram_url")),
+		MattermostURL:     strings.TrimSpace(r.FormValue("mattermost_url")),
+		DepartmentID:      departmentID,
+		Role:              domain.Role(r.FormValue("role")),
+		Active:            r.FormValue("active") != "",
+	}, nil
+}
+
+func (h *Handler) accountFormError(
+	w http.ResponseWriter,
+	r *http.Request,
+	u domain.User,
+	targetUserID *int,
+	message, action, submitLabel string,
+) {
+	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load departments for account form error: %v", err)
+		http.Error(w, "departments error", http.StatusInternalServerError)
+		return
+	}
+
+	var account *domain.Account
+	if targetUserID != nil {
+		loaded, err := h.accounts.Get(r.Context(), u, *targetUserID)
+		if err == nil {
+			account = &loaded
+		}
+	}
+	if account == nil {
+		account = &domain.Account{Active: true, Role: domain.RoleEmployee}
+	}
+
+	h.render(w, http.StatusBadRequest, "account_form.html", Page{
+		Title:          "Учётная запись",
+		User:           u,
+		Account:        account,
+		Departments:    departments,
+		AvailableRoles: h.availableRoles(u),
+		FormAction:     action,
+		SubmitLabel:    submitLabel,
+		Error:          message,
+		CSRFToken:      h.csrfToken(r),
+	})
+}
+
+func (h *Handler) accountError(w http.ResponseWriter, err error) {
+	if errors.Is(err, service.ErrAccountForbidden) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, nil)
+		return
+	}
+	h.logger.Printf("account handler: %v", err)
+	http.Error(w, "account error", http.StatusInternalServerError)
+}
+
 func (h *Handler) currentUser(r *http.Request) domain.User {
 	return r.Context().Value(userKey{}).(domain.User)
 }
@@ -327,15 +711,15 @@ func (h *Handler) log(next http.Handler) http.Handler {
 func validateContactUpdate(update repository.ContactUpdate) string {
 	if update.PersonalEmail != "" {
 		if _, err := mail.ParseAddress(update.PersonalEmail); err != nil {
-			return "Данные не сохранены: укажите корректный личный email."
+			return msgInvalidPersonalEmail
 		}
 	}
 
 	if err := validateExternalURL(update.TelegramURL, true); err != nil {
-		return "Данные не сохранены: Telegram-ссылка должна начинаться с https://t.me/ или tg://."
+		return msgInvalidTelegramURL
 	}
 	if err := validateExternalURL(update.MattermostURL, false); err != nil {
-		return "Данные не сохранены: ссылка Mattermost должна начинаться с https://."
+		return msgInvalidMattermostURL
 	}
 
 	return ""

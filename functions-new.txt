@@ -1,0 +1,35 @@
+63:func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
+110:func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
+114:func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+122:func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
+126:func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+174:func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+192:func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
+220:func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
+238:func (h *Handler) csrfToken(r *http.Request) string {
+243:func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+255:func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
+279:func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
+302:func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
+306:func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
+324:func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+356:func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
+384:func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
+402:func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
+429:func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
+469:func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
+494:func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
+517:func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
+548:func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
+565:func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+570:func (h *Handler) canManageAccounts(u domain.User) bool {
+579:func (h *Handler) availableRoles(u domain.User) []domain.Role {
+605:func accountIDFromPath(r *http.Request) (int, error) {
+613:func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
+639:func (h *Handler) accountFormError(
+677:func (h *Handler) accountError(w http.ResponseWriter, err error) {
+690:func (h *Handler) currentUser(r *http.Request) domain.User {
+694:func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+703:func (h *Handler) log(next http.Handler) http.Handler {
+711:func validateContactUpdate(update repository.ContactUpdate) string {
+728:func validateExternalURL(raw string, telegram bool) error {

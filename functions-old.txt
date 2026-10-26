@@ -1,0 +1,104 @@
+63:func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
+111:func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
+115:func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+123:func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
+127:func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+175:func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+193:func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
+228:func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
+246:func (h *Handler) csrfToken(r *http.Request) string {
+251:func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
+274:func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
+297:func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
+301:func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
+319:func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+350:func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
+378:func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
+396:func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
+423:func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
+522:func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
+569:func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
+573:func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+581:func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
+585:func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+633:func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+651:func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
+679:func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
+697:func (h *Handler) csrfToken(r *http.Request) string {
+702:func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+714:func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
+738:func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
+761:func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
+765:func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
+783:func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+815:func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
+843:func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
+861:func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
+888:func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
+928:func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
+953:func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
+976:func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
+1007:func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
+1024:func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+1029:func (h *Handler) canManageAccounts(u domain.User) bool {
+1038:func (h *Handler) availableRoles(u domain.User) []domain.Role {
+1064:func accountIDFromPath(r *http.Request) (int, error) {
+1072:func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
+1098:func (h *Handler) accountFormError(
+1136:func (h *Handler) accountError(w http.ResponseWriter, err error) {
+1149:func (h *Handler) currentUser(r *http.Request) domain.User {
+1153:func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+1162:func (h *Handler) log(next http.Handler) http.Handler {
+1170:func validateContactUpdate(update repository.ContactUpdate) string {
+1187:func validateExternalURL(raw string, telegram bool) error {
+1274:func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
+1321:func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
+1325:func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+1333:func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
+1337:func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+1385:func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+1403:func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
+1431:func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
+1449:func (h *Handler) csrfToken(r *http.Request) string {
+1454:func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+1466:func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
+1490:func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
+1513:func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
+1517:func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
+1535:func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+1567:func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
+1595:func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
+1613:func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
+1640:func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
+1680:func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
+1705:func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
+1728:func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
+1759:func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
+1776:func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+1781:func (h *Handler) canManageAccounts(u domain.User) bool {
+1790:func (h *Handler) availableRoles(u domain.User) []domain.Role {
+1816:func accountIDFromPath(r *http.Request) (int, error) {
+1824:func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
+1850:func (h *Handler) accountFormError(
+1888:func (h *Handler) accountError(w http.ResponseWriter, err error) {
+1901:func (h *Handler) currentUser(r *http.Request) domain.User {
+1905:func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+1914:func (h *Handler) log(next http.Handler) http.Handler {
+1922:func validateContactUpdate(update repository.ContactUpdate) string {
+1939:func validateExternalURL(raw string, telegram bool) error {
+1967:func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
+1991:func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
+2014:func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
+2044:func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
+2061:func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
+2087:func (h *Handler) accountFormError(
+2125:func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+2130:func (h *Handler) canManageAccounts(u domain.User) bool {
+2139:func (h *Handler) availableRoles(u domain.User) []domain.Role {
+2165:func accountIDFromPath(r *http.Request) (int, error) {
+2173:func (h *Handler) accountError(w http.ResponseWriter, err error) {
+2186:func (h *Handler) currentUser(r *http.Request) domain.User {
+2190:func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+2199:func (h *Handler) log(next http.Handler) http.Handler {
+2207:func validateContactUpdate(update repository.ContactUpdate) string {
+2224:func validateExternalURL(raw string, telegram bool) error {

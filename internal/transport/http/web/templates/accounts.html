@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/styles.css">
+  <title>{{.Title}}</title>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand">◫ Workspace</div>
+
+      {{if gt (len .User.Memberships) 1}}
+      <div class="company">
+        <small>КОМПАНИЯ</small>
+        <form method="post" action="/switch-company">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <select name="company_id" onchange="this.form.requestSubmit()">
+            {{range .User.Memberships}}
+            {{if .Active}}
+            <option value="{{.CompanyID}}" {{if eq .CompanyID $.User.ActiveCompanyID}}selected{{end}}>{{.CompanyName}}</option>
+            {{end}}
+            {{end}}
+          </select>
+          <noscript><button class="secondary" type="submit">Выбрать</button></noscript>
+        </form>
+      </div>
+      {{else}}
+      {{range .User.Memberships}}
+      {{if .Active}}<div class="company-name">{{.CompanyName}}</div>{{end}}
+      {{end}}
+      {{end}}
+
+      <nav>
+        <a href="/directory">♧ Справочник</a>
+        <a href="/profile">◉ Мой профиль</a>
+        <a class="active" href="/accounts">⚙ Учётные записи</a>
+      </nav>
+
+      <form class="logout" method="post" action="/logout">
+        <button type="submit">Выйти</button>
+      </form>
+    </aside>
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>АКТИВНАЯ КОМПАНИЯ</p>
+          <h1>Учётные записи</h1>
+        </div>
+        <a class="primary" href="/accounts/new">+ Создать учётную запись</a>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Сотрудник</th>
+              <th scope="col">Email</th>
+              <th scope="col">Должность</th>
+              <th scope="col">Подразделение</th>
+              <th scope="col">Роль</th>
+              <th scope="col">Статус</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Accounts}}
+            <tr>
+              <td><b>{{.FullName}}</b></td>
+              <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>
+              <td>{{.Position}}</td>
+              <td>{{if .Department}}{{.Department}}{{else}}—{{end}}</td>
+              <td>{{.Role}}</td>
+              <td>
+                {{if .Active}}
+                <span class="status status-active">Активна</span>
+                {{else}}
+                <span class="status status-inactive">Отключена</span>
+                {{end}}
+              </td>
+              <td><a class="secondary compact" href="/accounts/{{.UserID}}/edit">Изменить</a></td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="7" class="empty">В этой компании пока нет учётных записей.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

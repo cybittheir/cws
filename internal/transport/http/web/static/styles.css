@@ -55,3 +55,145 @@ th{background:#f8fafc;color:#6c7b91;font-size:11px;text-transform:uppercase}
   .selection>*{display:block;margin:8px 0}
   table{min-width:700px}
 }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 23px;
+}
+
+.page-header h1 {
+  margin-bottom: 0;
+}
+
+.compact {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.status-active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.empty {
+  color: #6c7b91;
+  text-align: center;
+}
+
+.account-form {
+  max-width: 880px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.form-card select {
+  display: block;
+  width: 100%;
+  padding: 9px;
+  margin-top: 5px;
+  border: 1px solid #cfd9e5;
+  border-radius: 5px;
+  background: #fff;
+  color: #172033;
+}
+
+.checkbox-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-label input {
+  margin: 0;
+}
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 22px;
+}
+
+.danger-zone {
+  max-width: 880px;
+  margin-top: 18px;
+  border-color: #fecaca;
+}
+
+.danger-zone h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+.danger-zone form {
+  display: inline-block;
+  margin: 8px 8px 0 0;
+}
+
+.danger {
+  border: 1px solid #b91c1c;
+  border-radius: 6px;
+  padding: 9px 13px;
+  background: #b91c1c;
+  color: #fff;
+  cursor: pointer;
+}
+
+.password-result {
+  max-width: 620px;
+}
+
+.password-value {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+
+.password-value input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cfd9e5;
+  border-radius: 5px;
+  background: #f8fafc;
+  font-family: Consolas, "Courier New", monospace;
+}
+
+@media (max-width: 700px) {
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .form-actions .primary,
+  .form-actions .secondary {
+    text-align: center;
+  }
+}

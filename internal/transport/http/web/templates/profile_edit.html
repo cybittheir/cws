@@ -12,6 +12,7 @@
     <h1>Изменение контактов</h1>
     {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
     <form class="form-card" method="post" action="/profile/edit">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="version" value="{{.Employee.Version}}">
       <label>Мобильный телефон
         <input type="tel" name="mobile_phone" value="{{.Employee.MobilePhone}}" autocomplete="tel">

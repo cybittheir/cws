@@ -17,3 +17,86 @@ func CanSeeArchived(role domain.Role) bool {
 func CanEditOwnContacts(actorEmployeeID, targetEmployeeID int) bool {
 	return actorEmployeeID == targetEmployeeID
 }
+
+// CanViewAccounts grants access to the account-management list.
+// Employees and department managers can use the directory but cannot see
+// administrative account metadata.
+func CanViewAccounts(role domain.Role) bool {
+	return role == domain.RoleSystemAdmin ||
+		role == domain.RoleCompanyAdmin ||
+		role == domain.RoleHR
+}
+
+// CanCreateAccounts permits company administrators and HR to create users
+// inside the currently active company.
+func CanCreateAccounts(role domain.Role) bool {
+	return role == domain.RoleSystemAdmin ||
+		role == domain.RoleCompanyAdmin ||
+		role == domain.RoleHR
+}
+
+// CanEditAccounts permits editing employee and membership data in the active company.
+func CanEditAccounts(role domain.Role) bool {
+	return role == domain.RoleSystemAdmin ||
+		role == domain.RoleCompanyAdmin ||
+		role == domain.RoleHR
+}
+
+// CanAssignRole keeps role escalation server-side and explicit.
+// HR may create and maintain employee-level accounts, but cannot assign
+// administrative roles. A company admin cannot create a system admin.
+func CanAssignRole(actorRole, targetRole domain.Role) bool {
+	switch actorRole {
+	case domain.RoleSystemAdmin:
+		return isKnownRole(targetRole)
+	case domain.RoleCompanyAdmin:
+		return targetRole == domain.RoleCompanyAdmin ||
+			targetRole == domain.RoleHR ||
+			targetRole == domain.RoleDepartmentManager ||
+			targetRole == domain.RoleEmployee
+	case domain.RoleHR:
+		return targetRole == domain.RoleDepartmentManager ||
+			targetRole == domain.RoleEmployee
+	default:
+		return false
+	}
+}
+
+// CanDeactivateAccount applies the same privilege boundaries used for role assignment.
+// It intentionally does not decide whether the actor can deactivate themselves;
+// that protection is checked with account identifiers in the HTTP/service layer.
+func CanDeactivateAccount(actorRole, targetRole domain.Role) bool {
+	switch actorRole {
+	case domain.RoleSystemAdmin:
+		return isKnownRole(targetRole)
+	case domain.RoleCompanyAdmin:
+		return targetRole == domain.RoleCompanyAdmin ||
+			targetRole == domain.RoleHR ||
+			targetRole == domain.RoleDepartmentManager ||
+			targetRole == domain.RoleEmployee
+	case domain.RoleHR:
+		return targetRole == domain.RoleDepartmentManager ||
+			targetRole == domain.RoleEmployee
+	default:
+		return false
+	}
+}
+
+// CanResetPassword follows the same boundaries as account editing.
+// Passwords must never be stored or written to audit logs in plain text.
+func CanResetPassword(actorRole, targetRole domain.Role) bool {
+	return CanDeactivateAccount(actorRole, targetRole)
+}
+
+func isKnownRole(role domain.Role) bool {
+	switch role {
+	case domain.RoleSystemAdmin,
+		domain.RoleCompanyAdmin,
+		domain.RoleHR,
+		domain.RoleDepartmentManager,
+		domain.RoleEmployee:
+		return true
+	default:
+		return false
+	}
+}

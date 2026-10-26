@@ -327,7 +327,9 @@ func (s *Store) Directory(ctx context.Context, companyID int, query string) ([]d
 	rows, err := s.db.QueryContext(ctx, `
 SELECT
 	id, company_id, first_name, last_name, middle_name, position, city,
-	internal_phone, mobile_phone, work_email,
+	coalesce(internal_phone, '') AS internal_phone,
+	coalesce(mobile_phone, '') AS mobile_phone,
+	coalesce(work_email, '') AS work_email,	
 	CASE WHEN show_personal_email = 1 THEN coalesce(personal_email, '') ELSE '' END,
 	show_personal_email,
 	coalesce(telegram_url, ''), coalesce(mattermost_url, ''),
@@ -425,7 +427,9 @@ func (s *Store) Employee(ctx context.Context, companyID, employeeID int) (domain
 	err := s.db.QueryRowContext(ctx, `
 SELECT
 	id, company_id, first_name, last_name, middle_name, position, city,
-	internal_phone, mobile_phone, work_email,
+	coalesce(internal_phone, '') AS internal_phone,
+	coalesce(mobile_phone, '') AS mobile_phone,
+	coalesce(work_email, '') AS work_email,	
 	coalesce(personal_email, ''), show_personal_email,
 	coalesce(telegram_url, ''), coalesce(mattermost_url, ''),
 	primary_department_id, role, version, date_hired
@@ -512,17 +516,475 @@ VALUES (?, ?, ?, ?, ?, ?)
 	return s.Employee(ctx, companyID, employeeID)
 }
 
+// Accounts returns memberships and linked employee data for one company only.
+// A user can have a separate role and status in another company.
+func (s *Store) Accounts(ctx context.Context, companyID int) ([]domain.Account, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT
+	u.id,
+	coalesce(e.id, 0),
+	m.company_id,
+	u.email,
+	coalesce(e.first_name, ''),
+	coalesce(e.last_name, ''),
+	coalesce(e.middle_name, ''),
+	coalesce(e.last_name || ' ' || e.first_name || ' ' || e.middle_name, u.full_name),
+	coalesce(e.position, ''),
+	coalesce(e.city, ''),
+	coalesce(e.work_email, ''),
+	coalesce(e.internal_phone, ''),
+	coalesce(e.mobile_phone, ''),
+	coalesce(e.personal_email, ''),
+	e.show_personal_email,
+	coalesce(e.telegram_url, ''),
+	coalesce(e.mattermost_url, ''),
+	coalesce(e.primary_department_id, 0),
+	coalesce(d.path, ''),
+	m.role,
+	m.status
+FROM company_memberships AS m
+JOIN users AS u ON u.id = m.user_id
+LEFT JOIN employees AS e ON e.user_id = u.id AND e.company_id = m.company_id
+LEFT JOIN departments AS d ON d.id = e.primary_department_id AND d.company_id = m.company_id
+WHERE m.company_id = ?
+ORDER BY lower(coalesce(e.last_name, u.full_name)), lower(coalesce(e.first_name, '')), u.id
+`, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var accounts []domain.Account
+	for rows.Next() {
+		account, err := scanAccount(rows)
+		if err != nil {
+			return nil, err
+		}
+		accounts = append(accounts, account)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return accounts, nil
+}
+
+// Account returns one account only when it has a membership in companyID.
+func (s *Store) Account(ctx context.Context, companyID, userID int) (domain.Account, error) {
+	row := s.db.QueryRowContext(ctx, `
+SELECT
+	u.id,
+	coalesce(e.id, 0),
+	m.company_id,
+	u.email,
+	coalesce(e.first_name, ''),
+	coalesce(e.last_name, ''),
+	coalesce(e.middle_name, ''),
+	coalesce(e.last_name || ' ' || e.first_name || ' ' || e.middle_name, u.full_name),
+	coalesce(e.position, ''),
+	coalesce(e.city, ''),
+	coalesce(e.work_email, ''),
+	coalesce(e.internal_phone, ''),
+	coalesce(e.mobile_phone, ''),
+	coalesce(e.personal_email, ''),
+	e.show_personal_email,
+	coalesce(e.telegram_url, ''),
+	coalesce(e.mattermost_url, ''),
+	coalesce(e.primary_department_id, 0),
+	coalesce(d.path, ''),
+	m.role,
+	m.status
+FROM company_memberships AS m
+JOIN users AS u ON u.id = m.user_id
+LEFT JOIN employees AS e ON e.user_id = u.id AND e.company_id = m.company_id
+LEFT JOIN departments AS d ON d.id = e.primary_department_id AND d.company_id = m.company_id
+WHERE m.company_id = ? AND m.user_id = ?
+`, companyID, userID)
+
+	return scanAccount(row)
+}
+
+// CreateAccount atomically creates a user, a company membership, an employee
+// record and an optional primary department relation. It accepts bcrypt output
+// only; plaintext passwords are generated and handled above the repository layer.
+func (s *Store) CreateAccount(
+	ctx context.Context,
+	actorUserID, companyID int,
+	input domain.AccountInput,
+	passwordHash string,
+) (domain.Account, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := validateDepartmentTx(ctx, tx, companyID, input.DepartmentID); err != nil {
+		return domain.Account{}, err
+	}
+
+	fullName := joinName(input.LastName, input.FirstName, input.MiddleName)
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO users (email, password_hash, full_name, theme, status)
+VALUES (?, ?, ?, ?, 'active')
+`, input.Email, passwordHash, fullName, "mist")
+	if err != nil {
+		return domain.Account{}, err
+	}
+
+	userID64, err := result.LastInsertId()
+	if err != nil {
+		return domain.Account{}, err
+	}
+	userID := int(userID64)
+
+	status := membershipStatus(input.Active)
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, ?)
+`, userID, companyID, input.Role, status)
+	if err != nil {
+		return domain.Account{}, err
+	}
+
+	result, err = tx.ExecContext(ctx, `
+INSERT INTO employees (
+	user_id, company_id, first_name, last_name, middle_name, position,
+	city, work_email, internal_phone, mobile_phone, personal_email,
+	show_personal_email, telegram_url, mattermost_url,
+	primary_department_id, role, status, date_hired, version
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', date('now'), 1)
+`,
+		userID,
+		companyID,
+		input.FirstName,
+		input.LastName,
+		input.MiddleName,
+		input.Position,
+		input.City,
+		input.WorkEmail,
+		input.InternalPhone,
+		input.MobilePhone,
+		input.PersonalEmail,
+		input.ShowPersonalEmail,
+		input.TelegramURL,
+		input.MattermostURL,
+		input.DepartmentID,
+		input.Role,
+	)
+	if err != nil {
+		return domain.Account{}, err
+	}
+
+	employeeID64, err := result.LastInsertId()
+	if err != nil {
+		return domain.Account{}, err
+	}
+	employeeID := int(employeeID64)
+
+	if input.DepartmentID > 0 {
+		_, err = tx.ExecContext(ctx, `
+INSERT INTO employee_departments (employee_id, department_id, is_primary)
+VALUES (?, ?, 1)
+`, employeeID, input.DepartmentID)
+		if err != nil {
+			return domain.Account{}, err
+		}
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
+VALUES (?, ?, 'account.created', 'user', ?, 'created account')
+`, actorUserID, companyID, userID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return domain.Account{}, err
+	}
+
+	return s.Account(ctx, companyID, userID)
+}
+
+// UpdateAccount changes membership and employee data in one company and writes
+// an audit record using actorUserID. Global user email and password are not
+// editable through this method.
+func (s *Store) UpdateAccount(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+	input domain.AccountInput,
+) (domain.Account, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := validateDepartmentTx(ctx, tx, companyID, input.DepartmentID); err != nil {
+		return domain.Account{}, err
+	}
+
+	result, err := tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET role = ?, status = ?
+WHERE company_id = ? AND user_id = ?
+`, input.Role, membershipStatus(input.Active), companyID, userID)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return domain.Account{}, err
+	}
+	if changed != 1 {
+		return domain.Account{}, errors.New("account membership not found")
+	}
+
+	result, err = tx.ExecContext(ctx, `
+UPDATE employees
+SET
+	first_name = ?,
+	last_name = ?,
+	middle_name = ?,
+	position = ?,
+	city = ?,
+	work_email = ?,
+	internal_phone = ?,
+	mobile_phone = ?,
+	personal_email = ?,
+	show_personal_email = ?,
+	telegram_url = ?,
+	mattermost_url = ?,
+	primary_department_id = ?,
+	role = ?,
+	updated_at = CURRENT_TIMESTAMP,
+	version = version + 1
+WHERE company_id = ? AND user_id = ?
+`,
+		input.FirstName,
+		input.LastName,
+		input.MiddleName,
+		input.Position,
+		input.City,
+		input.WorkEmail,
+		input.InternalPhone,
+		input.MobilePhone,
+		input.PersonalEmail,
+		input.ShowPersonalEmail,
+		input.TelegramURL,
+		input.MattermostURL,
+		input.DepartmentID,
+		input.Role,
+		companyID,
+		userID,
+	)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	changed, err = result.RowsAffected()
+	if err != nil {
+		return domain.Account{}, err
+	}
+	if changed != 1 {
+		return domain.Account{}, errors.New("account employee not found")
+	}
+
+	var employeeID int
+	if err = tx.QueryRowContext(ctx, `
+SELECT id
+FROM employees
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&employeeID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+DELETE FROM employee_departments
+WHERE employee_id = ?
+`, employeeID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if input.DepartmentID > 0 {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO employee_departments (employee_id, department_id, is_primary)
+VALUES (?, ?, 1)
+`, employeeID, input.DepartmentID); err != nil {
+			return domain.Account{}, err
+		}
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
+VALUES (?, ?, 'account.updated', 'user', ?, 'updated account')
+`, actorUserID, companyID, userID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return domain.Account{}, err
+	}
+
+	return s.Account(ctx, companyID, userID)
+}
+
+// ResetAccountPassword replaces a bcrypt hash and removes every existing session
+// for the target user. The temporary plaintext password is never stored here.
+func (s *Store) ResetAccountPassword(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+	passwordHash string,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var membershipCount int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&membershipCount); err != nil {
+		return err
+	}
+	if membershipCount != 1 {
+		return errors.New("account membership not found")
+	}
+
+	result, err := tx.ExecContext(ctx, `
+UPDATE users
+SET password_hash = ?
+WHERE id = ? AND status = 'active'
+`, passwordHash, userID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("account not found or inactive")
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+DELETE FROM sessions
+WHERE user_id = ?
+`, userID); err != nil {
+		return err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
+VALUES (?, ?, 'account.password_reset', 'user', ?, 'password reset')
+`, actorUserID, companyID, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// DeactivateAccount disables only the membership in companyID. It leaves the
+// global user record and other company memberships unchanged.
+func (s *Store) DeactivateAccount(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET status = 'inactive'
+WHERE company_id = ? AND user_id = ? AND status = 'active'
+`, companyID, userID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("account membership not found or already inactive")
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+DELETE FROM sessions
+WHERE user_id = ? AND active_company_id = ?
+`, userID, companyID); err != nil {
+		return err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
+VALUES (?, ?, 'account.deactivated', 'user', ?, 'membership deactivated')
+`, actorUserID, companyID, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
 func (s *Store) CreateSession(
 	ctx context.Context,
 	userID, companyID int,
-	token string,
+	token, csrfToken string,
 	ttl time.Duration,
 ) error {
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO sessions (token, user_id, active_company_id, expires_at)
-VALUES (?, ?, ?, ?)
-`, token, userID, companyID, time.Now().UTC().Add(ttl))
+INSERT INTO sessions (token, user_id, active_company_id, csrf_token, expires_at)
+VALUES (?, ?, ?, ?, ?)
+`, token, userID, companyID, csrfToken, time.Now().UTC().Add(ttl))
 	return err
+}
+
+// CSRFToken returns the session-bound CSRF token. For sessions created before
+// the token column existed, it generates and persists a new token on first use.
+func (s *Store) CSRFToken(ctx context.Context, sessionToken string) (string, error) {
+	var csrfToken string
+	err := s.db.QueryRowContext(ctx, `
+SELECT csrf_token
+FROM sessions
+WHERE token = ? AND expires_at > CURRENT_TIMESTAMP
+`, sessionToken).Scan(&csrfToken)
+	if err != nil {
+		return "", err
+	}
+
+	if csrfToken != "" {
+		return csrfToken, nil
+	}
+
+	csrfToken, err = NewToken()
+	if err != nil {
+		return "", err
+	}
+
+	result, err := s.db.ExecContext(ctx, `
+UPDATE sessions
+SET csrf_token = ?
+WHERE token = ? AND expires_at > CURRENT_TIMESTAMP AND csrf_token = ''
+`, csrfToken, sessionToken)
+	if err != nil {
+		return "", err
+	}
+
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if changed != 1 {
+		return "", errors.New("session not found or csrf token already set")
+	}
+
+	return csrfToken, nil
 }
 
 func (s *Store) Session(ctx context.Context, token string) (domain.User, error) {
@@ -562,4 +1024,79 @@ func NewToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(bytes), nil
+}
+
+type accountScanner interface {
+	Scan(...any) error
+}
+
+func scanAccount(scanner accountScanner) (domain.Account, error) {
+	var account domain.Account
+	var status string
+
+	if err := scanner.Scan(
+		&account.UserID,
+		&account.EmployeeID,
+		&account.CompanyID,
+		&account.Email,
+		&account.FirstName,
+		&account.LastName,
+		&account.MiddleName,
+		&account.FullName,
+		&account.Position,
+		&account.City,
+		&account.WorkEmail,
+		&account.InternalPhone,
+		&account.MobilePhone,
+		&account.PersonalEmail,
+		&account.ShowPersonalEmail,
+		&account.TelegramURL,
+		&account.MattermostURL,
+		&account.DepartmentID,
+		&account.Department,
+		&account.Role,
+		&status,
+	); err != nil {
+		return domain.Account{}, err
+	}
+
+	account.Active = status == "active"
+	return account, nil
+}
+
+func validateDepartmentTx(ctx context.Context, tx *sql.Tx, companyID, departmentID int) error {
+	if departmentID == 0 {
+		return nil
+	}
+
+	var count int
+	if err := tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM departments
+WHERE id = ? AND company_id = ?
+`, departmentID, companyID).Scan(&count); err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("department does not belong to company")
+	}
+
+	return nil
+}
+
+func membershipStatus(active bool) string {
+	if active {
+		return "active"
+	}
+	return "inactive"
+}
+
+func joinName(lastName, firstName, middleName string) string {
+	parts := make([]string, 0, 3)
+	for _, value := range []string{lastName, firstName, middleName} {
+		if value = strings.TrimSpace(value); value != "" {
+			parts = append(parts, value)
+		}
+	}
+	return strings.Join(parts, " ")
 }

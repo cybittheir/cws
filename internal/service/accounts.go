@@ -1,0 +1,300 @@
+package service
+
+import (
+	"context"
+	"corporate-workspace/internal/access"
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/repository"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/mail"
+	"net/url"
+	"strings"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+var (
+	ErrAccountForbidden = errors.New("account action forbidden")
+	ErrAccountInvalid   = errors.New("invalid account input")
+)
+
+type AccountService struct {
+	store repository.Store
+}
+
+func NewAccountService(store repository.Store) *AccountService {
+	return &AccountService{store: store}
+}
+
+// List returns company-scoped accounts only after checking the actor membership.
+func (s *AccountService) List(ctx context.Context, actor domain.User) ([]domain.Account, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanViewAccounts(role) {
+		return nil, ErrAccountForbidden
+	}
+	return s.store.Accounts(ctx, actor.ActiveCompanyID)
+}
+
+// Get returns one company-scoped account after checking the actor membership.
+func (s *AccountService) Get(ctx context.Context, actor domain.User, userID int) (domain.Account, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanViewAccounts(role) {
+		return domain.Account{}, ErrAccountForbidden
+	}
+	return s.store.Account(ctx, actor.ActiveCompanyID, userID)
+}
+
+// Create generates a temporary password, hashes it and creates an account.
+// The returned password must be displayed once and must never be logged or audited.
+func (s *AccountService) Create(
+	ctx context.Context,
+	actor domain.User,
+	input domain.AccountInput,
+) (domain.Account, string, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, input.Role) {
+		return domain.Account{}, "", ErrAccountForbidden
+	}
+
+	if err := validateAccountInput(input, true); err != nil {
+		return domain.Account{}, "", err
+	}
+
+	temporaryPassword, err := newTemporaryPassword()
+	if err != nil {
+		return domain.Account{}, "", fmt.Errorf("generate temporary password: %w", err)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(temporaryPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return domain.Account{}, "", fmt.Errorf("hash temporary password: %w", err)
+	}
+
+	input.Password = ""
+	account, err := s.store.CreateAccount(
+		ctx,
+		actor.ID,
+		actor.ActiveCompanyID,
+		input,
+		string(hash),
+	)
+	if err != nil {
+		return domain.Account{}, "", err
+	}
+
+	return account, temporaryPassword, nil
+}
+
+// Update changes one account inside the active company.
+// Role changes are checked before repository access to prevent privilege escalation.
+func (s *AccountService) Update(
+	ctx context.Context,
+	actor domain.User,
+	targetUserID int,
+	input domain.AccountInput,
+) (domain.Account, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanEditAccounts(role) || !access.CanAssignRole(role, input.Role) {
+		return domain.Account{}, ErrAccountForbidden
+	}
+
+	target, err := s.store.Account(ctx, actor.ActiveCompanyID, targetUserID)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	if !access.CanAssignRole(role, target.Role) {
+		return domain.Account{}, ErrAccountForbidden
+	}
+	if targetUserID == actor.ID && !input.Active {
+		return domain.Account{}, ErrAccountForbidden
+	}
+
+	if err := validateAccountInput(input, false); err != nil {
+		return domain.Account{}, err
+	}
+
+	input.Password = ""
+	return s.store.UpdateAccount(
+		ctx,
+		actor.ID,
+		actor.ActiveCompanyID,
+		targetUserID,
+		input,
+	)
+}
+
+// ResetPassword generates a new temporary password, hashes it and revokes sessions.
+func (s *AccountService) ResetPassword(
+	ctx context.Context,
+	actor domain.User,
+	targetUserID int,
+) (string, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanViewAccounts(role) {
+		return "", ErrAccountForbidden
+	}
+
+	target, err := s.store.Account(ctx, actor.ActiveCompanyID, targetUserID)
+	if err != nil {
+		return "", err
+	}
+	if !access.CanResetPassword(role, target.Role) {
+		return "", ErrAccountForbidden
+	}
+
+	temporaryPassword, err := newTemporaryPassword()
+	if err != nil {
+		return "", fmt.Errorf("generate temporary password: %w", err)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(temporaryPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hash temporary password: %w", err)
+	}
+
+	if err := s.store.ResetAccountPassword(
+		ctx,
+		actor.ID,
+		actor.ActiveCompanyID,
+		targetUserID,
+		string(hash),
+	); err != nil {
+		return "", err
+	}
+
+	return temporaryPassword, nil
+}
+
+// Deactivate disables the target membership in the active company.
+// An actor cannot remove their own active access through this workflow.
+func (s *AccountService) Deactivate(
+	ctx context.Context,
+	actor domain.User,
+	targetUserID int,
+) error {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanViewAccounts(role) || targetUserID == actor.ID {
+		return ErrAccountForbidden
+	}
+
+	target, err := s.store.Account(ctx, actor.ActiveCompanyID, targetUserID)
+	if err != nil {
+		return err
+	}
+	if !access.CanDeactivateAccount(role, target.Role) {
+		return ErrAccountForbidden
+	}
+
+	return s.store.DeactivateAccount(
+		ctx,
+		actor.ID,
+		actor.ActiveCompanyID,
+		targetUserID,
+	)
+}
+
+func activeRole(user domain.User) (domain.Role, bool) {
+	for _, membership := range user.Memberships {
+		if membership.CompanyID == user.ActiveCompanyID && membership.Active {
+			return membership.Role, true
+		}
+	}
+	return "", false
+}
+
+func validateAccountInput(input domain.AccountInput, creating bool) error {
+	input.Email = strings.TrimSpace(input.Email)
+	input.FirstName = strings.TrimSpace(input.FirstName)
+	input.LastName = strings.TrimSpace(input.LastName)
+	input.Position = strings.TrimSpace(input.Position)
+	input.WorkEmail = strings.TrimSpace(input.WorkEmail)
+
+	if input.Email == "" || input.FirstName == "" || input.LastName == "" || input.Position == "" {
+		return fmt.Errorf("%w: email, first name, last name and position are required", ErrAccountInvalid)
+	}
+
+	if _, err := mail.ParseAddress(input.Email); err != nil {
+		return fmt.Errorf("%w: invalid login email", ErrAccountInvalid)
+	}
+	if input.WorkEmail != "" {
+		if _, err := mail.ParseAddress(input.WorkEmail); err != nil {
+			return fmt.Errorf("%w: invalid work email", ErrAccountInvalid)
+		}
+	}
+	if input.PersonalEmail != "" {
+		if _, err := mail.ParseAddress(input.PersonalEmail); err != nil {
+			return fmt.Errorf("%w: invalid personal email", ErrAccountInvalid)
+		}
+	}
+
+	if err := validateAccountURL(input.TelegramURL, true); err != nil {
+		return fmt.Errorf("%w: invalid Telegram URL", ErrAccountInvalid)
+	}
+	if err := validateAccountURL(input.MattermostURL, false); err != nil {
+		return fmt.Errorf("%w: invalid Mattermost URL", ErrAccountInvalid)
+	}
+	if input.DepartmentID < 0 {
+		return fmt.Errorf("%w: invalid department", ErrAccountInvalid)
+	}
+	if !isKnownRole(input.Role) {
+		return fmt.Errorf("%w: invalid role", ErrAccountInvalid)
+	}
+	if creating && input.Password != "" {
+		return fmt.Errorf("%w: password is generated by the server", ErrAccountInvalid)
+	}
+
+	return nil
+}
+
+func isKnownRole(role domain.Role) bool {
+	switch role {
+	case domain.RoleSystemAdmin,
+		domain.RoleCompanyAdmin,
+		domain.RoleHR,
+		domain.RoleDepartmentManager,
+		domain.RoleEmployee:
+		return true
+	default:
+		return false
+	}
+}
+
+func newTemporaryPassword() (string, error) {
+	// 18 random bytes provide 144 bits before Base64 URL encoding.
+	// The value is safe for form display and avoids ambiguous whitespace.
+	bytes := make([]byte, 18)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(bytes), nil
+}
+
+func validateAccountURL(raw string, telegram bool) error {
+	if raw == "" {
+		return nil
+	}
+
+	parsed, err := url.ParseRequestURI(raw)
+	if err != nil {
+		return err
+	}
+
+	if telegram {
+		if parsed.Scheme == "tg" {
+			return nil
+		}
+		if parsed.Scheme == "https" && strings.EqualFold(parsed.Host, "t.me") {
+			return nil
+		}
+		return errors.New("unsupported telegram URL")
+	}
+
+	if parsed.Scheme != "https" || parsed.Host == "" {
+		return errors.New("mattermost URL must be HTTPS")
+	}
+
+	return nil
+}
