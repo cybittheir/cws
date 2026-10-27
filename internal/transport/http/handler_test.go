@@ -1,0 +1,242 @@
+package http
+
+import (
+	"context"
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/repository"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeStore struct {
+	repository.Store
+
+	user     domain.User
+	session  bool
+	csrf     string
+	provided string
+}
+
+func (f *fakeStore) Session(_ context.Context, token string) (domain.User, error) {
+	if !f.session || token != "valid-session" {
+		return domain.User{}, errors.New("session not found")
+	}
+	return f.user, nil
+}
+
+func (f *fakeStore) CSRFToken(_ context.Context, token string) (string, error) {
+	if !f.session || token != "valid-session" {
+		return "", errors.New("session not found")
+	}
+	return f.csrf, nil
+}
+
+func (f *fakeStore) SetActiveCompany(_ context.Context, _, _ int) error {
+	return nil
+}
+
+func (f *fakeStore) UpdateSessionCompany(_ context.Context, _ string, _ int) error {
+	return nil
+}
+
+func testUser() domain.User {
+	return domain.User{
+		ID:              1,
+		Email:           "admin@example.com",
+		Name:            "Админ",
+		ActiveCompanyID: 1,
+		Memberships: []domain.Membership{
+			{CompanyID: 1, Role: domain.RoleCompanyAdmin, Active: true},
+		},
+	}
+}
+
+func newTestHandler(store repository.Store) *Handler {
+	return &Handler{
+		logger: log.New(io.Discard, "", 0),
+		store:  store,
+	}
+}
+
+func TestAuthRedirectsWithoutSessionCookie(t *testing.T) {
+	store := &fakeStore{}
+	handler := newTestHandler(store).auth(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("protected handler must not run without a session cookie")
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusFound {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusFound)
+	}
+	if location := recorder.Header().Get("Location"); location != "/login" {
+		t.Errorf("Location = %q, want %q", location, "/login")
+	}
+}
+
+func TestAuthRejectsInvalidSession(t *testing.T) {
+	store := &fakeStore{session: false}
+	handler := newTestHandler(store).auth(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("protected handler must not run with an invalid session")
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+	request.AddCookie(&http.Cookie{Name: "cw_session", Value: "invalid-session"})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusFound {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusFound)
+	}
+	if location := recorder.Header().Get("Location"); location != "/login" {
+		t.Errorf("Location = %q, want %q", location, "/login")
+	}
+}
+
+func TestAuthLoadsCSRFToken(t *testing.T) {
+	store := &fakeStore{
+		user:    testUser(),
+		session: true,
+		csrf:    "valid-csrf",
+	}
+
+	var gotUser domain.User
+	var gotCSRF string
+
+	handler := newTestHandler(store).auth(func(w http.ResponseWriter, r *http.Request) {
+		gotUser = r.Context().Value(userKey{}).(domain.User)
+		gotCSRF = r.Context().Value(csrfKey{}).(string)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+	request.AddCookie(&http.Cookie{Name: "cw_session", Value: "valid-session"})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	if gotUser.ID != 1 {
+		t.Errorf("user ID = %d, want 1", gotUser.ID)
+	}
+	if gotCSRF != "valid-csrf" {
+		t.Errorf("CSRF token = %q, want %q", gotCSRF, "valid-csrf")
+	}
+}
+
+func TestCSRFRejectsMissingToken(t *testing.T) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("handler must not run without a CSRF token")
+	})
+
+	request := httptest.NewRequest(http.MethodPost, "/accounts/new", strings.NewReader(""))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusForbidden)
+	}
+}
+
+func TestCSRFRejectsInvalidToken(t *testing.T) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("handler must not run with an invalid CSRF token")
+	})
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/accounts/new",
+		strings.NewReader("csrf_token=wrong-token"),
+	)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusForbidden)
+	}
+}
+
+func TestCSRFAllowsValidToken(t *testing.T) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/accounts/new",
+		strings.NewReader("csrf_token=valid-csrf"),
+	)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+}
+
+func TestAuthAndCSRFTogether(t *testing.T) {
+	store := &fakeStore{
+		user:    testUser(),
+		session: true,
+		csrf:    "valid-csrf",
+	}
+
+	reached := false
+	h := newTestHandler(store)
+
+	handler := h.auth(h.csrf(func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+
+		user := r.Context().Value(userKey{}).(domain.User)
+		if user.ID != 1 {
+			t.Errorf("user ID = %d, want 1", user.ID)
+		}
+
+		w.WriteHeader(http.StatusSeeOther)
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/switch-company",
+		strings.NewReader("company_id=1&csrf_token=valid-csrf"),
+	)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(&http.Cookie{Name: "cw_session", Value: "valid-session"})
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusSeeOther)
+	}
+	if !reached {
+		t.Fatal("protected handler was not reached")
+	}
+}
+
+func h_testProtected(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+var _ = time.Second
