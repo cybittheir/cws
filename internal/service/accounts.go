@@ -59,7 +59,7 @@ func (s *AccountService) Create(
 		return domain.Account{}, "", ErrAccountForbidden
 	}
 
-	if err := validateAccountInput(input, true); err != nil {
+	if err := validateAccountInput(&input, true); err != nil {
 		return domain.Account{}, "", err
 	}
 
@@ -112,7 +112,7 @@ func (s *AccountService) Update(
 		return domain.Account{}, ErrAccountForbidden
 	}
 
-	if err := validateAccountInput(input, false); err != nil {
+	if err := validateAccountInput(&input, false); err != nil {
 		return domain.Account{}, err
 	}
 
@@ -205,12 +205,20 @@ func activeRole(user domain.User) (domain.Role, bool) {
 	return "", false
 }
 
-func validateAccountInput(input domain.AccountInput, creating bool) error {
+func validateAccountInput(input *domain.AccountInput, creating bool) error {
 	input.Email = strings.TrimSpace(input.Email)
 	input.FirstName = strings.TrimSpace(input.FirstName)
 	input.LastName = strings.TrimSpace(input.LastName)
 	input.Position = strings.TrimSpace(input.Position)
 	input.WorkEmail = strings.TrimSpace(input.WorkEmail)
+
+	input.MiddleName = strings.TrimSpace(input.MiddleName)
+	input.City = strings.TrimSpace(input.City)
+	input.InternalPhone = strings.TrimSpace(input.InternalPhone)
+	input.MobilePhone = strings.TrimSpace(input.MobilePhone)
+	input.PersonalEmail = strings.TrimSpace(input.PersonalEmail)
+	input.TelegramURL = strings.TrimSpace(input.TelegramURL)
+	input.MattermostURL = strings.TrimSpace(input.MattermostURL)
 
 	if input.Email == "" || input.FirstName == "" || input.LastName == "" || input.Position == "" {
 		return fmt.Errorf("%w: email, first name, last name and position are required", ErrAccountInvalid)
@@ -223,18 +231,6 @@ func validateAccountInput(input domain.AccountInput, creating bool) error {
 		if _, err := mail.ParseAddress(input.WorkEmail); err != nil {
 			return fmt.Errorf("%w: invalid work email", ErrAccountInvalid)
 		}
-	}
-	if input.PersonalEmail != "" {
-		if _, err := mail.ParseAddress(input.PersonalEmail); err != nil {
-			return fmt.Errorf("%w: invalid personal email", ErrAccountInvalid)
-		}
-	}
-
-	if err := validateAccountURL(input.TelegramURL, true); err != nil {
-		return fmt.Errorf("%w: invalid Telegram URL", ErrAccountInvalid)
-	}
-	if err := validateAccountURL(input.MattermostURL, false); err != nil {
-		return fmt.Errorf("%w: invalid Mattermost URL", ErrAccountInvalid)
 	}
 	if input.DepartmentID < 0 {
 		return fmt.Errorf("%w: invalid department", ErrAccountInvalid)
