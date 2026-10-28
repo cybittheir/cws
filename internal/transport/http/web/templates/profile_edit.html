@@ -25,11 +25,13 @@
         Показывать личный email коллегам
       </label>
       <label>Telegram
-        <input type="url" name="telegram_url" value="{{.Employee.TelegramURL}}" placeholder="https://t.me/username или tg://...">
+       <input type="text" name="telegram_username" value="{{.Employee.TelegramUsername}}" placeholder="ivanpetrov"> 
       </label>
-      <label>Mattermost
-        <input type="url" name="mattermost_url" value="{{.Employee.MattermostURL}}" placeholder="https://chat.example.com/...">
-      </label>
+{{if .MattermostEnabled}}
+<label>Mattermost
+  <input type="text" name="mattermost_username" value="{{.Employee.MattermostUsername}}" placeholder="ivanpetrov">
+</label>
+{{end}}
       <button class="primary" type="submit">Сохранить</button>
     </form>
   </main>

@@ -28,22 +28,22 @@ func openTestStore(t *testing.T) *Store {
 
 func validStoreInput() domain.AccountInput {
 	return domain.AccountInput{
-		Email:             "new.user@example.com",
-		FirstName:         "Иван",
-		LastName:          "Петров",
-		MiddleName:        "Алексеевич",
-		Position:          "Разработчик",
-		City:              "Владивосток",
-		WorkEmail:         "i.petrov@example.com",
-		InternalPhone:     "101",
-		MobilePhone:       "+7 900 000-00-10",
-		PersonalEmail:     "ivan.personal@example.com",
-		ShowPersonalEmail: true,
-		TelegramURL:       "https://t.me/ivanpetrov",
-		MattermostURL:     "https://mattermost.example.com/@ivanpetrov",
-		DepartmentID:      0,
-		Role:              domain.RoleEmployee,
-		Active:            true,
+		Email:              "new.user@example.com",
+		FirstName:          "Иван",
+		LastName:           "Петров",
+		MiddleName:         "Алексеевич",
+		Position:           "Разработчик",
+		City:               "Владивосток",
+		WorkEmail:          "i.petrov@example.com",
+		InternalPhone:      "101",
+		MobilePhone:        "+7 900 000-00-10",
+		PersonalEmail:      "ivan.personal@example.com",
+		ShowPersonalEmail:  true,
+		TelegramUsername:   "ivanpetrov",
+		MattermostUsername: "ivanpetrov",
+		DepartmentID:       0,
+		Role:               domain.RoleEmployee,
+		Active:             true,
 	}
 }
 
@@ -106,11 +106,19 @@ func TestCreateAccountCreatesRelatedRecords(t *testing.T) {
 	if !account.ShowPersonalEmail {
 		t.Error("ShowPersonalEmail = false, want true")
 	}
-	if account.TelegramURL != input.TelegramURL {
-		t.Errorf("TelegramURL = %q, want %q", account.TelegramURL, input.TelegramURL)
+	if account.TelegramUsername != input.TelegramUsername {
+		t.Errorf(
+			"TelegramUsername = %q, want %q",
+			account.TelegramUsername,
+			input.TelegramUsername,
+		)
 	}
-	if account.MattermostURL != input.MattermostURL {
-		t.Errorf("MattermostURL = %q, want %q", account.MattermostURL, input.MattermostURL)
+	if account.MattermostUsername != input.MattermostUsername {
+		t.Errorf(
+			"MattermostUsername = %q, want %q",
+			account.MattermostUsername,
+			input.MattermostUsername,
+		)
 	}
 }
 

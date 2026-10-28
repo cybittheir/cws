@@ -44,7 +44,7 @@ type Store interface {
 }
 
 type ContactUpdate struct {
-	MobilePhone, PersonalEmail, TelegramURL, MattermostURL string
-	ShowPersonalEmail                                      bool
-	Version                                                int
+	MobilePhone, PersonalEmail, TelegramUsername, MattermostUsername string
+	ShowPersonalEmail                                                bool
+	Version                                                          int
 }

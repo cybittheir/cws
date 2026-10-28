@@ -5,15 +5,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Config struct {
-	App       AppConfig       `json:"app"`
-	Server    ServerConfig    `json:"server"`
-	Database  DatabaseConfig  `json:"database"`
-	Paths     PathsConfig     `json:"paths"`
-	Security  SecurityConfig  `json:"security"`
-	Bootstrap BootstrapConfig `json:"bootstrap"`
+	App          AppConfig          `json:"app"`
+	Server       ServerConfig       `json:"server"`
+	Database     DatabaseConfig     `json:"database"`
+	Paths        PathsConfig        `json:"paths"`
+	Security     SecurityConfig     `json:"security"`
+	Bootstrap    BootstrapConfig    `json:"bootstrap"`
+	Integrations IntegrationsConfig `json:"integrations"`
 }
 
 type AppConfig struct {
@@ -55,6 +57,10 @@ type BootstrapConfig struct {
 	SeedDemoData bool `json:"seed_demo_data"`
 }
 
+type IntegrationsConfig struct {
+	MattermostBaseURL string `json:"mattermost_base_url"`
+}
+
 func Defaults() Config {
 	var c Config
 	c.App = AppConfig{Name: "Corporate Workspace", Version: "0.2.2.1"}
@@ -64,6 +70,7 @@ func Defaults() Config {
 	c.Paths = PathsConfig{Data: "data", Logs: "logs", Backups: "backups", Uploads: "uploads"}
 	c.Security.SessionTTLSeconds = 28800
 	c.Bootstrap.SeedDemoData = true
+	c.Integrations = IntegrationsConfig{MattermostBaseURL: ""}
 	return c
 }
 
@@ -135,4 +142,8 @@ func EnsureRuntimeDirectories(c Config) error {
 		}
 	}
 	return nil
+}
+
+func (c Config) MattermostEnabled() bool {
+	return strings.TrimSpace(c.Integrations.MattermostBaseURL) != ""
 }

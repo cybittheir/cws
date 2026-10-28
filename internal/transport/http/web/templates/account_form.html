@@ -62,12 +62,14 @@
 </label>
 
 <label>Telegram
-  <input type="url" name="telegram_url" value="{{.Account.TelegramURL}}" placeholder="https://t.me/username">
+ <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov"> 
 </label>
 
+{{if .MattermostEnabled}}
 <label>Mattermost
-  <input type="url" name="mattermost_url" value="{{.Account.MattermostURL}}" placeholder="https://mattermost.example.com/...">
+  <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
 </label>
+{{end}}
 
 <label class="checkbox-label">
   <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>

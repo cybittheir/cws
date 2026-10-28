@@ -29,14 +29,14 @@ type Membership struct {
 }
 
 type Employee struct {
-	ID                                                                                                                                int
-	CompanyID                                                                                                                         int
-	FirstName, LastName, MiddleName, Position, City, InternalPhone, MobilePhone, WorkEmail, PersonalEmail, TelegramURL, MattermostURL string
-	ShowPersonalEmail                                                                                                                 bool
-	PrimaryDepartmentID                                                                                                               int
-	Role                                                                                                                              Role
-	Version                                                                                                                           int
-	DateHired                                                                                                                         time.Time
+	ID                                                                                                                                          int
+	CompanyID                                                                                                                                   int
+	FirstName, LastName, MiddleName, Position, City, InternalPhone, MobilePhone, WorkEmail, PersonalEmail, TelegramUsername, MattermostUsername string
+	ShowPersonalEmail                                                                                                                           bool
+	PrimaryDepartmentID                                                                                                                         int
+	Role                                                                                                                                        Role
+	Version                                                                                                                                     int
+	DateHired                                                                                                                                   time.Time
 }
 
 func (e Employee) FullName() string {
@@ -56,48 +56,48 @@ type Department struct {
 // Account is the administrative representation of a user in one company.
 // A user can have a different membership role and status in another company.
 type Account struct {
-	UserID            int
-	EmployeeID        int
-	CompanyID         int
-	Email             string
-	FirstName         string
-	LastName          string
-	MiddleName        string
-	FullName          string
-	Position          string
-	City              string
-	WorkEmail         string
-	InternalPhone     string
-	MobilePhone       string
-	PersonalEmail     string
-	ShowPersonalEmail bool
-	TelegramURL       string
-	MattermostURL     string
-	DepartmentID      int
-	Department        string
-	Role              Role
-	Active            bool
+	UserID             int
+	EmployeeID         int
+	CompanyID          int
+	Email              string
+	FirstName          string
+	LastName           string
+	MiddleName         string
+	FullName           string
+	Position           string
+	City               string
+	WorkEmail          string
+	InternalPhone      string
+	MobilePhone        string
+	PersonalEmail      string
+	ShowPersonalEmail  bool
+	TelegramUsername   string
+	MattermostUsername string
+	DepartmentID       int
+	Department         string
+	Role               Role
+	Active             bool
 }
 
 // AccountInput contains the allowed administrator-managed fields.
 // Password is accepted only while creating a user or resetting a password.
 // It must be converted to a bcrypt hash before database storage.
 type AccountInput struct {
-	Email             string
-	FirstName         string
-	LastName          string
-	MiddleName        string
-	Position          string
-	City              string
-	WorkEmail         string
-	InternalPhone     string
-	MobilePhone       string
-	PersonalEmail     string
-	ShowPersonalEmail bool
-	TelegramURL       string
-	MattermostURL     string
-	DepartmentID      int
-	Role              Role
-	Active            bool
-	Password          string
+	Email              string
+	FirstName          string
+	LastName           string
+	MiddleName         string
+	Position           string
+	City               string
+	WorkEmail          string
+	InternalPhone      string
+	MobilePhone        string
+	PersonalEmail      string
+	ShowPersonalEmail  bool
+	TelegramUsername   string
+	MattermostUsername string
+	DepartmentID       int
+	Role               Role
+	Active             bool
+	Password           string
 }

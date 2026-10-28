@@ -87,8 +87,8 @@
                 {{if .PersonalEmail}}<br><a href="mailto:{{.PersonalEmail}}">{{.PersonalEmail}}</a>{{end}}
               </td>
               <td>
-                {{if .TelegramURL}}<a class="chat" href="{{.TelegramURL}}" rel="noopener noreferrer">TG</a>{{end}}
-                {{if .MattermostURL}}<a class="chat" href="{{.MattermostURL}}" rel="noopener noreferrer">MM</a>{{end}}
+               {{if .TelegramUsername}}<a class="chat" href="https://t.me/{{.TelegramUsername}}" rel="noopener noreferrer">TG</a>{{end}}
+               {{if and .MattermostEnabled .MattermostUsername}}<a class="chat" href="{{.MattermostBaseURL}}/@{{.MattermostUsername}}" rel="noopener noreferrer">MM</a>{{end}} 
               </td>
               {{if gt $.Cities 1}}<td>{{.City}}</td>{{end}}
             </tr>

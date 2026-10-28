@@ -54,6 +54,8 @@ type Page struct {
 	TemporaryPassword string
 	CSRFToken         string
 	CanManageAccounts bool
+	MattermostEnabled bool
+	MattermostBaseURL string
 }
 
 type userKey struct{}
@@ -273,6 +275,8 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		Query:             query,
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(u),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+		MattermostBaseURL: strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 	})
 }
 
@@ -291,11 +295,12 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, http.StatusOK, "profile.html", Page{
-		Title:     msgProfileTitle,
-		User:      u,
-		Employee:  &employee,
-		Notice:    notice,
-		CSRFToken: h.csrfToken(r),
+		Title:             msgProfileTitle,
+		User:              u,
+		Employee:          &employee,
+		Notice:            notice,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -313,11 +318,12 @@ func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, 
 	}
 
 	h.render(w, http.StatusOK, name, Page{
-		Title:     title,
-		User:      u,
-		Employee:  &employee,
-		Error:     message,
-		CSRFToken: h.csrfToken(r),
+		Title:             title,
+		User:              u,
+		Employee:          &employee,
+		Error:             message,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -331,12 +337,17 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	update := repository.ContactUpdate{
-		MobilePhone:       strings.TrimSpace(r.FormValue("mobile_phone")),
-		PersonalEmail:     strings.TrimSpace(r.FormValue("personal_email")),
-		ShowPersonalEmail: r.FormValue("show_personal_email") != "",
-		TelegramURL:       strings.TrimSpace(r.FormValue("telegram_url")),
-		MattermostURL:     strings.TrimSpace(r.FormValue("mattermost_url")),
-		Version:           version,
+		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
+		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
+		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
+		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
+		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
+		Version:            version,
+	}
+
+	if !h.cfg.MattermostEnabled() && update.MattermostUsername != "" {
+		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgMattermostDisabled)
+		return
 	}
 
 	if message := validateContactUpdate(update); message != "" {
@@ -415,14 +426,15 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 
 	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
 	h.render(w, http.StatusOK, "account_form.html", Page{
-		Title:          msgAccountNewTitle,
-		User:           u,
-		Account:        account,
-		Departments:    departments,
-		AvailableRoles: h.availableRoles(u),
-		FormAction:     "/accounts/new",
-		SubmitLabel:    msgAccountCreateSubmit,
-		CSRFToken:      h.csrfToken(r),
+		Title:             msgAccountNewTitle,
+		User:              u,
+		Account:           account,
+		Departments:       departments,
+		AvailableRoles:    h.availableRoles(u),
+		FormAction:        "/accounts/new",
+		SubmitLabel:       msgAccountCreateSubmit,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -454,15 +466,16 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, http.StatusOK, "account_form.html", Page{
-		Title:          msgAccountEditTitle,
-		User:           u,
-		Account:        &account,
-		Departments:    departments,
-		AvailableRoles: h.availableRoles(u),
-		FormAction:     "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
-		SubmitLabel:    msgAccountUpdateSubmit,
-		Notice:         notice,
-		CSRFToken:      h.csrfToken(r),
+		Title:             msgAccountEditTitle,
+		User:              u,
+		Account:           &account,
+		Departments:       departments,
+		AvailableRoles:    h.availableRoles(u),
+		FormAction:        "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
+		SubmitLabel:       msgAccountUpdateSubmit,
+		Notice:            notice,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -472,6 +485,11 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 	input, err := accountInputFromForm(r)
 	if err != nil {
 		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/new", msgAccountCreateSubmit)
+		return
+	}
+
+	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+		h.accountFormError(w, r, u, nil, msgMattermostDisabled, "/accounts/new", msgAccountCreateSubmit)
 		return
 	}
 
@@ -503,6 +521,16 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 	input, err := accountInputFromForm(r)
 	if err != nil {
 		h.accountFormError(w, r, u, &targetUserID, err.Error(), "/accounts/"+strconv.Itoa(targetUserID)+"/edit", msgAccountUpdateSubmit)
+		return
+	}
+
+	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+		h.accountFormError(
+			w, r, u, &targetUserID,
+			msgMattermostDisabled,
+			"/accounts/"+strconv.Itoa(targetUserID)+"/edit",
+			msgAccountUpdateSubmit,
+		)
 		return
 	}
 
@@ -617,22 +645,22 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 	}
 
 	return domain.AccountInput{
-		Email:             strings.TrimSpace(r.FormValue("email")),
-		FirstName:         strings.TrimSpace(r.FormValue("first_name")),
-		LastName:          strings.TrimSpace(r.FormValue("last_name")),
-		MiddleName:        strings.TrimSpace(r.FormValue("middle_name")),
-		Position:          strings.TrimSpace(r.FormValue("position")),
-		City:              strings.TrimSpace(r.FormValue("city")),
-		WorkEmail:         strings.TrimSpace(r.FormValue("work_email")),
-		InternalPhone:     strings.TrimSpace(r.FormValue("internal_phone")),
-		MobilePhone:       strings.TrimSpace(r.FormValue("mobile_phone")),
-		PersonalEmail:     strings.TrimSpace(r.FormValue("personal_email")),
-		ShowPersonalEmail: r.FormValue("show_personal_email") != "",
-		TelegramURL:       strings.TrimSpace(r.FormValue("telegram_url")),
-		MattermostURL:     strings.TrimSpace(r.FormValue("mattermost_url")),
-		DepartmentID:      departmentID,
-		Role:              domain.Role(r.FormValue("role")),
-		Active:            r.FormValue("active") != "",
+		Email:              strings.TrimSpace(r.FormValue("email")),
+		FirstName:          strings.TrimSpace(r.FormValue("first_name")),
+		LastName:           strings.TrimSpace(r.FormValue("last_name")),
+		MiddleName:         strings.TrimSpace(r.FormValue("middle_name")),
+		Position:           strings.TrimSpace(r.FormValue("position")),
+		City:               strings.TrimSpace(r.FormValue("city")),
+		WorkEmail:          strings.TrimSpace(r.FormValue("work_email")),
+		InternalPhone:      strings.TrimSpace(r.FormValue("internal_phone")),
+		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
+		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
+		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
+		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
+		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
+		DepartmentID:       departmentID,
+		Role:               domain.Role(r.FormValue("role")),
+		Active:             r.FormValue("active") != "",
 	}, nil
 }
 
@@ -662,15 +690,16 @@ func (h *Handler) accountFormError(
 	}
 
 	h.render(w, http.StatusBadRequest, "account_form.html", Page{
-		Title:          "Учётная запись",
-		User:           u,
-		Account:        account,
-		Departments:    departments,
-		AvailableRoles: h.availableRoles(u),
-		FormAction:     action,
-		SubmitLabel:    submitLabel,
-		Error:          message,
-		CSRFToken:      h.csrfToken(r),
+		Title:             "Учётная запись",
+		User:              u,
+		Account:           account,
+		Departments:       departments,
+		AvailableRoles:    h.availableRoles(u),
+		FormAction:        action,
+		SubmitLabel:       submitLabel,
+		Error:             message,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -715,11 +744,11 @@ func validateContactUpdate(update repository.ContactUpdate) string {
 		}
 	}
 
-	if err := validateExternalURL(update.TelegramURL, true); err != nil {
-		return msgInvalidTelegramURL
+	if err := validateMessengerUsername(update.TelegramUsername); err != nil {
+		return msgInvalidTelegramUsername
 	}
-	if err := validateExternalURL(update.MattermostURL, false); err != nil {
-		return msgInvalidMattermostURL
+	if err := validateMessengerUsername(update.MattermostUsername); err != nil {
+		return msgInvalidMattermostUsername
 	}
 
 	return ""
@@ -747,6 +776,35 @@ func validateExternalURL(raw string, telegram bool) error {
 
 	if parsed.Scheme != "https" || parsed.Host == "" {
 		return errors.New("mattermost URL must be HTTPS")
+	}
+
+	return nil
+}
+
+func validateMessengerUsername(value string) error {
+	if value == "" {
+		return nil
+	}
+
+	if strings.HasPrefix(value, "@") {
+		return errors.New("username must not start with @")
+	}
+	if strings.ContainsAny(value, " \t\r\n/") {
+		return errors.New("username must not contain whitespace or slash")
+	}
+	if len(value) < 2 || len(value) > 64 {
+		return errors.New("username length must be between 2 and 64 characters")
+	}
+
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9':
+		case r == '.' || r == '_' || r == '-':
+		default:
+			return errors.New("username contains unsupported character")
+		}
 	}
 
 	return nil
