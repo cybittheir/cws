@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"corporate-workspace/internal/config"
 	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/repository"
 	"errors"
@@ -102,7 +103,6 @@ func TestAuthRejectsInvalidSession(t *testing.T) {
 		t.Errorf("Location = %q, want %q", location, "/login")
 	}
 }
-
 func TestAuthLoadsCSRFToken(t *testing.T) {
 	store := &fakeStore{
 		user:    testUser(),
@@ -240,3 +240,83 @@ func h_testProtected(w http.ResponseWriter, _ *http.Request) {
 }
 
 var _ = time.Second
+
+func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
+		c.Integrations.MattermostBaseURL = ""
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
+	req = addTestUser(req, testUser(), "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.edit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	if strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
+		t.Fatalf("Mattermost field must be hidden:\n%s", rec.Body.String())
+	}
+}
+
+func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
+		c.Integrations.MattermostBaseURL = "https://mattermost.example.com"
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
+	req = addTestUser(req, testUser(), "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.edit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	if !strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
+		t.Fatalf("Mattermost field must be visible:\n%s", rec.Body.String())
+	}
+}
+
+func TestAccountNewHidesMattermostWhenDisabled(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
+		c.Integrations.MattermostBaseURL = ""
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
+	req = addTestUser(req, testUser(), "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.accountNew(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	if strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
+		t.Fatalf("Mattermost field must be hidden:\n%s", rec.Body.String())
+	}
+}
+
+func TestAccountNewShowsMattermostWhenEnabled(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
+		c.Integrations.MattermostBaseURL = "https://mattermost.example.com"
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
+	req = addTestUser(req, testUser(), "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.accountNew(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	if !strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
+		t.Fatalf("Mattermost field must be visible:\n%s", rec.Body.String())
+	}
+}
