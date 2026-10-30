@@ -1,0 +1,60 @@
+{{define "management.html"}}
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{{.Title}} — Corporate Workspace</title>
+	<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="site-header">
+	<div class="container header-inner">
+		<a class="brand" href="/directory">Corporate Workspace</a>
+		<nav class="header-nav">
+			<a href="/directory">Справочник</a>
+			<a href="/profile">Профиль</a>
+			{{if .CanManageAccounts}}
+			<a href="/accounts">Аккаунты</a>
+			{{end}}
+			{{if .CanManage}}
+			<a href="/management">Управление</a>
+			{{end}}
+		</nav>
+	</div>
+</header>
+
+<main class="container">
+	<h1>{{.Title}}</h1>
+
+	<div class="card">
+		<h2>Организация</h2>
+		<p>Управление организациями и подразделениями.</p>
+		<div class="management-links">
+			<a class="button" href="/management/organizations">Организации</a>
+			<a class="button" href="/management/departments">Подразделения</a>
+		</div>
+	</div>
+
+	<div class="card">
+		<h2>Сотрудники</h2>
+		<p>Управление сотрудниками, контактами и завершением работы.</p>
+		<div class="management-links">
+			<a class="button" href="/directory">Справочник</a>
+			<a class="button" href="/management/offboarding">Завершение работы</a>
+		</div>
+	</div>
+
+	{{if .CanManageAccounts}}
+	<div class="card">
+		<h2>Доступы</h2>
+		<p>Учётные записи, роли и сброс паролей.</p>
+		<div class="management-links">
+			<a class="button" href="/accounts">Аккаунты</a>
+		</div>
+	</div>
+	{{end}}
+</main>
+</body>
+</html>
+{{end}}

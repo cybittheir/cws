@@ -36,6 +36,9 @@
         <a href="/directory">♧ Справочник</a>
         <a href="/profile">◉ Мой профиль</a>
         <a class="active" href="/accounts">⚙ Учётные записи</a>
+        {{if .CanManage}}
+          <a href="/management">Управление</a>
+        {{end}}
       </nav>
 
       <form class="logout" method="post" action="/logout">

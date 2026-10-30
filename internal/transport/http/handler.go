@@ -410,6 +410,7 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		User:              u,
 		Accounts:          accounts,
 		CSRFToken:         h.csrfToken(r),
+		CanManage:         h.canManage(u),
 		CanManageAccounts: true,
 	})
 }
