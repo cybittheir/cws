@@ -101,3 +101,13 @@ type AccountInput struct {
 	Active             bool
 	Password           string
 }
+
+// Company is an organization that can contain employees and memberships.
+// Company is an organization available in the workspace.
+type Company struct {
+	ID           int
+	Name         string
+	LogoText     string
+	TimeZone     string
+	DefaultTheme string
+}

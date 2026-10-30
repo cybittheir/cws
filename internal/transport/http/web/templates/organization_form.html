@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="stylesheet" href="/static/styles.css">
+	<title>{{.Title}}</title>
+</head>
+<body class="simple">
+	<main>
+		<a href="/management/organizations">← Организации</a>
+		<h1>{{.Title}}</h1>
+
+		{{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+		<form class="form-card" method="post" action="{{.FormAction}}">
+			<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+			<label>Название
+				<input type="text" name="name" value="{{.Company.Name}}" required>
+			</label>
+
+			<label>Буква логотипа
+				<input type="text" name="logo_text" value="{{.Company.LogoText}}" maxlength="4">
+			</label>
+
+			<label>Часовой пояс
+				<input type="text" name="time_zone" value="{{.Company.TimeZone}}" placeholder="Asia/Vladivostok" required>
+			</label>
+
+			<label>Тема по умолчанию
+				<select name="default_theme">
+					<option value="mist" {{if eq .Company.DefaultTheme "mist"}}selected{{end}}>Mist</option>
+					<option value="sage" {{if eq .Company.DefaultTheme "sage"}}selected{{end}}>Sage</option>
+				</select>
+			</label>
+
+			<div class="form-actions">
+				<button class="primary" type="submit">{{.SubmitLabel}}</button>
+				<a class="secondary" href="/management/organizations">Отмена</a>
+			</div>
+		</form>
+	</main>
+</body>
+</html>

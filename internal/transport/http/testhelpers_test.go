@@ -61,12 +61,13 @@ func newFormTestHandler(t *testing.T, cfg config.Config) *Handler {
 	}
 
 	return &Handler{
-		cfg:      cfg,
-		logger:   logger,
-		t:        tmpl,
-		store:    storeInterface,
-		dir:      service.NewDirectory(store),
-		accounts: service.NewAccountService(store),
+		cfg:           cfg,
+		logger:        logger,
+		t:             tmpl,
+		store:         storeInterface,
+		dir:           service.NewDirectory(store),
+		accounts:      service.NewAccountService(store),
+		organizations: service.NewOrganizationService(store),
 	}
 }
 

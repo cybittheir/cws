@@ -36,6 +36,16 @@ const (
 	msgAccountUpdateSubmit       = "Сохранить изменения"
 	msgProfileTitle              = "Мой профиль"
 	msgProfileEditTitle          = "Изменить контакты"
+	msgManagementTitle           = "Управление"
+	msgOrganizationsTitle        = "Организации"
+	msgOrganizationNewTitle      = "Новая организация"
+	msgOrganizationEditTitle     = "Организация"
+	msgOrganizationCreateSubmit  = "Создать"
+	msgOrganizationUpdateSubmit  = "Сохранить"
+	msgOrganizationCreated       = "Организация создана."
+	msgOrganizationUpdated       = "Организация обновлена."
+	msgOrganizationInvalid       = "Проверьте название, логотип, часовой пояс и тему."
+	msgOrganizationSaveFailed    = "Не удалось сохранить организацию."
 )
 
 func accountUserMessage(err error) string {

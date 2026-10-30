@@ -28,12 +28,13 @@ import (
 var assets embed.FS
 
 type Handler struct {
-	cfg      config.Config
-	logger   *log.Logger
-	t        *template.Template
-	store    repository.Store
-	dir      *service.DirectoryService
-	accounts *service.AccountService
+	cfg           config.Config
+	logger        *log.Logger
+	t             *template.Template
+	store         repository.Store
+	dir           *service.DirectoryService
+	accounts      *service.AccountService
+	organizations *service.OrganizationService
 }
 
 type Page struct {
@@ -43,6 +44,8 @@ type Page struct {
 	Departments       []domain.Department
 	Accounts          []domain.Account
 	Account           *domain.Account
+	Companies         []domain.Company
+	Company           *domain.Company
 	AvailableRoles    []domain.Role
 	Total, Cities     int
 	Employee          *domain.Employee
@@ -70,12 +73,13 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 	}
 
 	h := &Handler{
-		cfg:      c,
-		logger:   l,
-		t:        t,
-		store:    s,
-		dir:      d,
-		accounts: service.NewAccountService(s),
+		cfg:           c,
+		logger:        l,
+		t:             t,
+		store:         s,
+		dir:           d,
+		accounts:      service.NewAccountService(s),
+		organizations: service.NewOrganizationService(s),
 	}
 
 	mux := http.NewServeMux()
@@ -101,6 +105,12 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("GET /management", h.auth(h.management))
+
+	mux.HandleFunc("GET /management/organizations", h.auth(h.organizationsList))
+	mux.HandleFunc("GET /management/organizations/new", h.auth(h.organizationNew))
+	mux.HandleFunc("POST /management/organizations/new", h.auth(h.csrf(h.organizationCreate)))
+	mux.HandleFunc("GET /management/organizations/{id}/edit", h.auth(h.organizationEdit))
+	mux.HandleFunc("POST /management/organizations/{id}/edit", h.auth(h.csrf(h.organizationUpdate)))
 
 	staticFS, err := fs.Sub(assets, "web/static")
 	if err != nil {
@@ -835,4 +845,185 @@ func validateMessengerUsername(value string) error {
 	}
 
 	return nil
+}
+
+func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	if !h.canManage(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	notice := ""
+	switch r.URL.Query().Get("status") {
+	case "created":
+		notice = msgOrganizationCreated
+	case "updated":
+		notice = msgOrganizationUpdated
+	}
+
+	companies, err := h.organizations.List(r.Context())
+	if err != nil {
+		h.logger.Printf("list organizations: %v", err)
+		http.Error(w, "organizations error", http.StatusInternalServerError)
+		return
+	}
+
+	h.render(w, http.StatusOK, "organizations.html", Page{
+		Title:             msgOrganizationsTitle,
+		User:              u,
+		Companies:         companies,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(u),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+		Notice:            notice,
+	})
+}
+
+func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	if !h.canManage(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	h.render(w, http.StatusOK, "organization_form.html", Page{
+		Title:             msgOrganizationNewTitle,
+		User:              u,
+		Company:           &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"},
+		FormAction:        "/management/organizations/new",
+		SubmitLabel:       msgOrganizationCreateSubmit,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         true,
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+	})
+}
+
+func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	if !h.canManage(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	company := organizationFromForm(r)
+	company, err := h.organizations.Create(r.Context(), company)
+	if err != nil {
+		h.organizationFormError(w, r, u, &company, err.Error(), "/management/organizations/new", msgOrganizationCreateSubmit)
+		return
+	}
+
+	http.Redirect(w, r, "/management/organizations?status=created", http.StatusSeeOther)
+}
+
+func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	id, err := organizationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	company, err := h.organizations.Get(r.Context(), id)
+	if err != nil {
+		h.organizationError(w, err)
+		return
+	}
+
+	h.render(w, http.StatusOK, "organization_form.html", Page{
+		Title:             msgOrganizationEditTitle,
+		User:              u,
+		Company:           &company,
+		FormAction:        "/management/organizations/" + strconv.Itoa(id) + "/edit",
+		SubmitLabel:       msgOrganizationUpdateSubmit,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         true,
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+	})
+}
+
+func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	if !h.canManage(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	id, err := organizationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	company := organizationFromForm(r)
+	company.ID = id
+
+	if err := h.organizations.Update(r.Context(), company); err != nil {
+		h.organizationFormError(
+			w, r, u, &company,
+			err.Error(),
+			"/management/organizations/"+strconv.Itoa(id)+"/edit",
+			msgOrganizationUpdateSubmit,
+		)
+		return
+	}
+
+	http.Redirect(w, r, "/management/organizations?status=updated", http.StatusSeeOther)
+}
+
+func organizationFromForm(r *http.Request) domain.Company {
+	return domain.Company{
+		Name:         r.FormValue("name"),
+		LogoText:     r.FormValue("logo_text"),
+		TimeZone:     r.FormValue("time_zone"),
+		DefaultTheme: r.FormValue("default_theme"),
+	}
+}
+
+func organizationIDFromPath(r *http.Request) (int, error) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id < 1 {
+		return 0, errors.New("invalid organization id")
+	}
+	return id, nil
+}
+
+func (h *Handler) organizationFormError(
+	w http.ResponseWriter,
+	r *http.Request,
+	u domain.User,
+	c *domain.Company,
+	message, action, submitLabel string,
+) {
+	if c == nil {
+		c = &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"}
+	}
+
+	h.render(w, http.StatusBadRequest, "organization_form.html", Page{
+		Title:             "Организация",
+		User:              u,
+		Company:           c,
+		Error:             message,
+		FormAction:        action,
+		SubmitLabel:       submitLabel,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         true,
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+	})
+}
+
+func (h *Handler) organizationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, nil)
+		return
+	}
+
+	h.logger.Printf("organization handler: %v", err)
+	http.Error(w, "organization error", http.StatusInternalServerError)
 }

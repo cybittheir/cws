@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="stylesheet" href="/static/styles.css">
+	<title>{{.Title}}</title>
+</head>
+<body>
+	<div class="app">
+		<aside>
+			<div class="brand">◫ Workspace</div>
+			<nav>
+				<a href="/directory">♧ Справочник</a>
+				<a href="/profile">◉ Мой профиль</a>
+				{{if .CanManageAccounts}}
+				<a href="/accounts">⚙ Учётные записи</a>
+				{{end}}
+				<a class="active" href="/management">Управление</a>
+			</nav>
+			<form class="logout" method="post" action="/logout">
+				<button type="submit">Выйти</button>
+			</form>
+		</aside>
+
+		<main>
+			<header class="page-header">
+				<div>
+					<p>УПРАВЛЕНИЕ</p>
+					<h1>Организации</h1>
+				</div>
+				<a class="primary" href="/management/organizations/new">+ Новая организация</a>
+			</header>
+
+			{{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+			{{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+			<section class="card">
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Организация</th>
+							<th scope="col">Логотип</th>
+							<th scope="col">Часовой пояс</th>
+							<th scope="col">Тема</th>
+							<th scope="col"></th>
+						</tr>
+					</thead>
+					<tbody>
+						{{range .Companies}}
+						<tr>
+							<td><b>{{.Name}}</b></td>
+							<td>{{.LogoText}}</td>
+							<td>{{.TimeZone}}</td>
+							<td>{{.DefaultTheme}}</td>
+							<td><a class="secondary compact" href="/management/organizations/{{.ID}}/edit">Изменить</a></td>
+						</tr>
+						{{else}}
+						<tr>
+							<td colspan="5" class="empty">Организаций пока нет.</td>
+						</tr>
+						{{end}}
+					</tbody>
+				</table>
+			</section>
+		</main>
+	</div>
+</body>
+</html>

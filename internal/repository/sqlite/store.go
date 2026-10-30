@@ -1100,3 +1100,102 @@ func joinName(lastName, firstName, middleName string) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+func (s *Store) ListCompanies(ctx context.Context) ([]domain.Company, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, name, logo_text, time_zone, default_theme
+FROM companies
+ORDER BY name
+`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var companies []domain.Company
+	for rows.Next() {
+		var c domain.Company
+		if err := rows.Scan(
+			&c.ID,
+			&c.Name,
+			&c.LogoText,
+			&c.TimeZone,
+			&c.DefaultTheme,
+		); err != nil {
+			return nil, err
+		}
+		companies = append(companies, c)
+	}
+
+	return companies, rows.Err()
+}
+
+func (s *Store) GetCompany(ctx context.Context, id int) (domain.Company, error) {
+	var c domain.Company
+
+	err := s.db.QueryRowContext(ctx, `
+SELECT id, name, logo_text, time_zone, default_theme
+FROM companies
+WHERE id = ?
+`, id).Scan(
+		&c.ID,
+		&c.Name,
+		&c.LogoText,
+		&c.TimeZone,
+		&c.DefaultTheme,
+	)
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	return c, nil
+}
+
+func (s *Store) CreateCompany(ctx context.Context, c domain.Company) (domain.Company, error) {
+	if c.LogoText == "" {
+		c.LogoText = string([]rune(c.Name)[0:1])
+	}
+	if c.TimeZone == "" {
+		c.TimeZone = "UTC"
+	}
+	if c.DefaultTheme == "" {
+		c.DefaultTheme = "mist"
+	}
+
+	result, err := s.db.ExecContext(ctx, `
+INSERT INTO companies (name, logo_text, time_zone, default_theme)
+VALUES (?, ?, ?, ?)
+`, c.Name, c.LogoText, c.TimeZone, c.DefaultTheme)
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	c.ID = int(id)
+	return c, nil
+}
+
+func (s *Store) UpdateCompany(ctx context.Context, c domain.Company) error {
+	result, err := s.db.ExecContext(ctx, `
+UPDATE companies
+SET name = ?, logo_text = ?, time_zone = ?, default_theme = ?
+WHERE id = ?
+`, c.Name, c.LogoText, c.TimeZone, c.DefaultTheme, c.ID)
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
