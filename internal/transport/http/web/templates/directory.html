@@ -28,6 +28,9 @@
       <nav>
         <a class="active" href="/directory">♧ Справочник</a>
         <a href="/profile">◉ Мой профиль</a>
+        {{if .CanManage}}
+          <a href="/management">Управление</a>
+        {{end}}
       </nav>
       <form class="logout" method="post" action="/logout">
         <button type="submit">Выйти</button>
@@ -88,7 +91,9 @@
               </td>
               <td>
                {{if .TelegramUsername}}<a class="chat" href="https://t.me/{{.TelegramUsername}}" rel="noopener noreferrer">TG</a>{{end}}
-               {{if and .MattermostEnabled .MattermostUsername}}<a class="chat" href="{{.MattermostBaseURL}}/@{{.MattermostUsername}}" rel="noopener noreferrer">MM</a>{{end}} 
+               {{if and $.MattermostEnabled .MattermostUsername}}
+<a class="chat" href="{{$.MattermostBaseURL}}/@{{.MattermostUsername}}" rel="noopener noreferrer">MM</a>
+{{end}}
               </td>
               {{if gt $.Cities 1}}<td>{{.City}}</td>{{end}}
             </tr>

@@ -54,6 +54,7 @@ type Page struct {
 	TemporaryPassword string
 	CSRFToken         string
 	CanManageAccounts bool
+	CanManage         bool
 	MattermostEnabled bool
 	MattermostBaseURL string
 }
@@ -99,6 +100,7 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
 
 	mux.HandleFunc("GET /healthz", h.health)
+	mux.HandleFunc("GET /management", h.auth(h.management))
 
 	staticFS, err := fs.Sub(assets, "web/static")
 	if err != nil {
@@ -274,6 +276,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		Cities:            cities,
 		Query:             query,
 		CSRFToken:         h.csrfToken(r),
+		CanManage:         h.canManage(u),
 		CanManageAccounts: h.canManageAccounts(u),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 		MattermostBaseURL: strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
@@ -300,6 +303,7 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 		Employee:          &employee,
 		Notice:            notice,
 		CSRFToken:         h.csrfToken(r),
+		CanManage:         h.canManage(u),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
@@ -407,6 +411,24 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		Accounts:          accounts,
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: true,
+	})
+}
+
+func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	if !h.canManage(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	h.render(w, http.StatusOK, "management.html", Page{
+		Title:             msgManagementTitle,
+		User:              u,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(u),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -602,6 +624,10 @@ func (h *Handler) canManageAccounts(u domain.User) bool {
 		}
 	}
 	return false
+}
+
+func (h *Handler) canManage(u domain.User) bool {
+	return h.canManageAccounts(u)
 }
 
 func (h *Handler) availableRoles(u domain.User) []domain.Role {
