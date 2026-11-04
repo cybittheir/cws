@@ -43,7 +43,7 @@ type Store interface {
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)
 	GetCompany(context.Context, int) (domain.Company, error)
-	CreateCompany(context.Context, domain.Company) (domain.Company, error)
+	CreateCompany(context.Context, int, domain.Company) (domain.Company, error)
 	UpdateCompany(context.Context, domain.Company) error
 
 	Close() error

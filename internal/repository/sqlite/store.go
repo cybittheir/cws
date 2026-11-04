@@ -1151,9 +1151,9 @@ WHERE id = ?
 	return c, nil
 }
 
-func (s *Store) CreateCompany(ctx context.Context, c domain.Company) (domain.Company, error) {
-	if c.LogoText == "" {
-		c.LogoText = string([]rune(c.Name)[0:1])
+func (s *Store) CreateCompany(ctx context.Context, creatorUserID int, c domain.Company) (domain.Company, error) {
+	if c.LogoText == "" && c.Name != "" {
+		c.LogoText = strings.ToUpper(string([]rune(c.Name)[0:1]))
 	}
 	if c.TimeZone == "" {
 		c.TimeZone = "UTC"
@@ -1162,7 +1162,13 @@ func (s *Store) CreateCompany(ctx context.Context, c domain.Company) (domain.Com
 		c.DefaultTheme = "mist"
 	}
 
-	result, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Company{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `
 INSERT INTO companies (name, logo_text, time_zone, default_theme)
 VALUES (?, ?, ?, ?)
 `, c.Name, c.LogoText, c.TimeZone, c.DefaultTheme)
@@ -1172,6 +1178,18 @@ VALUES (?, ?, ?, ?)
 
 	id, err := result.LastInsertId()
 	if err != nil {
+		return domain.Company{}, err
+	}
+
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, ?)
+`, creatorUserID, id, string(domain.RoleCompanyAdmin), "active")
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
 		return domain.Company{}, err
 	}
 

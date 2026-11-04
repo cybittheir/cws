@@ -14,6 +14,7 @@
       <div class="company">
         <small>КОМПАНИЯ</small>
         <form method="post" action="/switch-company">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <select name="company_id" onchange="this.form.requestSubmit()">
             {{range .User.Memberships}}
             {{if .Active}}<option value="{{.CompanyID}}" {{if eq .CompanyID $.User.ActiveCompanyID}}selected{{end}}>{{.CompanyName}}</option>{{end}}

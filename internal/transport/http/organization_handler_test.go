@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"corporate-workspace/internal/domain"
 )
@@ -67,6 +68,24 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 		strings.NewReader(form.Encode()),
 	)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	err := h.store.CreateSession(
+		req.Context(),
+		1,
+		1,
+		"valid-session",
+		"valid-csrf",
+		time.Hour,
+	)
+	if err != nil {
+		t.Fatalf("CreateSession() error = %v", err)
+	}
+
+	req.AddCookie(&http.Cookie{
+		Name:  "cw_session",
+		Value: "valid-session",
+	})
+
 	req = addTestUser(req, testUser(), "valid-csrf")
 
 	rec := httptest.NewRecorder()
@@ -79,6 +98,15 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 	location := rec.Header().Get("Location")
 	if location != "/management/organizations?status=created" {
 		t.Fatalf("Location = %q, want %q", location, "/management/organizations?status=created")
+	}
+
+	session, err := h.store.Session(req.Context(), "valid-session")
+	if err != nil {
+		t.Fatalf("Session() error = %v", err)
+	}
+
+	if session.ActiveCompanyID == 1 {
+		t.Fatalf("ActiveCompanyID = %d, want new company ID", session.ActiveCompanyID)
 	}
 }
 

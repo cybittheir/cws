@@ -911,13 +911,32 @@ func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	company := organizationFromForm(r)
-	company, err := h.organizations.Create(r.Context(), company)
+	company, err := h.organizations.Create(r.Context(), u.ID, company)
 	if err != nil {
 		h.organizationFormError(w, r, u, &company, err.Error(), "/management/organizations/new", msgOrganizationCreateSubmit)
 		return
 	}
 
+	if err := h.store.SetActiveCompany(r.Context(), u.ID, company.ID); err != nil {
+		h.logger.Printf("set active company after creation: %v", err)
+		http.Error(w, "organization created, but switching failed", http.StatusInternalServerError)
+		return
+	}
+
+	cookie, err := r.Cookie("cw_session")
+	if err != nil {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+
+	if err := h.store.UpdateSessionCompany(r.Context(), cookie.Value, company.ID); err != nil {
+		h.logger.Printf("update session company after creation: %v", err)
+		http.Error(w, "organization created, but session update failed", http.StatusInternalServerError)
+		return
+	}
+
 	http.Redirect(w, r, "/management/organizations?status=created", http.StatusSeeOther)
+
 }
 
 func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {

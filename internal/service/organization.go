@@ -28,13 +28,13 @@ func (s *OrganizationService) Get(ctx context.Context, id int) (domain.Company, 
 	return s.store.GetCompany(ctx, id)
 }
 
-func (s *OrganizationService) Create(ctx context.Context, c domain.Company) (domain.Company, error) {
+func (s *OrganizationService) Create(ctx context.Context, creatorUserID int, c domain.Company) (domain.Company, error) {
 	c = normalizeCompany(c)
 	if err := validateCompany(c); err != nil {
 		return domain.Company{}, err
 	}
 
-	return s.store.CreateCompany(ctx, c)
+	return s.store.CreateCompany(ctx, creatorUserID, c)
 }
 
 func (s *OrganizationService) Update(ctx context.Context, c domain.Company) error {

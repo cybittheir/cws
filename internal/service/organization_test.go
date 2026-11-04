@@ -48,7 +48,7 @@ func TestOrganizationServiceCreateAndFetch(t *testing.T) {
 	svc := newOrganizationTestService(t)
 	ctx := context.Background()
 
-	created, err := svc.Create(ctx, domain.Company{
+	created, err := svc.Create(ctx, 1, domain.Company{
 		Name:     "ООО «Гамма»",
 		TimeZone: "Asia/Vladivostok",
 	})
@@ -80,7 +80,7 @@ func TestOrganizationServiceUpdate(t *testing.T) {
 	svc := newOrganizationTestService(t)
 	ctx := context.Background()
 
-	created, err := svc.Create(ctx, domain.Company{
+	created, err := svc.Create(ctx, 1, domain.Company{
 		Name: "ООО «Дельта»",
 	})
 	if err != nil {
@@ -110,10 +110,43 @@ func TestOrganizationServiceUpdate(t *testing.T) {
 func TestOrganizationServiceRejectsInvalidCompany(t *testing.T) {
 	svc := newOrganizationTestService(t)
 
-	_, err := svc.Create(context.Background(), domain.Company{
+	_, err := svc.Create(context.Background(), 1, domain.Company{
 		Name: "",
 	})
 	if !errors.Is(err, ErrOrganizationInvalid) {
 		t.Fatalf("Create() error = %v, want ErrOrganizationInvalid", err)
+	}
+}
+
+func TestOrganizationServiceCreateGrantsCreatorAdminMembership(t *testing.T) {
+	svc := newOrganizationTestService(t)
+	ctx := context.Background()
+
+	created, err := svc.Create(ctx, 1, domain.Company{
+		Name:     "ООО «Создатель»",
+		TimeZone: "Asia/Vladivostok",
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	user, err := svc.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID() error = %v", err)
+	}
+
+	var found bool
+	for _, membership := range user.Memberships {
+		if membership.CompanyID == created.ID &&
+			membership.Role == domain.RoleCompanyAdmin &&
+			membership.Active {
+			found = true
+			break
+		}
+	}
+
+	if !found {
+		t.Fatalf("creator user %d has no active company_admin membership for company %d; memberships: %+v",
+			1, created.ID, user.Memberships)
 	}
 }
