@@ -99,6 +99,8 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 	mux.HandleFunc("GET /accounts/new", h.auth(h.accountNew))
 	mux.HandleFunc("GET /accounts/{id}/edit", h.auth(h.accountEdit))
 	mux.HandleFunc("POST /accounts/new", h.auth(h.csrf(h.accountCreate)))
+	mux.HandleFunc("GET /accounts/link", h.auth(h.accountLinkNew))
+	mux.HandleFunc("POST /accounts/link", h.auth(h.csrf(h.accountLink)))
 	mux.HandleFunc("POST /accounts/{id}/edit", h.auth(h.csrf(h.accountUpdate)))
 	mux.HandleFunc("POST /accounts/{id}/reset-password", h.auth(h.csrf(h.accountResetPassword)))
 	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
@@ -409,6 +411,11 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 	u := h.currentUser(r)
 
+	notice := ""
+	if r.URL.Query().Get("linked") == "1" {
+		notice = msgAccountLinked
+	}
+
 	accounts, err := h.accounts.List(r.Context(), u)
 	if err != nil {
 		h.accountError(w, err)
@@ -422,6 +429,7 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(u),
 		CanManageAccounts: true,
+		Notice:            notice,
 	})
 }
 
@@ -469,6 +477,57 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
+}
+
+func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+	if !h.canManageAccounts(u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load departments for account link form: %v", err)
+		http.Error(w, "departments error", http.StatusInternalServerError)
+		return
+	}
+
+	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
+	h.render(w, http.StatusOK, "account_link.html", Page{
+		Title:             msgAccountLinkTitle,
+		User:              u,
+		Account:           account,
+		Departments:       departments,
+		AvailableRoles:    h.availableRoles(u),
+		FormAction:        "/accounts/link",
+		SubmitLabel:       msgAccountLinkSubmit,
+		CSRFToken:         h.csrfToken(r),
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+	})
+}
+
+func (h *Handler) accountLink(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+
+	input, err := accountInputFromForm(r)
+	if err != nil {
+		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/link", msgAccountLinkSubmit)
+		return
+	}
+
+	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+		h.accountFormError(w, r, u, nil, msgMattermostDisabled, "/accounts/link", msgAccountLinkSubmit)
+		return
+	}
+
+	if _, err := h.accounts.Link(r.Context(), u, input); err != nil {
+		//		h.accountFormError(w, r, u, nil, accountUserMessage(err), "/accounts/link", msgAccountLinkSubmit)
+		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/link", msgAccountLinkSubmit)
+		return
+	}
+
+	http.Redirect(w, r, "/accounts?linked=1", http.StatusSeeOther)
 }
 
 func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
@@ -1045,4 +1104,30 @@ func (h *Handler) organizationError(w http.ResponseWriter, err error) {
 
 	h.logger.Printf("organization handler: %v", err)
 	http.Error(w, "organization error", http.StatusInternalServerError)
+}
+
+func accountUserMessage(err error) string {
+	if errors.Is(err, service.ErrAccountForbidden) {
+		return msgAccountForbidden
+	}
+	if errors.Is(err, service.ErrAccountInvalid) {
+		return err.Error()
+	}
+
+	message := err.Error()
+
+	switch {
+	case errors.Is(err, repository.ErrUserNotFound):
+		return "Пользователь с таким email не найден."
+	case errors.Is(err, repository.ErrAccountAlreadyLinked):
+		return "Пользователь уже связан с этой компанией."
+	case strings.Contains(message, "UNIQUE constraint failed: employees.company_id, employees.work_email"):
+		return msgWorkEmailAlreadyUsed
+	case strings.Contains(message, "UNIQUE constraint failed: users.email"):
+		return msgLoginEmailAlreadyUsed
+	case strings.Contains(message, "department does not belong to company"):
+		return msgDepartmentForeignCompany
+	}
+
+	return msgAccountSaveFailed
 }

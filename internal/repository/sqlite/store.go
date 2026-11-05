@@ -707,6 +707,129 @@ VALUES (?, ?, 'account.created', 'user', ?, 'created account')
 	return s.Account(ctx, companyID, userID)
 }
 
+// LinkAccount links an existing user to a company. It creates a membership and,
+// if necessary, an employee record. The user's password and global profile are
+// never modified.
+func (s *Store) LinkAccount(
+	ctx context.Context,
+	actorUserID, companyID int,
+	input domain.AccountInput,
+) (domain.Account, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := validateDepartmentTx(ctx, tx, companyID, input.DepartmentID); err != nil {
+		return domain.Account{}, err
+	}
+
+	var userID int
+	err = tx.QueryRowContext(ctx, `
+SELECT id
+FROM users
+WHERE email = ?
+`, strings.ToLower(strings.TrimSpace(input.Email))).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Account{}, repository.ErrUserNotFound
+	}
+	if err != nil {
+		return domain.Account{}, err
+	}
+
+	var membershipCount int
+	err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE user_id = ? AND company_id = ?
+`, userID, companyID).Scan(&membershipCount)
+	if err != nil {
+		return domain.Account{}, err
+	}
+	if membershipCount > 0 {
+		return domain.Account{}, repository.ErrAccountAlreadyLinked
+	}
+
+	status := membershipStatus(input.Active)
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, ?)
+`, userID, companyID, input.Role, status); err != nil {
+		return domain.Account{}, err
+	}
+
+	var employeeID int
+	err = tx.QueryRowContext(ctx, `
+SELECT id
+FROM employees
+WHERE user_id = ? AND company_id = ?
+`, userID, companyID).Scan(&employeeID)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		result, insertErr := tx.ExecContext(ctx, `
+INSERT INTO employees (
+	user_id, company_id, first_name, last_name, middle_name, position,
+	city, work_email, internal_phone, mobile_phone, personal_email,
+	show_personal_email, telegram_username, mattermost_username,
+	primary_department_id, role, status, date_hired, version
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', date('now'), 1)
+`,
+			userID,
+			companyID,
+			input.FirstName,
+			input.LastName,
+			input.MiddleName,
+			input.Position,
+			input.City,
+			input.WorkEmail,
+			input.InternalPhone,
+			input.MobilePhone,
+			input.PersonalEmail,
+			input.ShowPersonalEmail,
+			input.TelegramUsername,
+			input.MattermostUsername,
+			input.DepartmentID,
+			input.Role,
+		)
+		if insertErr != nil {
+			return domain.Account{}, insertErr
+		}
+
+		employeeID64, insertErr := result.LastInsertId()
+		if insertErr != nil {
+			return domain.Account{}, insertErr
+		}
+		employeeID = int(employeeID64)
+
+		if input.DepartmentID > 0 {
+			if _, insertErr = tx.ExecContext(ctx, `
+INSERT INTO employee_departments (employee_id, department_id, is_primary)
+VALUES (?, ?, 1)
+`, employeeID, input.DepartmentID); insertErr != nil {
+				return domain.Account{}, insertErr
+			}
+		}
+	case err != nil:
+		return domain.Account{}, err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (actor_user_id, company_id, action, entity_type, entity_id, details)
+VALUES (?, ?, 'account.linked', 'user', ?, 'linked existing account')
+`, actorUserID, companyID, userID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return domain.Account{}, err
+	}
+
+	return s.Account(ctx, companyID, userID)
+}
+
 // UpdateAccount changes membership and employee data in one company and writes
 // an audit record using actorUserID. Global user email and password are not
 // editable through this method.

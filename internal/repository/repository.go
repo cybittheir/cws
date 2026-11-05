@@ -3,7 +3,13 @@ package repository
 import (
 	"context"
 	"corporate-workspace/internal/domain"
+	"errors"
 	"time"
+)
+
+var (
+	ErrUserNotFound         = errors.New("user not found")
+	ErrAccountAlreadyLinked = errors.New("account already linked")
 )
 
 type Store interface {
@@ -25,6 +31,10 @@ type Store interface {
 	// CreateAccount creates a user, membership and employee record atomically.
 	// passwordHash must be bcrypt output; plain-text passwords are never stored.
 	CreateAccount(context.Context, int, int, domain.AccountInput, string) (domain.Account, error)
+
+	// LinkAccount links an existing user to a company, creating a membership and
+	// employee record when needed. It never changes the user's password.
+	LinkAccount(context.Context, int, int, domain.AccountInput) (domain.Account, error)
 
 	// UpdateAccount changes employee and membership data and records its actor.
 	UpdateAccount(context.Context, int, int, int, domain.AccountInput) (domain.Account, error)

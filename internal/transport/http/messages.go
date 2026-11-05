@@ -1,12 +1,5 @@
 package http
 
-import (
-	"errors"
-	"strings"
-
-	"corporate-workspace/internal/service"
-)
-
 const (
 	msgAccountCreated            = "Учётная запись создана."
 	msgAccountUpdated            = "Изменения сохранены."
@@ -46,26 +39,7 @@ const (
 	msgOrganizationUpdated       = "Организация обновлена."
 	msgOrganizationInvalid       = "Проверьте название, логотип, часовой пояс и тему."
 	msgOrganizationSaveFailed    = "Не удалось сохранить организацию."
+	msgAccountLinkTitle          = "Связать аккаунт"
+	msgAccountLinkSubmit         = "Связать"
+	msgAccountLinked             = "Аккаунт связан с компанией."
 )
-
-func accountUserMessage(err error) string {
-	if errors.Is(err, service.ErrAccountForbidden) {
-		return msgAccountForbidden
-	}
-	if errors.Is(err, service.ErrAccountInvalid) {
-		return err.Error()
-	}
-
-	message := err.Error()
-
-	switch {
-	case strings.Contains(message, "UNIQUE constraint failed: employees.company_id, employees.work_email"):
-		return msgWorkEmailAlreadyUsed
-	case strings.Contains(message, "UNIQUE constraint failed: users.email"):
-		return msgLoginEmailAlreadyUsed
-	case strings.Contains(message, "department does not belong to company"):
-		return msgDepartmentForeignCompany
-	}
-
-	return msgAccountSaveFailed
-}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/styles.css">
+  <title>{{.Title}}</title>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand">◫ Workspace</div>
+      <nav>
+        <a href="/directory">♧ Справочник</a>
+        <a href="/profile">◉ Мой профиль</a>
+        <a class="active" href="/accounts">⚙ Учётные записи</a>
+        {{if .CanManage}}<a href="/management">Управление</a>{{end}}
+      </nav>
+      <form class="logout" method="post" action="/logout">
+        <button type="submit">Выйти</button>
+      </form>
+    </aside>
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УЧЁТНЫЕ ЗАПИСИ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+      </header>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        <form method="post" action="{{.FormAction}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <label>
+            Email существующего пользователя
+            <input type="email" name="email" value="{{.Account.Email}}" required>
+          </label>
+
+          <label>
+            Имя
+            <input name="first_name" value="{{.Account.FirstName}}" required>
+          </label>
+
+          <label>
+            Фамилия
+            <input name="last_name" value="{{.Account.LastName}}" required>
+          </label>
+
+          <label>
+            Отчество
+            <input name="middle_name" value="{{.Account.MiddleName}}">
+          </label>
+
+          <label>
+            Должность
+            <input name="position" value="{{.Account.Position}}" required>
+          </label>
+
+          <label>
+            Подразделение
+            <select name="department_id">
+              <option value="0">—</option>
+              {{range .Departments}}
+              <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+              {{end}}
+            </select>
+          </label>
+
+          <label>
+            Роль
+            <select name="role">
+              {{range .AvailableRoles}}
+              <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
+              {{end}}
+            </select>
+          </label>
+
+          <label>
+            <input type="checkbox" name="active" value="true" {{if .Account.Active}}checked{{end}}>
+            Активный доступ
+          </label>
+
+          <button type="submit">{{.SubmitLabel}}</button>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

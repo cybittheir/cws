@@ -87,6 +87,31 @@ func (s *AccountService) Create(
 	return account, temporaryPassword, nil
 }
 
+// Link connects an existing user to the active company without changing
+// the user's password or global profile.
+func (s *AccountService) Link(
+	ctx context.Context,
+	actor domain.User,
+	input domain.AccountInput,
+) (domain.Account, error) {
+	role, ok := activeRole(actor)
+	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, input.Role) {
+		return domain.Account{}, ErrAccountForbidden
+	}
+
+	if err := validateAccountInput(&input, false); err != nil {
+		return domain.Account{}, err
+	}
+
+	input.Password = ""
+	return s.store.LinkAccount(
+		ctx,
+		actor.ID,
+		actor.ActiveCompanyID,
+		input,
+	)
+}
+
 // Update changes one account inside the active company.
 // Role changes are checked before repository access to prevent privilege escalation.
 func (s *AccountService) Update(
