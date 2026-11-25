@@ -39,8 +39,11 @@ type Handler struct {
 
 type Page struct {
 	Title             string
+	ActivePage        string
 	User              domain.User
-	Employees         []domain.Employee
+	ActiveCompanyID   int
+	Employees         []domain.DirectoryEntry
+	DirectoryGroups   []DirectoryGroup
 	Departments       []domain.Department
 	Accounts          []domain.Account
 	Account           *domain.Account
@@ -48,7 +51,7 @@ type Page struct {
 	Company           *domain.Company
 	AvailableRoles    []domain.Role
 	Total, Cities     int
-	Employee          *domain.Employee
+	Employee          *domain.DirectoryEntry
 	Error             string
 	Notice            string
 	Query             string
@@ -57,16 +60,29 @@ type Page struct {
 	TemporaryPassword string
 	CSRFToken         string
 	CanManageAccounts bool
+	IsSystemAdmin     bool
+	CurrentUserID     int
+	SystemAdmins      []domain.User
 	CanManage         bool
 	MattermostEnabled bool
 	MattermostBaseURL string
+}
+
+type DirectoryGroup struct {
+	Department *domain.Department
+	Entries    []domain.DirectoryEntry
 }
 
 type userKey struct{}
 
 type csrfKey struct{}
 
-func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.DirectoryService) (http.Handler, error) {
+func NewHandler(
+	c config.Config,
+	l *log.Logger,
+	s repository.Store,
+	d *service.DirectoryService,
+) (http.Handler, error) {
 	t, err := template.ParseFS(assets, "web/templates/*.html")
 	if err != nil {
 		return nil, err
@@ -113,6 +129,13 @@ func NewHandler(c config.Config, l *log.Logger, s repository.Store, d *service.D
 	mux.HandleFunc("POST /management/organizations/new", h.auth(h.csrf(h.organizationCreate)))
 	mux.HandleFunc("GET /management/organizations/{id}/edit", h.auth(h.organizationEdit))
 	mux.HandleFunc("POST /management/organizations/{id}/edit", h.auth(h.csrf(h.organizationUpdate)))
+	mux.HandleFunc("GET /management/organizations/{id}/admins", h.auth(h.organizationAdmins))
+	mux.HandleFunc("POST /management/organizations/{id}/admins", h.auth(h.csrf(h.organizationAssignAdmin)))
+	mux.HandleFunc("GET /management/system-admins", h.auth(h.systemAdmins))
+	mux.HandleFunc("POST /management/system-admins", h.auth(h.csrf(h.systemAdminAssign)))
+	mux.HandleFunc("POST /management/system-admins/{id}/remove", h.auth(h.csrf(h.systemAdminRemove)))
+
+	mux.HandleFunc("GET /api/users/search", h.auth(h.userSearch))
 
 	staticFS, err := fs.Sub(assets, "web/static")
 	if err != nil {
@@ -152,6 +175,15 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	activeCompanyID := firstActiveCompanyID(u)
+	if activeCompanyID == 0 {
+		h.render(w, http.StatusUnauthorized, "login.html", Page{
+			Title: "Вход",
+			Error: "Неверный email или пароль.",
+		})
+		return
+	}
+
 	if err := h.store.DeleteExpiredSessions(r.Context()); err != nil {
 		h.logger.Printf("delete expired sessions: %v", err)
 	}
@@ -169,7 +201,15 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ttl := time.Duration(h.cfg.Security.SessionTTLSeconds) * time.Second
-	if err := h.store.CreateSession(r.Context(), u.ID, u.ActiveCompanyID, token, csrfToken, ttl); err != nil {
+
+	if err := h.store.CreateSession(
+		r.Context(),
+		u.ID,
+		activeCompanyID,
+		token,
+		csrfToken,
+		ttl,
+	); err != nil {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
@@ -213,7 +253,7 @@ func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		u, err := h.store.Session(r.Context(), c.Value)
+		session, err := h.store.Session(r.Context(), c.Value)
 		if err != nil {
 			h.clearSessionCookie(w)
 			http.Redirect(w, r, "/login", http.StatusFound)
@@ -227,7 +267,7 @@ func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), userKey{}, u)
+		ctx := context.WithValue(r.Context(), userKey{}, session)
 		ctx = context.WithValue(ctx, csrfKey{}, csrfToken)
 		next(w, r.WithContext(ctx))
 	}
@@ -269,36 +309,92 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 }
 
 func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 
-	employees, departments, total, cities, err := h.dir.List(r.Context(), u.ActiveCompanyID, query)
+	entries, departments, total, cities, err := h.dir.List(
+		r.Context(),
+		session.ActiveCompanyID,
+		query,
+	)
 	if err != nil {
 		h.logger.Printf("load directory: %v", err)
 		http.Error(w, "directory error", http.StatusInternalServerError)
 		return
 	}
 
+	groups := groupDirectoryEntries(entries, departments)
+
 	h.render(w, http.StatusOK, "directory.html", Page{
 		Title:             msgDirectoryTitle,
-		User:              u,
-		Employees:         employees,
+		ActivePage:        "directory",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		Employees:         entries,
+		DirectoryGroups:   groups,
 		Departments:       departments,
 		Total:             total,
 		Cities:            cities,
 		Query:             query,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(u),
-		CanManageAccounts: h.canManageAccounts(u),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 		MattermostBaseURL: strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 	})
 }
 
-func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+func groupDirectoryEntries(
+	entries []domain.DirectoryEntry,
+	departments []domain.Department,
+) []DirectoryGroup {
+	byDepartment := make(map[int][]domain.DirectoryEntry)
+	var noDepartment []domain.DirectoryEntry
 
-	employee, err := h.dir.Employee(r.Context(), u.ActiveCompanyID, u.ID)
+	for _, entry := range entries {
+		departmentID := entry.Employee.PrimaryDepartmentID
+
+		if departmentID == 0 {
+			noDepartment = append(noDepartment, entry)
+			continue
+		}
+
+		byDepartment[departmentID] = append(byDepartment[departmentID], entry)
+	}
+
+	var groups []DirectoryGroup
+
+	for _, department := range departments {
+		entriesForDepartment := byDepartment[department.ID]
+		if len(entriesForDepartment) == 0 {
+			continue
+		}
+
+		department := department
+		groups = append(groups, DirectoryGroup{
+			Department: &department,
+			Entries:    entriesForDepartment,
+		})
+	}
+
+	if len(noDepartment) > 0 {
+		groups = append(groups, DirectoryGroup{
+			Department: nil,
+			Entries:    noDepartment,
+		})
+	}
+
+	return groups
+}
+
+func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	entry, err := h.dir.Employee(
+		r.Context(),
+		session.ActiveCompanyID,
+		session.User.ID,
+	)
 	if err != nil {
 		http.Error(w, "profile not found", http.StatusNotFound)
 		return
@@ -311,11 +407,14 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "profile.html", Page{
 		Title:             msgProfileTitle,
-		User:              u,
-		Employee:          &employee,
+		ActivePage:        "profile",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		Employee:          &entry,
 		Notice:            notice,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(u),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
@@ -324,10 +423,18 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request) {
 	h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, "")
 }
 
-func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, title, message string) {
-	u := h.currentUser(r)
+func (h *Handler) profileTemplate(
+	w http.ResponseWriter,
+	r *http.Request,
+	name, title, message string,
+) {
+	session := h.currentUser(r)
 
-	employee, err := h.dir.Employee(r.Context(), u.ActiveCompanyID, u.ID)
+	entry, err := h.dir.Employee(
+		r.Context(),
+		session.ActiveCompanyID,
+		session.User.ID,
+	)
 	if err != nil {
 		http.Error(w, "profile not found", http.StatusNotFound)
 		return
@@ -335,20 +442,29 @@ func (h *Handler) profileTemplate(w http.ResponseWriter, r *http.Request, name, 
 
 	h.render(w, http.StatusOK, name, Page{
 		Title:             title,
-		User:              u,
-		Employee:          &employee,
+		ActivePage:        "profile",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		Employee:          &entry,
 		Error:             message,
 		CSRFToken:         h.csrfToken(r),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	version, err := strconv.Atoi(r.FormValue("version"))
 	if err != nil || version < 1 {
-		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgInvalidContactVersion)
+		h.profileTemplate(
+			w, r,
+			"profile_edit.html",
+			msgProfileEditTitle,
+			msgInvalidContactVersion,
+		)
 		return
 	}
 
@@ -362,18 +478,39 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !h.cfg.MattermostEnabled() && update.MattermostUsername != "" {
-		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgMattermostDisabled)
+		h.profileTemplate(
+			w, r,
+			"profile_edit.html",
+			msgProfileEditTitle,
+			msgMattermostDisabled,
+		)
 		return
 	}
 
 	if message := validateContactUpdate(update); message != "" {
-		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, message)
+		h.profileTemplate(
+			w, r,
+			"profile_edit.html",
+			msgProfileEditTitle,
+			message,
+		)
 		return
 	}
 
-	_, err = h.dir.Update(r.Context(), u.ID, u.ActiveCompanyID, u.ID, update)
+	_, err = h.dir.Update(
+		r.Context(),
+		session.User.ID,
+		session.ActiveCompanyID,
+		session.User.ID,
+		update,
+	)
 	if err != nil {
-		h.profileTemplate(w, r, "profile_edit.html", msgProfileEditTitle, msgContactsSaveFailed)
+		h.profileTemplate(
+			w, r,
+			"profile_edit.html",
+			msgProfileEditTitle,
+			msgContactsSaveFailed,
+		)
 		return
 	}
 
@@ -381,7 +518,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	id, err := strconv.Atoi(r.FormValue("company_id"))
 	if err != nil || id < 1 {
@@ -389,7 +526,11 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.SetActiveCompany(r.Context(), u.ID, id); err != nil {
+	if err := h.store.SetActiveCompany(
+		r.Context(),
+		session.User.ID,
+		id,
+	); err != nil {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -400,7 +541,11 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.UpdateSessionCompany(r.Context(), cookie.Value, id); err != nil {
+	if err := h.store.UpdateSessionCompany(
+		r.Context(),
+		cookie.Value,
+		id,
+	); err != nil {
 		http.Redirect(w, r, "/login", http.StatusFound)
 		return
 	}
@@ -409,14 +554,14 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	notice := ""
 	if r.URL.Query().Get("linked") == "1" {
 		notice = msgAccountLinked
 	}
 
-	accounts, err := h.accounts.List(r.Context(), u)
+	accounts, err := h.accounts.List(r.Context(), session)
 	if err != nil {
 		h.accountError(w, err)
 		return
@@ -424,41 +569,46 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "accounts.html", Page{
 		Title:             msgAccountsTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Accounts:          accounts,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(u),
+		CanManage:         h.canManage(session),
 		CanManageAccounts: true,
 		Notice:            notice,
 	})
 }
 
 func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
-	if !h.canManage(u) {
+	if !h.canManage(session) && !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
 	h.render(w, http.StatusOK, "management.html", Page{
 		Title:             msgManagementTitle,
-		User:              u,
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         true,
-		CanManageAccounts: h.canManageAccounts(u),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
+		IsSystemAdmin:     session.IsSystemAdmin,
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
-	if !h.canManageAccounts(u) {
+	session := h.currentUser(r)
+
+	if !h.canManageAccounts(session) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
-	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load departments for account form: %v", err)
 		http.Error(w, "departments error", http.StatusInternalServerError)
@@ -466,12 +616,14 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
+
 	h.render(w, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountNewTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
 		Departments:       departments,
-		AvailableRoles:    h.availableRoles(u),
+		AvailableRoles:    h.availableRoles(session),
 		FormAction:        "/accounts/new",
 		SubmitLabel:       msgAccountCreateSubmit,
 		CSRFToken:         h.csrfToken(r),
@@ -480,13 +632,14 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
-	if !h.canManageAccounts(u) {
+	session := h.currentUser(r)
+
+	if !h.canManageAccounts(session) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
-	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load departments for account link form: %v", err)
 		http.Error(w, "departments error", http.StatusInternalServerError)
@@ -494,36 +647,54 @@ func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
+
 	h.render(w, http.StatusOK, "account_link.html", Page{
 		Title:             msgAccountLinkTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
 		Departments:       departments,
-		AvailableRoles:    h.availableRoles(u),
+		AvailableRoles:    h.availableRoles(session),
 		FormAction:        "/accounts/link",
 		SubmitLabel:       msgAccountLinkSubmit,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) accountLink(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	input, err := accountInputFromForm(r)
 	if err != nil {
-		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/link", msgAccountLinkSubmit)
+		h.accountFormError(
+			w, r, session, nil,
+			err.Error(),
+			"/accounts/link",
+			msgAccountLinkSubmit,
+		)
 		return
 	}
 
 	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
-		h.accountFormError(w, r, u, nil, msgMattermostDisabled, "/accounts/link", msgAccountLinkSubmit)
+		h.accountFormError(
+			w, r, session, nil,
+			msgMattermostDisabled,
+			"/accounts/link",
+			msgAccountLinkSubmit,
+		)
 		return
 	}
 
-	if _, err := h.accounts.Link(r.Context(), u, input); err != nil {
-		//		h.accountFormError(w, r, u, nil, accountUserMessage(err), "/accounts/link", msgAccountLinkSubmit)
-		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/link", msgAccountLinkSubmit)
+	if _, err := h.accounts.Link(r.Context(), session, input); err != nil {
+		h.accountFormError(
+			w, r, session, nil,
+			accountUserMessage(err),
+			"/accounts/link",
+			msgAccountLinkSubmit,
+		)
 		return
 	}
 
@@ -531,7 +702,7 @@ func (h *Handler) accountLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	targetUserID, err := accountIDFromPath(r)
 	if err != nil {
@@ -539,13 +710,13 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	account, err := h.accounts.Get(r.Context(), u, targetUserID)
+	account, err := h.accounts.Get(r.Context(), session, targetUserID)
 	if err != nil {
 		h.accountError(w, err)
 		return
 	}
 
-	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load departments for account form: %v", err)
 		http.Error(w, "departments error", http.StatusInternalServerError)
@@ -559,50 +730,71 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountEditTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
 		Departments:       departments,
-		AvailableRoles:    h.availableRoles(u),
+		AvailableRoles:    h.availableRoles(session),
 		FormAction:        "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
 		SubmitLabel:       msgAccountUpdateSubmit,
 		Notice:            notice,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	input, err := accountInputFromForm(r)
 	if err != nil {
-		h.accountFormError(w, r, u, nil, err.Error(), "/accounts/new", msgAccountCreateSubmit)
+		h.accountFormError(
+			w, r, session, nil,
+			err.Error(),
+			"/accounts/new",
+			msgAccountCreateSubmit,
+		)
 		return
 	}
 
 	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
-		h.accountFormError(w, r, u, nil, msgMattermostDisabled, "/accounts/new", msgAccountCreateSubmit)
+		h.accountFormError(
+			w, r, session, nil,
+			msgMattermostDisabled,
+			"/accounts/new",
+			msgAccountCreateSubmit,
+		)
 		return
 	}
 
-	account, temporaryPassword, err := h.accounts.Create(r.Context(), u, input)
+	account, temporaryPassword, err := h.accounts.Create(r.Context(), session, input)
 	if err != nil {
-		h.accountFormError(w, r, u, nil, accountUserMessage(err), "/accounts/new", msgAccountCreateSubmit)
+		h.accountFormError(
+			w, r, session, nil,
+			accountUserMessage(err),
+			"/accounts/new",
+			msgAccountCreateSubmit,
+		)
 		return
 	}
 
 	h.render(w, http.StatusOK, "account_password.html", Page{
 		Title:             msgAccountCreatedTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
 		Notice:            msgAccountCreated,
 		TemporaryPassword: temporaryPassword,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 	})
 }
 
 func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	targetUserID, err := accountIDFromPath(r)
 	if err != nil {
@@ -612,13 +804,18 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 
 	input, err := accountInputFromForm(r)
 	if err != nil {
-		h.accountFormError(w, r, u, &targetUserID, err.Error(), "/accounts/"+strconv.Itoa(targetUserID)+"/edit", msgAccountUpdateSubmit)
+		h.accountFormError(
+			w, r, session, &targetUserID,
+			err.Error(),
+			"/accounts/"+strconv.Itoa(targetUserID)+"/edit",
+			msgAccountUpdateSubmit,
+		)
 		return
 	}
 
 	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
 		h.accountFormError(
-			w, r, u, &targetUserID,
+			w, r, session, &targetUserID,
 			msgMattermostDisabled,
 			"/accounts/"+strconv.Itoa(targetUserID)+"/edit",
 			msgAccountUpdateSubmit,
@@ -626,16 +823,30 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.accounts.Update(r.Context(), u, targetUserID, input); err != nil {
-		h.accountFormError(w, r, u, &targetUserID, accountUserMessage(err), "/accounts/"+strconv.Itoa(targetUserID)+"/edit", msgAccountUpdateSubmit)
+	if _, err := h.accounts.Update(
+		r.Context(),
+		session,
+		targetUserID,
+		input,
+	); err != nil {
+		h.accountFormError(
+			w, r, session, &targetUserID,
+			accountUserMessage(err),
+			"/accounts/"+strconv.Itoa(targetUserID)+"/edit",
+			msgAccountUpdateSubmit,
+		)
 		return
 	}
 
-	http.Redirect(w, r, "/accounts/"+strconv.Itoa(targetUserID)+"/edit?updated=1", http.StatusSeeOther)
+	http.Redirect(
+		w, r,
+		"/accounts/"+strconv.Itoa(targetUserID)+"/edit?updated=1",
+		http.StatusSeeOther,
+	)
 }
 
 func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	targetUserID, err := accountIDFromPath(r)
 	if err != nil {
@@ -643,13 +854,17 @@ func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	temporaryPassword, err := h.accounts.ResetPassword(r.Context(), u, targetUserID)
+	temporaryPassword, err := h.accounts.ResetPassword(
+		r.Context(),
+		session,
+		targetUserID,
+	)
 	if err != nil {
 		h.accountError(w, err)
 		return
 	}
 
-	account, err := h.accounts.Get(r.Context(), u, targetUserID)
+	account, err := h.accounts.Get(r.Context(), session, targetUserID)
 	if err != nil {
 		h.accountError(w, err)
 		return
@@ -657,16 +872,19 @@ func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_password.html", Page{
 		Title:             msgPasswordResetTitle,
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
 		Notice:            msgPasswordReset,
 		TemporaryPassword: temporaryPassword,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 	})
 }
 
 func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	targetUserID, err := accountIDFromPath(r)
 	if err != nil {
@@ -674,7 +892,11 @@ func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.accounts.Deactivate(r.Context(), u, targetUserID); err != nil {
+	if err := h.accounts.Deactivate(
+		r.Context(),
+		session,
+		targetUserID,
+	); err != nil {
 		h.accountError(w, err)
 		return
 	}
@@ -682,32 +904,46 @@ func (h *Handler) accountDeactivate(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
 }
 
-func (h *Handler) departments(ctx context.Context, companyID int) ([]domain.Department, error) {
+func (h *Handler) departments(
+	ctx context.Context,
+	companyID int,
+) ([]domain.Department, error) {
 	_, departments, _, _, err := h.dir.List(ctx, companyID, "")
 	return departments, err
 }
 
-func (h *Handler) canManageAccounts(u domain.User) bool {
-	for _, membership := range u.Memberships {
-		if membership.CompanyID == u.ActiveCompanyID && membership.Active {
-			return access.CanViewAccounts(membership.Role)
-		}
+func (h *Handler) canManageAccounts(session domain.SessionContext) bool {
+	if session.IsSystemAdmin {
+		return true
 	}
-	return false
+
+	if session.Membership == nil || !session.Membership.Active {
+		return false
+	}
+
+	return access.CanViewAccounts(session.Membership.Role)
 }
 
-func (h *Handler) canManage(u domain.User) bool {
-	return h.canManageAccounts(u)
+func (h *Handler) canManage(session domain.SessionContext) bool {
+	return h.canManageAccounts(session)
 }
 
-func (h *Handler) availableRoles(u domain.User) []domain.Role {
-	var actorRole domain.Role
-	for _, membership := range u.Memberships {
-		if membership.CompanyID == u.ActiveCompanyID && membership.Active {
-			actorRole = membership.Role
-			break
+func (h *Handler) availableRoles(session domain.SessionContext) []domain.Role {
+	if session.IsSystemAdmin {
+		return []domain.Role{
+			domain.RoleSystemAdmin,
+			domain.RoleCompanyAdmin,
+			domain.RoleHR,
+			domain.RoleDepartmentManager,
+			domain.RoleEmployee,
 		}
 	}
+
+	if session.Membership == nil || !session.Membership.Active {
+		return nil
+	}
+
+	actorRole := session.Membership.Role
 
 	candidates := []domain.Role{
 		domain.RoleSystemAdmin,
@@ -723,6 +959,7 @@ func (h *Handler) availableRoles(u domain.User) []domain.Role {
 			roles = append(roles, candidate)
 		}
 	}
+
 	return roles
 }
 
@@ -752,6 +989,7 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
 		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
 		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
+		ShowInDirectory:    r.FormValue("show_in_directory") != "",
 		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
 		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
 		DepartmentID:       departmentID,
@@ -763,11 +1001,11 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 func (h *Handler) accountFormError(
 	w http.ResponseWriter,
 	r *http.Request,
-	u domain.User,
+	session domain.SessionContext,
 	targetUserID *int,
 	message, action, submitLabel string,
 ) {
-	departments, err := h.departments(r.Context(), u.ActiveCompanyID)
+	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load departments for account form error: %v", err)
 		http.Error(w, "departments error", http.StatusInternalServerError)
@@ -776,21 +1014,23 @@ func (h *Handler) accountFormError(
 
 	var account *domain.Account
 	if targetUserID != nil {
-		loaded, err := h.accounts.Get(r.Context(), u, *targetUserID)
+		loaded, err := h.accounts.Get(r.Context(), session, *targetUserID)
 		if err == nil {
 			account = &loaded
 		}
 	}
+
 	if account == nil {
 		account = &domain.Account{Active: true, Role: domain.RoleEmployee}
 	}
 
 	h.render(w, http.StatusBadRequest, "account_form.html", Page{
 		Title:             "Учётная запись",
-		User:              u,
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
 		Departments:       departments,
-		AvailableRoles:    h.availableRoles(u),
+		AvailableRoles:    h.availableRoles(session),
 		FormAction:        action,
 		SubmitLabel:       submitLabel,
 		Error:             message,
@@ -804,16 +1044,18 @@ func (h *Handler) accountError(w http.ResponseWriter, err error) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, nil)
 		return
 	}
+
 	h.logger.Printf("account handler: %v", err)
 	http.Error(w, "account error", http.StatusInternalServerError)
 }
 
-func (h *Handler) currentUser(r *http.Request) domain.User {
-	return r.Context().Value(userKey{}).(domain.User)
+func (h *Handler) currentUser(r *http.Request) domain.SessionContext {
+	return r.Context().Value(userKey{}).(domain.SessionContext)
 }
 
 func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
@@ -829,7 +1071,12 @@ func (h *Handler) log(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		next.ServeHTTP(w, r)
-		h.logger.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(started).Round(time.Millisecond))
+		h.logger.Printf(
+			"%s %s %s",
+			r.Method,
+			r.URL.Path,
+			time.Since(started).Round(time.Millisecond),
+		)
 	})
 }
 
@@ -843,6 +1090,7 @@ func validateContactUpdate(update repository.ContactUpdate) string {
 	if err := validateMessengerUsername(update.TelegramUsername); err != nil {
 		return msgInvalidTelegramUsername
 	}
+
 	if err := validateMessengerUsername(update.MattermostUsername); err != nil {
 		return msgInvalidMattermostUsername
 	}
@@ -864,9 +1112,11 @@ func validateExternalURL(raw string, telegram bool) error {
 		if parsed.Scheme == "tg" {
 			return nil
 		}
+
 		if parsed.Scheme == "https" && strings.EqualFold(parsed.Host, "t.me") {
 			return nil
 		}
+
 		return errors.New("unsupported telegram URL")
 	}
 
@@ -885,9 +1135,11 @@ func validateMessengerUsername(value string) error {
 	if strings.HasPrefix(value, "@") {
 		return errors.New("username must not start with @")
 	}
+
 	if strings.ContainsAny(value, " \t\r\n/") {
 		return errors.New("username must not contain whitespace or slash")
 	}
+
 	if len(value) < 2 || len(value) > 64 {
 		return errors.New("username length must be between 2 and 64 characters")
 	}
@@ -907,9 +1159,9 @@ func validateMessengerUsername(value string) error {
 }
 
 func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
-	if !h.canManage(u) {
+	if !h.canManage(session) && !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -920,6 +1172,8 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 		notice = msgOrganizationCreated
 	case "updated":
 		notice = msgOrganizationUpdated
+	case "admin-assigned":
+		notice = "Администратор организации назначен."
 	}
 
 	companies, err := h.organizations.List(r.Context())
@@ -931,52 +1185,68 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "organizations.html", Page{
 		Title:             msgOrganizationsTitle,
-		User:              u,
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Companies:         companies,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         true,
-		CanManageAccounts: h.canManageAccounts(u),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
+		IsSystemAdmin:     session.IsSystemAdmin,
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 		Notice:            notice,
 	})
 }
 
 func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
-	if !h.canManage(u) {
+	if !h.canManage(session) && !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
 	h.render(w, http.StatusOK, "organization_form.html", Page{
 		Title:             msgOrganizationNewTitle,
-		User:              u,
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"},
 		FormAction:        "/management/organizations/new",
 		SubmitLabel:       msgOrganizationCreateSubmit,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
+		IsSystemAdmin:     session.IsSystemAdmin,
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
-	if !h.canManage(u) {
+	if !h.canManage(session) && !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
 	company := organizationFromForm(r)
-	company, err := h.organizations.Create(r.Context(), u.ID, company)
+	company, err := h.organizations.Create(r.Context(), session.User.ID, company)
 	if err != nil {
-		h.organizationFormError(w, r, u, &company, err.Error(), "/management/organizations/new", msgOrganizationCreateSubmit)
+		h.organizationFormError(
+			w, r, session, &company,
+			err.Error(),
+			"/management/organizations/new",
+			msgOrganizationCreateSubmit,
+		)
 		return
 	}
 
-	if err := h.store.SetActiveCompany(r.Context(), u.ID, company.ID); err != nil {
+	if err := h.store.SetActiveCompany(
+		r.Context(),
+		session.User.ID,
+		company.ID,
+	); err != nil {
 		h.logger.Printf("set active company after creation: %v", err)
 		http.Error(w, "organization created, but switching failed", http.StatusInternalServerError)
 		return
@@ -988,18 +1258,25 @@ func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.UpdateSessionCompany(r.Context(), cookie.Value, company.ID); err != nil {
+	if err := h.store.UpdateSessionCompany(
+		r.Context(),
+		cookie.Value,
+		company.ID,
+	); err != nil {
 		h.logger.Printf("update session company after creation: %v", err)
 		http.Error(w, "organization created, but session update failed", http.StatusInternalServerError)
 		return
 	}
 
-	http.Redirect(w, r, "/management/organizations?status=created", http.StatusSeeOther)
-
+	http.Redirect(
+		w, r,
+		"/management/organizations?status=created",
+		http.StatusSeeOther,
+	)
 }
 
 func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
 	id, err := organizationIDFromPath(r)
 	if err != nil {
@@ -1015,20 +1292,24 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "organization_form.html", Page{
 		Title:             msgOrganizationEditTitle,
-		User:              u,
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           &company,
 		FormAction:        "/management/organizations/" + strconv.Itoa(id) + "/edit",
 		SubmitLabel:       msgOrganizationUpdateSubmit,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
+		IsSystemAdmin:     session.IsSystemAdmin,
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
 func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
-	u := h.currentUser(r)
+	session := h.currentUser(r)
 
-	if !h.canManage(u) {
+	if !h.canManage(session) && !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1044,7 +1325,7 @@ func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.organizations.Update(r.Context(), company); err != nil {
 		h.organizationFormError(
-			w, r, u, &company,
+			w, r, session, &company,
 			err.Error(),
 			"/management/organizations/"+strconv.Itoa(id)+"/edit",
 			msgOrganizationUpdateSubmit,
@@ -1052,7 +1333,11 @@ func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/management/organizations?status=updated", http.StatusSeeOther)
+	http.Redirect(
+		w, r,
+		"/management/organizations?status=updated",
+		http.StatusSeeOther,
+	)
 }
 
 func organizationFromForm(r *http.Request) domain.Company {
@@ -1075,7 +1360,7 @@ func organizationIDFromPath(r *http.Request) (int, error) {
 func (h *Handler) organizationFormError(
 	w http.ResponseWriter,
 	r *http.Request,
-	u domain.User,
+	session domain.SessionContext,
 	c *domain.Company,
 	message, action, submitLabel string,
 ) {
@@ -1085,13 +1370,16 @@ func (h *Handler) organizationFormError(
 
 	h.render(w, http.StatusBadRequest, "organization_form.html", Page{
 		Title:             "Организация",
-		User:              u,
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           c,
 		Error:             message,
 		FormAction:        action,
 		SubmitLabel:       submitLabel,
 		CSRFToken:         h.csrfToken(r),
-		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
@@ -1110,6 +1398,7 @@ func accountUserMessage(err error) string {
 	if errors.Is(err, service.ErrAccountForbidden) {
 		return msgAccountForbidden
 	}
+
 	if errors.Is(err, service.ErrAccountInvalid) {
 		return err.Error()
 	}
@@ -1121,7 +1410,10 @@ func accountUserMessage(err error) string {
 		return "Пользователь с таким email не найден."
 	case errors.Is(err, repository.ErrAccountAlreadyLinked):
 		return "Пользователь уже связан с этой компанией."
-	case strings.Contains(message, "UNIQUE constraint failed: employees.company_id, employees.work_email"):
+	case strings.Contains(
+		message,
+		"UNIQUE constraint failed: employees.company_id, employees.work_email",
+	):
 		return msgWorkEmailAlreadyUsed
 	case strings.Contains(message, "UNIQUE constraint failed: users.email"):
 		return msgLoginEmailAlreadyUsed
@@ -1130,4 +1422,163 @@ func accountUserMessage(err error) string {
 	}
 
 	return msgAccountSaveFailed
+}
+
+func (h *Handler) userSearch(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if !h.canManageAccounts(session) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(query) < 2 {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results": []domain.UserSearchResult{},
+		})
+		return
+	}
+
+	results, err := h.store.SearchUsers(r.Context(), query, 10)
+	if err != nil {
+		h.logger.Printf("search users: %v", err)
+		http.Error(w, "search error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"results": results,
+	})
+}
+
+func firstActiveCompanyID(user domain.User) int {
+	for _, membership := range user.Memberships {
+		if membership.Active {
+			return membership.CompanyID
+		}
+	}
+
+	return 0
+}
+
+func (h *Handler) systemAdmins(w http.ResponseWriter, r *http.Request) {
+	h.systemAdminsPage(w, r, "")
+}
+
+func (h *Handler) systemAdminsPage(
+	w http.ResponseWriter,
+	r *http.Request,
+	message string,
+) {
+	session := h.currentUser(r)
+
+	if !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	admins, err := h.store.SystemAdmins(r.Context())
+	if err != nil {
+		h.logger.Printf("list system admins: %v", err)
+		http.Error(w, "system admins error", http.StatusInternalServerError)
+		return
+	}
+
+	h.render(w, http.StatusOK, "system_admins.html", Page{
+		Title:             "Системные администраторы",
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		SystemAdmins:      admins,
+		Error:             message,
+		CSRFToken:         h.csrfToken(r),
+		CanManage:         h.canManage(session),
+		CanManageAccounts: h.canManageAccounts(session),
+		IsSystemAdmin:     session.IsSystemAdmin,
+		CurrentUserID:     session.User.ID,
+		MattermostEnabled: h.cfg.MattermostEnabled(),
+	})
+}
+
+func (h *Handler) systemAdminAssign(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	email := strings.TrimSpace(r.FormValue("email"))
+	if email == "" {
+		h.systemAdminsPage(w, r, "Укажите email пользователя.")
+		return
+	}
+
+	user, err := h.store.UserByEmail(r.Context(), email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			h.systemAdminsPage(w, r, "Пользователь с таким email не найден.")
+			return
+		}
+
+		h.logger.Printf("find user by email: %v", err)
+		http.Error(w, "system admins error", http.StatusInternalServerError)
+		return
+	}
+
+	created, err := h.store.AddSystemAdmin(r.Context(), user.ID)
+	if err != nil {
+		h.logger.Printf("add system admin: %v", err)
+		http.Error(w, "system admins error", http.StatusInternalServerError)
+		return
+	}
+
+	if !created {
+		h.systemAdminsPage(w, r, "Этот пользователь уже является системным администратором.")
+		return
+	}
+
+	http.Redirect(w, r, "/management/system-admins", http.StatusSeeOther)
+}
+
+func (h *Handler) systemAdminRemove(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	targetID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || targetID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	if targetID == session.User.ID {
+		h.render(w, http.StatusBadRequest, "system_admins.html", Page{
+			Title:             "Системные администраторы",
+			User:              session.User,
+			ActiveCompanyID:   session.ActiveCompanyID,
+			Error:             "Нельзя снять роль системного администратора с себя.",
+			CSRFToken:         h.csrfToken(r),
+			CanManage:         h.canManage(session),
+			CanManageAccounts: h.canManageAccounts(session),
+			IsSystemAdmin:     session.IsSystemAdmin,
+			CurrentUserID:     session.User.ID,
+			MattermostEnabled: h.cfg.MattermostEnabled(),
+		})
+		return
+	}
+
+	if err := h.store.RemoveSystemAdmin(r.Context(), targetID); err != nil {
+		h.logger.Printf("remove system admin: %v", err)
+		http.Error(w, "system admins error", http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/management/system-admins", http.StatusSeeOther)
 }

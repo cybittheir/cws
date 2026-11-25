@@ -1,0 +1,42 @@
+<aside>
+  <div class="brand">◫ Workspace</div>
+
+  {{if gt (len .User.Memberships) 1}}
+  <div class="company">
+    <small>КОМПАНИЯ</small>
+    <form method="post" action="/switch-company">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <select name="company_id" onchange="this.form.requestSubmit()">
+        {{range .User.Memberships}}
+        {{if .Active}}
+        <option value="{{.CompanyID}}" {{if eq .CompanyID $.ActiveCompanyID}}selected{{end}}>{{.CompanyName}}</option>
+        {{end}}
+        {{end}}
+      </select>
+      <noscript><button class="secondary" type="submit">Выбрать</button></noscript>
+    </form>
+  </div>
+  {{else}}
+  {{range .User.Memberships}}
+  {{if .Active}}<div class="company-name">{{.CompanyName}}</div>{{end}}
+  {{end}}
+  {{end}}
+
+  <nav>
+    <a href="/directory" {{if eq .ActivePage "directory"}}class="active"{{end}}>♧ Справочник</a>
+
+    <a href="/profile" {{if eq .ActivePage "profile"}}class="active"{{end}}>◉ Мой профиль</a>
+
+    {{if .CanManageAccounts}}
+    <a href="/accounts" {{if eq .ActivePage "accounts"}}class="active"{{end}}>Аккаунты</a>
+    {{end}}
+
+    {{if .CanManage}}
+    <a href="/management" {{if eq .ActivePage "management"}}class="active"{{end}}>Управление</a>
+    {{end}}
+  </nav>
+
+  <form class="logout" method="post" action="/logout">
+    <button type="submit">Выйти</button>
+  </form>
+</aside>

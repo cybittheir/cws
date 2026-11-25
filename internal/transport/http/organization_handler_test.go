@@ -14,14 +14,25 @@ import (
 func TestOrganizationsListAllowsCompanyAdmin(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
-	req := httptest.NewRequest(http.MethodGet, "/management/organizations", nil)
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/management/organizations",
+		nil,
+	)
+	req = addTestUser(
+		req,
+		sessionForUser(testUser()),
+		"valid-csrf",
+	)
 
 	rec := httptest.NewRecorder()
 	h.organizationsList(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusOK, rec.Body.String(),
+		)
 	}
 
 	if !strings.Contains(rec.Body.String(), "Организации") {
@@ -41,14 +52,25 @@ func TestOrganizationsListRejectsEmployee(t *testing.T) {
 		},
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/management/organizations", nil)
-	req = addTestUser(req, employee, "valid-csrf")
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/management/organizations",
+		nil,
+	)
+	req = addTestUser(
+		req,
+		sessionForUser(employee),
+		"valid-csrf",
+	)
 
 	rec := httptest.NewRecorder()
 	h.organizationsList(rec, req)
 
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusForbidden, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusForbidden, rec.Body.String(),
+		)
 	}
 }
 
@@ -86,18 +108,29 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 		Value: "valid-session",
 	})
 
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req = addTestUser(
+		req,
+		sessionForUser(testUser()),
+		"valid-csrf",
+	)
 
 	rec := httptest.NewRecorder()
 	h.organizationCreate(rec, req)
 
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusSeeOther, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusSeeOther, rec.Body.String(),
+		)
 	}
 
 	location := rec.Header().Get("Location")
 	if location != "/management/organizations?status=created" {
-		t.Fatalf("Location = %q, want %q", location, "/management/organizations?status=created")
+		t.Fatalf(
+			"Location = %q, want %q",
+			location,
+			"/management/organizations?status=created",
+		)
 	}
 
 	session, err := h.store.Session(req.Context(), "valid-session")
@@ -106,7 +139,10 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 	}
 
 	if session.ActiveCompanyID == 1 {
-		t.Fatalf("ActiveCompanyID = %d, want new company ID", session.ActiveCompanyID)
+		t.Fatalf(
+			"ActiveCompanyID = %d, want new company ID",
+			session.ActiveCompanyID,
+		)
 	}
 }
 
@@ -134,12 +170,20 @@ func TestOrganizationCreateRejectsEmployee(t *testing.T) {
 			Active:    true,
 		},
 	}
-	req = addTestUser(req, employee, "valid-csrf")
+
+	req = addTestUser(
+		req,
+		sessionForUser(employee),
+		"valid-csrf",
+	)
 
 	rec := httptest.NewRecorder()
 	h.organizationCreate(rec, req)
 
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusForbidden, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusForbidden, rec.Body.String(),
+		)
 	}
 }

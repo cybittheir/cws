@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/styles.css">
+<title>{{.Title}}</title>
+</head>
+<body class="simple">
+<main>
+<a href="/management/organizations">← Организации</a>
+<h1>{{.Title}}</h1>
+
+{{if .Company}}
+<p><b>{{.Company.Name}}</b></p>
+{{end}}
+
+{{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+<section class="form-card">
+<h2>Назначить администратора</h2>
+<p class="hint">
+Укажите email существующего пользователя. Ему будет выдана роль
+<code>company_admin</code> в этой организации. При необходимости будет создана
+рабочая карточка.
+</p>
+
+<form method="post" action="/management/organizations/{{.Company.ID}}/admins">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+<label>Email пользователя
+<input type="email" name="email" required>
+</label>
+
+<div class="form-actions">
+<button class="primary" type="submit">Назначить администратором</button>
+<a class="secondary" href="/management/organizations">Отмена</a>
+</div>
+</form>
+</section>
+</main>
+</body>
+</html>

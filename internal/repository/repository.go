@@ -2,9 +2,10 @@ package repository
 
 import (
 	"context"
-	"corporate-workspace/internal/domain"
 	"errors"
 	"time"
+
+	"corporate-workspace/internal/domain"
 )
 
 var (
@@ -16,13 +17,30 @@ type Store interface {
 	Authenticate(context.Context, string, string) (domain.User, error)
 	UserByID(context.Context, int) (domain.User, error)
 
+	// SearchUsers finds users by email, full name or employee work email.
+	// It is intended for administrators selecting an existing user.
+	SearchUsers(context.Context, string, int) ([]domain.UserSearchResult, error)
+
 	SetActiveCompany(context.Context, int, int) error
 	UpdateSessionCompany(context.Context, string, int) error
+	//	DeleteExpiredSessions(context.Context, ...any) error
 	DeleteExpiredSessions(context.Context) error
 
-	Directory(context.Context, int, string) ([]domain.Employee, []domain.Department, int, int, error)
-	Employee(context.Context, int, int) (domain.Employee, error)
-	UpdateOwnContacts(context.Context, int, int, int, ContactUpdate) (domain.Employee, error)
+	Directory(
+		context.Context,
+		int,
+		string,
+	) ([]domain.DirectoryEntry, []domain.Department, int, int, error)
+
+	Employee(context.Context, int, int) (domain.DirectoryEntry, error)
+	EmployeeByUser(context.Context, int, int) (domain.DirectoryEntry, error)
+	UpdateOwnContacts(
+		context.Context,
+		int,
+		int,
+		int,
+		ContactUpdate,
+	) (domain.DirectoryEntry, error)
 
 	// Accounts returns user, employee and membership data scoped to one company.
 	Accounts(context.Context, int) ([]domain.Account, error)
@@ -30,14 +48,26 @@ type Store interface {
 
 	// CreateAccount creates a user, membership and employee record atomically.
 	// passwordHash must be bcrypt output; plain-text passwords are never stored.
-	CreateAccount(context.Context, int, int, domain.AccountInput, string) (domain.Account, error)
+	CreateAccount(
+		context.Context,
+		int,
+		int,
+		domain.AccountInput,
+		string,
+	) (domain.Account, error)
 
 	// LinkAccount links an existing user to a company, creating a membership and
 	// employee record when needed. It never changes the user's password.
 	LinkAccount(context.Context, int, int, domain.AccountInput) (domain.Account, error)
 
 	// UpdateAccount changes employee and membership data and records its actor.
-	UpdateAccount(context.Context, int, int, int, domain.AccountInput) (domain.Account, error)
+	UpdateAccount(
+		context.Context,
+		int,
+		int,
+		int,
+		domain.AccountInput,
+	) (domain.Account, error)
 
 	// ResetAccountPassword replaces a bcrypt hash, revokes sessions and records its actor.
 	ResetAccountPassword(context.Context, int, int, int, string) error
@@ -45,16 +75,53 @@ type Store interface {
 	// DeactivateAccount disables a membership, revokes company sessions and records its actor.
 	DeactivateAccount(context.Context, int, int, int) error
 
-	CreateSession(context.Context, int, int, string, string, time.Duration) error
+	CreateSession(
+		context.Context,
+		int,
+		int,
+		string,
+		string,
+		time.Duration,
+	) error
+
 	CSRFToken(context.Context, string) (string, error)
-	Session(context.Context, string) (domain.User, error)
+	Session(context.Context, string) (domain.SessionContext, error)
 	DeleteSession(context.Context, string) error
+
+	SystemAdmins(ctx context.Context) ([]domain.User, error)
+
+	AddSystemAdmin(ctx context.Context, userID int) (bool, error)
+
+	RemoveSystemAdmin(ctx context.Context, userID int) error
+
+	UserByEmail(ctx context.Context, email string) (domain.User, error)
 
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)
 	GetCompany(context.Context, int) (domain.Company, error)
 	CreateCompany(context.Context, int, domain.Company) (domain.Company, error)
 	UpdateCompany(context.Context, domain.Company) error
+
+	// System administrators can manage companies and company access globally.
+	IsSystemAdmin(context.Context, int) (bool, error)
+	AssignCompanyAdminByEmail(
+		context.Context,
+		int,
+		int,
+		string,
+	) error
+
+	// IsInitialized reports whether the database already contains at least one
+	// user or company. It is used to prevent repeated first-run initialization.
+	IsInitialized(context.Context) (bool, error)
+
+	// InitializeWorkspace creates the first company, optional department,
+	// system administrator and company administrator atomically.
+	InitializeWorkspace(
+		context.Context,
+		domain.WorkspaceInitInput,
+		string,
+	) (int, error)
 
 	Close() error
 }

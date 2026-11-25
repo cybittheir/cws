@@ -29,8 +29,8 @@ func NewAccountService(store repository.Store) *AccountService {
 }
 
 // List returns company-scoped accounts only after checking the actor membership.
-func (s *AccountService) List(ctx context.Context, actor domain.User) ([]domain.Account, error) {
-	role, ok := activeRole(actor)
+func (s *AccountService) List(ctx context.Context, actor domain.SessionContext) ([]domain.Account, error) {
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanViewAccounts(role) {
 		return nil, ErrAccountForbidden
 	}
@@ -38,8 +38,8 @@ func (s *AccountService) List(ctx context.Context, actor domain.User) ([]domain.
 }
 
 // Get returns one company-scoped account after checking the actor membership.
-func (s *AccountService) Get(ctx context.Context, actor domain.User, userID int) (domain.Account, error) {
-	role, ok := activeRole(actor)
+func (s *AccountService) Get(ctx context.Context, actor domain.SessionContext, userID int) (domain.Account, error) {
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanViewAccounts(role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
@@ -50,10 +50,10 @@ func (s *AccountService) Get(ctx context.Context, actor domain.User, userID int)
 // The returned password must be displayed once and must never be logged or audited.
 func (s *AccountService) Create(
 	ctx context.Context,
-	actor domain.User,
+	actor domain.SessionContext,
 	input domain.AccountInput,
 ) (domain.Account, string, error) {
-	role, ok := activeRole(actor)
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, input.Role) {
 		return domain.Account{}, "", ErrAccountForbidden
 	}
@@ -75,7 +75,7 @@ func (s *AccountService) Create(
 	input.Password = ""
 	account, err := s.store.CreateAccount(
 		ctx,
-		actor.ID,
+		actor.User.ID,
 		actor.ActiveCompanyID,
 		input,
 		string(hash),
@@ -91,10 +91,10 @@ func (s *AccountService) Create(
 // the user's password or global profile.
 func (s *AccountService) Link(
 	ctx context.Context,
-	actor domain.User,
+	actor domain.SessionContext,
 	input domain.AccountInput,
 ) (domain.Account, error) {
-	role, ok := activeRole(actor)
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, input.Role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
@@ -106,7 +106,7 @@ func (s *AccountService) Link(
 	input.Password = ""
 	return s.store.LinkAccount(
 		ctx,
-		actor.ID,
+		actor.User.ID,
 		actor.ActiveCompanyID,
 		input,
 	)
@@ -116,11 +116,11 @@ func (s *AccountService) Link(
 // Role changes are checked before repository access to prevent privilege escalation.
 func (s *AccountService) Update(
 	ctx context.Context,
-	actor domain.User,
+	actor domain.SessionContext,
 	targetUserID int,
 	input domain.AccountInput,
 ) (domain.Account, error) {
-	role, ok := activeRole(actor)
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanEditAccounts(role) || !access.CanAssignRole(role, input.Role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
@@ -132,7 +132,7 @@ func (s *AccountService) Update(
 	if !access.CanAssignRole(role, target.Role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
-	if targetUserID == actor.ID && !input.Active {
+	if targetUserID == actor.User.ID && !input.Active {
 		return domain.Account{}, ErrAccountForbidden
 	}
 
@@ -143,7 +143,7 @@ func (s *AccountService) Update(
 	input.Password = ""
 	return s.store.UpdateAccount(
 		ctx,
-		actor.ID,
+		actor.User.ID,
 		actor.ActiveCompanyID,
 		targetUserID,
 		input,
@@ -153,10 +153,10 @@ func (s *AccountService) Update(
 // ResetPassword generates a new temporary password, hashes it and revokes sessions.
 func (s *AccountService) ResetPassword(
 	ctx context.Context,
-	actor domain.User,
+	actor domain.SessionContext,
 	targetUserID int,
 ) (string, error) {
-	role, ok := activeRole(actor)
+	role, ok := effectiveRole(actor)
 	if !ok || !access.CanViewAccounts(role) {
 		return "", ErrAccountForbidden
 	}
@@ -181,7 +181,7 @@ func (s *AccountService) ResetPassword(
 
 	if err := s.store.ResetAccountPassword(
 		ctx,
-		actor.ID,
+		actor.User.ID,
 		actor.ActiveCompanyID,
 		targetUserID,
 		string(hash),
@@ -196,11 +196,11 @@ func (s *AccountService) ResetPassword(
 // An actor cannot remove their own active access through this workflow.
 func (s *AccountService) Deactivate(
 	ctx context.Context,
-	actor domain.User,
+	actor domain.SessionContext,
 	targetUserID int,
 ) error {
-	role, ok := activeRole(actor)
-	if !ok || !access.CanViewAccounts(role) || targetUserID == actor.ID {
+	role, ok := effectiveRole(actor)
+	if !ok || !access.CanViewAccounts(role) || targetUserID == actor.User.ID {
 		return ErrAccountForbidden
 	}
 
@@ -214,19 +214,10 @@ func (s *AccountService) Deactivate(
 
 	return s.store.DeactivateAccount(
 		ctx,
-		actor.ID,
+		actor.User.ID,
 		actor.ActiveCompanyID,
 		targetUserID,
 	)
-}
-
-func activeRole(user domain.User) (domain.Role, bool) {
-	for _, membership := range user.Memberships {
-		if membership.CompanyID == user.ActiveCompanyID && membership.Active {
-			return membership.Role, true
-		}
-	}
-	return "", false
 }
 
 func validateAccountInput(input *domain.AccountInput, creating bool) error {
@@ -331,4 +322,20 @@ func validateAccountUsername(value string, mattermost bool) error {
 	}
 
 	return nil
+}
+
+func activeRole(session domain.SessionContext) (domain.Role, bool) {
+	if session.Membership == nil || !session.Membership.Active {
+		return "", false
+	}
+
+	return session.Membership.Role, true
+}
+
+func effectiveRole(session domain.SessionContext) (domain.Role, bool) {
+	if session.IsSystemAdmin {
+		return domain.RoleSystemAdmin, true
+	}
+
+	return activeRole(session)
 }

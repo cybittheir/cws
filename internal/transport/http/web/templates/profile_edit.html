@@ -1,39 +1,77 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/static/styles.css">
-  <title>{{.Title}}</title>
-</head>
-<body class="simple">
-  <main>
-    <a href="/profile">← Мой профиль</a>
-    <h1>Изменение контактов</h1>
-    {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
-    <form class="form-card" method="post" action="/profile/edit">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <input type="hidden" name="version" value="{{.Employee.Version}}">
-      <label>Мобильный телефон
-        <input type="tel" name="mobile_phone" value="{{.Employee.MobilePhone}}" autocomplete="tel">
-      </label>
-      <label>Личный email
-        <input type="email" name="personal_email" value="{{.Employee.PersonalEmail}}" autocomplete="email">
-      </label>
-      <label>
-        <input type="checkbox" name="show_personal_email" {{if .Employee.ShowPersonalEmail}}checked{{end}}>
-        Показывать личный email коллегам
-      </label>
-      <label>Telegram
-       <input type="text" name="telegram_username" value="{{.Employee.TelegramUsername}}" placeholder="ivanpetrov"> 
-      </label>
-{{if .MattermostEnabled}}
-<label>Mattermost
-  <input type="text" name="mattermost_username" value="{{.Employee.MattermostUsername}}" placeholder="ivanpetrov">
-</label>
-{{end}}
-      <button class="primary" type="submit">Сохранить</button>
-    </form>
-  </main>
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+  {{template "sidebar.html" .}}
+
+      <main>
+      <header>
+        <div>
+          <p>МОЙ ПРОФИЛЬ</p>
+          <h1>Изменение контактов</h1>
+        </div>
+      </header>
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <form class="form-card" method="post" action="/profile/edit">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="version" value="{{.Employee.Employee.Version}}">
+
+          <label>Мобильный телефон
+            <input
+              type="tel"
+              name="mobile_phone"
+              value="{{.Employee.User.MobilePhone}}"
+              autocomplete="tel">
+          </label>
+
+          <label>Личный email
+            <input
+              type="email"
+              name="personal_email"
+              value="{{.Employee.User.PersonalEmail}}"
+              autocomplete="email">
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              name="show_personal_email"
+              {{if .Employee.Employee.ShowPersonalEmail}}checked{{end}}>
+            Показывать личный email коллегам
+          </label>
+
+          <label>Telegram
+            <input
+              type="text"
+              name="telegram_username"
+              value="{{.Employee.User.TelegramUsername}}"
+              placeholder="ivanpetrov">
+          </label>
+
+          {{if .MattermostEnabled}}
+          <label>Mattermost
+            <input
+              type="text"
+              name="mattermost_username"
+              value="{{.Employee.Employee.MattermostUsername}}"
+              placeholder="ivanpetrov">
+          </label>
+          {{end}}
+
+          <div class="management-actions">
+            <button class="button" type="submit">Сохранить</button>
+            <a class="button secondary" href="/profile">Отмена</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
 </body>
-</html>
+</html> 

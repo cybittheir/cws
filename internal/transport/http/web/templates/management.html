@@ -1,60 +1,64 @@
 {{define "management.html"}}
-<!doctype html>
-<html lang="ru">
-<head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>{{.Title}} — Corporate Workspace</title>
-	<link rel="stylesheet" href="/static/styles.css">
-</head>
-<body>
-<header class="site-header">
-	<div class="container header-inner">
-		<a class="brand" href="/directory">Corporate Workspace</a>
-		<nav class="header-nav">
-			<a href="/directory">Справочник</a>
-			<a href="/profile">Профиль</a>
-			{{if .CanManageAccounts}}
-			<a href="/accounts">Аккаунты</a>
-			{{end}}
-			{{if .CanManage}}
-			<a href="/management">Управление</a>
-			{{end}}
-		</nav>
-	</div>
-</header>
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+    <main>
+            <header>
+        <div>
+          <p>АДМИНИСТРИРОВАНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
 
-<main class="container">
-	<h1>{{.Title}}</h1>
+        {{if .IsSystemAdmin}}
+        <span class="badge badge-system">Системный администратор</span>
+        {{end}}
+      </header>
 
-	<div class="card">
-		<h2>Организация</h2>
-		<p>Управление организациями и подразделениями.</p>
-		<div class="management-links">
-			<a class="button" href="/management/organizations">Организации</a>
-			<a class="button" href="/management/departments">Подразделения</a>
-		</div>
-	</div>
+      <div class="management-grid">
+        <section class="management-card">
+          <h2>Организация</h2>
+          <p>Управляйте компаниями, их названиями и базовыми настройками.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/organizations">Организации</a>
+          </div>
+        </section>
 
-	<div class="card">
-		<h2>Сотрудники</h2>
-		<p>Управление сотрудниками, контактами и завершением работы.</p>
-		<div class="management-links">
-			<a class="button" href="/directory">Справочник</a>
-			<a class="button" href="/management/offboarding">Завершение работы</a>
-		</div>
-	</div>
+        <section class="management-card">
+          <h2>Сотрудники</h2>
+          <p>Просматривайте сотрудников компании и работайте со справочником.</p>
+          <div class="management-actions">
+            <a class="button" href="/directory">Справочник</a>
+          </div>
+        </section>
 
-	{{if .CanManageAccounts}}
-	<div class="card">
-		<h2>Доступы</h2>
-		<p>Учётные записи, роли и сброс паролей.</p>
-		<div class="management-links">
-			<a class="button" href="/accounts">Аккаунты</a>
-		</div>
-	</div>
-	{{end}}
-</main>
+        {{if .CanManageAccounts}}
+        <section class="management-card">
+          <h2>Доступы</h2>
+          <p>Создавайте учётные записи, связывайте существующих пользователей, управляйте ролями и сбросом паролей.</p>
+          <div class="management-actions">
+            <a class="button" href="/accounts">Учётные записи</a>
+            <a class="button secondary" href="/accounts/new">Создать сотрудника</a>
+            <a class="button secondary" href="/accounts/link">Связать пользователя</a>
+          </div>
+        </section>
+        {{end}}
+
+        {{if .IsSystemAdmin}}
+        <section class="management-card">
+          <h2>Системное администрирование</h2>
+          <p>Системный администратор может работать с любой организацией и управлять глобальными администраторами.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/organizations">Все организации</a>
+            <a class="button secondary" href="/management/system-admins">Системные администраторы</a>
+          </div>
+        </section>
+        {{end}}
+      </div>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
 </body>
 </html>
 {{end}}

@@ -69,7 +69,7 @@ func Defaults() Config {
 	c.Database.SQLite.Path = "data/corporate-workspace.db"
 	c.Paths = PathsConfig{Data: "data", Logs: "logs", Backups: "backups", Uploads: "uploads"}
 	c.Security.SessionTTLSeconds = 28800
-	c.Bootstrap.SeedDemoData = true
+	c.Bootstrap.SeedDemoData = false
 	c.Integrations = IntegrationsConfig{MattermostBaseURL: ""}
 	return c
 }

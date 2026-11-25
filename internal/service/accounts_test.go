@@ -175,17 +175,19 @@ func TestValidateAccountInputTrimsValues(t *testing.T) {
 
 func TestActiveRole(t *testing.T) {
 	tests := []struct {
-		name string
-		user domain.User
-		want domain.Role
-		ok   bool
+		name    string
+		session domain.SessionContext
+		want    domain.Role
+		ok      bool
 	}{
 		{
 			name: "active membership in active company",
-			user: domain.User{
+			session: domain.SessionContext{
 				ActiveCompanyID: 1,
-				Memberships: []domain.Membership{
-					{CompanyID: 1, Role: domain.RoleHR, Active: true},
+				Membership: &domain.Membership{
+					CompanyID: 1,
+					Role:      domain.RoleHR,
+					Active:    true,
 				},
 			},
 			want: domain.RoleHR,
@@ -193,29 +195,20 @@ func TestActiveRole(t *testing.T) {
 		},
 		{
 			name: "inactive membership is ignored",
-			user: domain.User{
+			session: domain.SessionContext{
 				ActiveCompanyID: 1,
-				Memberships: []domain.Membership{
-					{CompanyID: 1, Role: domain.RoleHR, Active: false},
+				Membership: &domain.Membership{
+					CompanyID: 1,
+					Role:      domain.RoleHR,
+					Active:    false,
 				},
 			},
 			want: "",
 			ok:   false,
 		},
 		{
-			name: "membership in another company is ignored",
-			user: domain.User{
-				ActiveCompanyID: 1,
-				Memberships: []domain.Membership{
-					{CompanyID: 2, Role: domain.RoleCompanyAdmin, Active: true},
-				},
-			},
-			want: "",
-			ok:   false,
-		},
-		{
-			name: "no memberships",
-			user: domain.User{
+			name: "no membership",
+			session: domain.SessionContext{
 				ActiveCompanyID: 1,
 			},
 			want: "",
@@ -225,9 +218,12 @@ func TestActiveRole(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			role, ok := activeRole(tt.user)
+			role, ok := activeRole(tt.session)
 			if role != tt.want || ok != tt.ok {
-				t.Errorf("activeRole() = (%q, %v), want (%q, %v)", role, ok, tt.want, tt.ok)
+				t.Errorf(
+					"activeRole() = (%q, %v), want (%q, %v)",
+					role, ok, tt.want, tt.ok,
+				)
 			}
 		})
 	}

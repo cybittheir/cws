@@ -1,13 +1,11 @@
-<!doctype html>
-<html lang="ru">
-<head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<link rel="stylesheet" href="/static/styles.css">
-	<title>{{.Title}}</title>
-</head>
-<body class="simple">
-	<main>
+{{template "layout_head.html" .}}
+
+<div class="app">
+	<div class="app-body">
+  {{template "sidebar.html" .}}
+
+ 
+<main>
 		<a href="/management/organizations">← Организации</a>
 		<h1>{{.Title}}</h1>
 
@@ -41,5 +39,8 @@
 			</div>
 		</form>
 	</main>
+	</div>
+  {{template "footer.html" .}}
+  </div>
 </body>
 </html>

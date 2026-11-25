@@ -18,42 +18,74 @@ import (
 type fakeStore struct {
 	repository.Store
 
-	user     domain.User
-	session  bool
-	csrf     string
-	provided string
+	user    domain.User
+	session bool
+	csrf    string
 }
 
-func (f *fakeStore) Session(_ context.Context, token string) (domain.User, error) {
+func (f *fakeStore) Session(
+	_ context.Context,
+	token string,
+) (domain.SessionContext, error) {
 	if !f.session || token != "valid-session" {
-		return domain.User{}, errors.New("session not found")
+		return domain.SessionContext{}, errors.New("session not found")
 	}
-	return f.user, nil
+
+	return domain.SessionContext{
+		User:            f.user,
+		ActiveCompanyID: 1,
+		Membership: &domain.Membership{
+			CompanyID: 1,
+			Role:      domain.RoleCompanyAdmin,
+			Active:    true,
+		},
+	}, nil
 }
 
-func (f *fakeStore) CSRFToken(_ context.Context, token string) (string, error) {
+func (f *fakeStore) CSRFToken(
+	_ context.Context,
+	token string,
+) (string, error) {
 	if !f.session || token != "valid-session" {
 		return "", errors.New("session not found")
 	}
 	return f.csrf, nil
 }
 
-func (f *fakeStore) SetActiveCompany(_ context.Context, _, _ int) error {
+func (f *fakeStore) SetActiveCompany(
+	_ context.Context,
+	_, _ int,
+) error {
 	return nil
 }
 
-func (f *fakeStore) UpdateSessionCompany(_ context.Context, _ string, _ int) error {
+func (f *fakeStore) UpdateSessionCompany(
+	_ context.Context,
+	_ string,
+	_ int,
+) error {
 	return nil
 }
 
 func testUser() domain.User {
 	return domain.User{
-		ID:              1,
-		Email:           "admin@example.com",
-		Name:            "Админ",
-		ActiveCompanyID: 1,
+		ID:    1,
+		Email: "admin@example.com",
+		Name:  "Админ",
 		Memberships: []domain.Membership{
 			{CompanyID: 1, Role: domain.RoleCompanyAdmin, Active: true},
+		},
+	}
+}
+
+func testSession() domain.SessionContext {
+	return domain.SessionContext{
+		User:            testUser(),
+		ActiveCompanyID: 1,
+		Membership: &domain.Membership{
+			CompanyID: 1,
+			Role:      domain.RoleCompanyAdmin,
+			Active:    true,
 		},
 	}
 }
@@ -67,7 +99,10 @@ func newTestHandler(store repository.Store) *Handler {
 
 func TestAuthRedirectsWithoutSessionCookie(t *testing.T) {
 	store := &fakeStore{}
-	handler := newTestHandler(store).auth(func(w http.ResponseWriter, _ *http.Request) {
+	handler := newTestHandler(store).auth(func(
+		w http.ResponseWriter,
+		_ *http.Request,
+	) {
 		t.Fatal("protected handler must not run without a session cookie")
 	})
 
@@ -86,7 +121,10 @@ func TestAuthRedirectsWithoutSessionCookie(t *testing.T) {
 
 func TestAuthRejectsInvalidSession(t *testing.T) {
 	store := &fakeStore{session: false}
-	handler := newTestHandler(store).auth(func(w http.ResponseWriter, _ *http.Request) {
+	handler := newTestHandler(store).auth(func(
+		w http.ResponseWriter,
+		_ *http.Request,
+	) {
 		t.Fatal("protected handler must not run with an invalid session")
 	})
 
@@ -103,6 +141,7 @@ func TestAuthRejectsInvalidSession(t *testing.T) {
 		t.Errorf("Location = %q, want %q", location, "/login")
 	}
 }
+
 func TestAuthLoadsCSRFToken(t *testing.T) {
 	store := &fakeStore{
 		user:    testUser(),
@@ -110,11 +149,14 @@ func TestAuthLoadsCSRFToken(t *testing.T) {
 		csrf:    "valid-csrf",
 	}
 
-	var gotUser domain.User
+	var gotSession domain.SessionContext
 	var gotCSRF string
 
-	handler := newTestHandler(store).auth(func(w http.ResponseWriter, r *http.Request) {
-		gotUser = r.Context().Value(userKey{}).(domain.User)
+	handler := newTestHandler(store).auth(func(
+		w http.ResponseWriter,
+		r *http.Request,
+	) {
+		gotSession = r.Context().Value(userKey{}).(domain.SessionContext)
 		gotCSRF = r.Context().Value(csrfKey{}).(string)
 		w.WriteHeader(http.StatusOK)
 	})
@@ -128,8 +170,17 @@ func TestAuthLoadsCSRFToken(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
 	}
-	if gotUser.ID != 1 {
-		t.Errorf("user ID = %d, want 1", gotUser.ID)
+	if gotSession.User.ID != 1 {
+		t.Errorf("user ID = %d, want 1", gotSession.User.ID)
+	}
+	if gotSession.ActiveCompanyID != 1 {
+		t.Errorf(
+			"active company ID = %d, want 1",
+			gotSession.ActiveCompanyID,
+		)
+	}
+	if gotSession.Membership == nil || !gotSession.Membership.Active {
+		t.Error("active membership must be loaded")
 	}
 	if gotCSRF != "valid-csrf" {
 		t.Errorf("CSRF token = %q, want %q", gotCSRF, "valid-csrf")
@@ -137,13 +188,22 @@ func TestAuthLoadsCSRFToken(t *testing.T) {
 }
 
 func TestCSRFRejectsMissingToken(t *testing.T) {
-	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(
+		w http.ResponseWriter,
+		_ *http.Request,
+	) {
 		t.Fatal("handler must not run without a CSRF token")
 	})
 
-	request := httptest.NewRequest(http.MethodPost, "/accounts/new", strings.NewReader(""))
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/accounts/new",
+		strings.NewReader(""),
+	)
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+	request = request.WithContext(
+		context.WithValue(request.Context(), csrfKey{}, "valid-csrf"),
+	)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
@@ -154,7 +214,10 @@ func TestCSRFRejectsMissingToken(t *testing.T) {
 }
 
 func TestCSRFRejectsInvalidToken(t *testing.T) {
-	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(
+		w http.ResponseWriter,
+		_ *http.Request,
+	) {
 		t.Fatal("handler must not run with an invalid CSRF token")
 	})
 
@@ -164,7 +227,9 @@ func TestCSRFRejectsInvalidToken(t *testing.T) {
 		strings.NewReader("csrf_token=wrong-token"),
 	)
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+	request = request.WithContext(
+		context.WithValue(request.Context(), csrfKey{}, "valid-csrf"),
+	)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
@@ -175,7 +240,10 @@ func TestCSRFRejectsInvalidToken(t *testing.T) {
 }
 
 func TestCSRFAllowsValidToken(t *testing.T) {
-	handler := newTestHandler(&fakeStore{}).csrf(func(w http.ResponseWriter, _ *http.Request) {
+	handler := newTestHandler(&fakeStore{}).csrf(func(
+		w http.ResponseWriter,
+		_ *http.Request,
+	) {
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -185,7 +253,9 @@ func TestCSRFAllowsValidToken(t *testing.T) {
 		strings.NewReader("csrf_token=valid-csrf"),
 	)
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = request.WithContext(context.WithValue(request.Context(), csrfKey{}, "valid-csrf"))
+	request = request.WithContext(
+		context.WithValue(request.Context(), csrfKey{}, "valid-csrf"),
+	)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
@@ -205,12 +275,21 @@ func TestAuthAndCSRFTogether(t *testing.T) {
 	reached := false
 	h := newTestHandler(store)
 
-	handler := h.auth(h.csrf(func(w http.ResponseWriter, r *http.Request) {
+	handler := h.auth(h.csrf(func(
+		w http.ResponseWriter,
+		r *http.Request,
+	) {
 		reached = true
 
-		user := r.Context().Value(userKey{}).(domain.User)
-		if user.ID != 1 {
-			t.Errorf("user ID = %d, want 1", user.ID)
+		session := r.Context().Value(userKey{}).(domain.SessionContext)
+		if session.User.ID != 1 {
+			t.Errorf("user ID = %d, want 1", session.User.ID)
+		}
+		if session.ActiveCompanyID != 1 {
+			t.Errorf(
+				"active company ID = %d, want 1",
+				session.ActiveCompanyID,
+			)
 		}
 
 		w.WriteHeader(http.StatusSeeOther)
@@ -247,13 +326,16 @@ func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req = addTestUser(req, testSession(), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.edit(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusOK, rec.Body.String(),
+		)
 	}
 
 	if strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
@@ -267,13 +349,16 @@ func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req = addTestUser(req, testSession(), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.edit(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusOK, rec.Body.String(),
+		)
 	}
 
 	if !strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
@@ -287,13 +372,16 @@ func TestAccountNewHidesMattermostWhenDisabled(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req = addTestUser(req, testSession(), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.accountNew(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusOK, rec.Body.String(),
+		)
 	}
 
 	if strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
@@ -307,13 +395,16 @@ func TestAccountNewShowsMattermostWhenEnabled(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
-	req = addTestUser(req, testUser(), "valid-csrf")
+	req = addTestUser(req, testSession(), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.accountNew(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusOK, rec.Body.String())
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusOK, rec.Body.String(),
+		)
 	}
 
 	if !strings.Contains(rec.Body.String(), `name="mattermost_username"`) {

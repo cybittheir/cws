@@ -1,0 +1,636 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/repository"
+)
+
+func (s *Store) ListCompanies(ctx context.Context) ([]domain.Company, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT
+	c.id,
+	c.name,
+	c.logo_text,
+	c.time_zone,
+	c.default_theme,
+	EXISTS (
+		SELECT 1
+		FROM company_memberships m
+		WHERE m.company_id = c.id
+		  AND m.role = 'company_admin'
+		  AND m.status = 'active'
+	) AS has_admin
+FROM companies c
+ORDER BY c.name
+`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var companies []domain.Company
+
+	for rows.Next() {
+		var c domain.Company
+
+		if err := rows.Scan(
+			&c.ID,
+			&c.Name,
+			&c.LogoText,
+			&c.TimeZone,
+			&c.DefaultTheme,
+			&c.HasAdmin,
+		); err != nil {
+			return nil, err
+		}
+
+		companies = append(companies, c)
+	}
+
+	return companies, rows.Err()
+}
+
+func (s *Store) GetCompany(ctx context.Context, id int) (domain.Company, error) {
+	var c domain.Company
+
+	err := s.db.QueryRowContext(ctx, `
+SELECT id, name, logo_text, time_zone, default_theme
+FROM companies
+WHERE id = ?
+`, id).Scan(
+		&c.ID,
+		&c.Name,
+		&c.LogoText,
+		&c.TimeZone,
+		&c.DefaultTheme,
+	)
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	return c, nil
+}
+
+func (s *Store) CreateCompany(
+	ctx context.Context,
+	creatorUserID int,
+	c domain.Company,
+) (domain.Company, error) {
+	if c.LogoText == "" && c.Name != "" {
+		c.LogoText = strings.ToUpper(string([]rune(c.Name)[0:1]))
+	}
+
+	if c.TimeZone == "" {
+		c.TimeZone = "UTC"
+	}
+
+	if c.DefaultTheme == "" {
+		c.DefaultTheme = "mist"
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Company{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO companies (name, logo_text, time_zone, default_theme)
+VALUES (?, ?, ?, ?)
+`, c.Name, c.LogoText, c.TimeZone, c.DefaultTheme)
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return domain.Company{}, err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, ?)
+`, creatorUserID, id, string(domain.RoleCompanyAdmin), "active"); err != nil {
+		return domain.Company{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return domain.Company{}, err
+	}
+
+	c.ID = int(id)
+	return c, nil
+}
+
+func (s *Store) UpdateCompany(ctx context.Context, c domain.Company) error {
+	result, err := s.db.ExecContext(ctx, `
+UPDATE companies
+SET name = ?, logo_text = ?, time_zone = ?, default_theme = ?
+WHERE id = ?
+`, c.Name, c.LogoText, c.TimeZone, c.DefaultTheme, c.ID)
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
+
+func (s *Store) IsInitialized(ctx context.Context) (bool, error) {
+	var userCount, companyCount int
+
+	err := s.db.QueryRowContext(ctx, `
+SELECT
+	(SELECT count(*) FROM users),
+	(SELECT count(*) FROM companies)
+`).Scan(&userCount, &companyCount)
+	if err != nil {
+		return false, err
+	}
+
+	return userCount > 0 || companyCount > 0, nil
+}
+
+func (s *Store) InitializeWorkspace(
+	ctx context.Context,
+	input domain.WorkspaceInitInput,
+	passwordHash string,
+) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	companyLogo := strings.TrimSpace(input.CompanyLogo)
+	if companyLogo == "" && strings.TrimSpace(input.CompanyName) != "" {
+		companyLogo = strings.ToUpper(string([]rune(strings.TrimSpace(input.CompanyName))[0:1]))
+	}
+
+	timeZone := strings.TrimSpace(input.TimeZone)
+	if timeZone == "" {
+		timeZone = "UTC"
+	}
+
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO companies (name, logo_text, time_zone, default_theme)
+VALUES (?, ?, ?, 'mist')
+`, strings.TrimSpace(input.CompanyName), companyLogo, timeZone)
+	if err != nil {
+		return 0, err
+	}
+
+	companyID64, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	companyID := int(companyID64)
+
+	var departmentID int
+
+	departmentName := strings.TrimSpace(input.DepartmentName)
+	if departmentName != "" {
+		result, err = tx.ExecContext(ctx, `
+INSERT INTO departments (company_id, path, sort_order)
+VALUES (?, ?, 1)
+`, companyID, departmentName)
+		if err != nil {
+			return 0, err
+		}
+
+		departmentID64, err := result.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		departmentID = int(departmentID64)
+	}
+
+	fullName := joinName(input.AdminLastName, input.AdminFirstName, "")
+
+	result, err = tx.ExecContext(ctx, `
+INSERT INTO users (
+	email,
+	password_hash,
+	full_name,
+	theme,
+	status,
+	first_name,
+	last_name,
+	middle_name,
+	city,
+	mobile_phone,
+	personal_email,
+	telegram_username
+)
+VALUES (
+	?,
+	?,
+	?,
+	'mist',
+	'active',
+	?,
+	?,
+	'',
+	'',
+	'',
+	'',
+	''
+)
+`,
+		strings.ToLower(strings.TrimSpace(input.AdminEmail)),
+		passwordHash,
+		fullName,
+		input.AdminFirstName,
+		input.AdminLastName,
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	userID64, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	userID := int(userID64)
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, 'active')
+`, userID, companyID, string(domain.RoleCompanyAdmin)); err != nil {
+		return 0, err
+	}
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO system_admins (user_id)
+VALUES (?)
+`, userID); err != nil {
+		return 0, err
+	}
+
+	result, err = tx.ExecContext(ctx, `
+INSERT INTO employees (
+	user_id,
+	company_id,
+	position,
+	work_email,
+	internal_phone,
+	mattermost_username,
+	show_personal_email,
+	show_in_directory,
+	primary_department_id,
+	role,
+	status,
+	date_hired,
+	version
+)
+VALUES (
+	?,
+	?,
+	'Администратор',
+	?,
+	'',
+	'',
+	0,
+	1,
+	?,
+	?,
+	'active',
+	date('now'),
+	1
+)
+`,
+		userID,
+		companyID,
+		strings.ToLower(strings.TrimSpace(input.AdminEmail)),
+		departmentID,
+		string(domain.RoleCompanyAdmin),
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	employeeID64, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	employeeID := int(employeeID64)
+
+	if departmentID > 0 {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO employee_departments (employee_id, department_id, is_primary)
+VALUES (?, ?, 1)
+`, employeeID, departmentID); err != nil {
+			return 0, err
+		}
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+	actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'workspace.initialized', 'company', ?, 'first-run initialization')
+`, userID, companyID, companyID); err != nil {
+		return 0, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return companyID, nil
+}
+
+func (s *Store) AssignCompanyAdmin(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var companyCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM companies
+WHERE id = ?
+`, companyID).Scan(&companyCount); err != nil {
+		return err
+	}
+
+	if companyCount != 1 {
+		return sql.ErrNoRows
+	}
+
+	var userCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM users
+WHERE id = ? AND status = 'active'
+`, userID).Scan(&userCount); err != nil {
+		return err
+	}
+
+	if userCount != 1 {
+		return repository.ErrUserNotFound
+	}
+
+	var membershipCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&membershipCount); err != nil {
+		return err
+	}
+
+	if membershipCount == 0 {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, 'active')
+`, userID, companyID, string(domain.RoleCompanyAdmin)); err != nil {
+			return err
+		}
+	} else {
+		if _, err = tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET role = ?, status = 'active'
+WHERE company_id = ? AND user_id = ?
+`, string(domain.RoleCompanyAdmin), companyID, userID); err != nil {
+			return err
+		}
+	}
+
+	var employeeCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM employees
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&employeeCount); err != nil {
+		return err
+	}
+
+	if employeeCount == 0 {
+		result, err := tx.ExecContext(ctx, `
+INSERT INTO employees (
+	user_id,
+	company_id,
+	position,
+	work_email,
+	internal_phone,
+	mattermost_username,
+	show_personal_email,
+	show_in_directory,
+	primary_department_id,
+	role,
+	status,
+	date_hired,
+	version
+)
+VALUES (
+	?,
+	?,
+	'Администратор',
+	'',
+	'',
+	'',
+	0,
+	1,
+	0,
+	?,
+	'active',
+	date('now'),
+	1
+)
+`,
+			userID,
+			companyID,
+			string(domain.RoleCompanyAdmin),
+		)
+		if err != nil {
+			return err
+		}
+
+		employeeID64, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		employeeID := int(employeeID64)
+
+		_ = employeeID
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+	actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'company_admin.assigned', 'user', ?, 'system administrator assigned company admin')
+`, actorUserID, companyID, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func (s *Store) IsSystemAdmin(ctx context.Context, userID int) (bool, error) {
+	var count int
+
+	err := s.db.QueryRowContext(ctx, `
+SELECT count(*)
+FROM system_admins
+WHERE user_id = ?
+`, userID).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+
+	return count > 0, nil
+}
+
+func (s *Store) AssignCompanyAdminByEmail(
+	ctx context.Context,
+	actorUserID, companyID int,
+	email string,
+) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var companyCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM companies
+WHERE id = ?
+`, companyID).Scan(&companyCount); err != nil {
+		return err
+	}
+
+	if companyCount != 1 {
+		return sql.ErrNoRows
+	}
+
+	var userID int
+
+	err = tx.QueryRowContext(ctx, `
+SELECT id
+FROM users
+WHERE lower(email) = ? AND status = 'active'
+`, email).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.ErrUserNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var membershipCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&membershipCount); err != nil {
+		return err
+	}
+
+	if membershipCount == 0 {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, 'active')
+`, userID, companyID, string(domain.RoleCompanyAdmin)); err != nil {
+			return err
+		}
+	} else {
+		if _, err = tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET role = ?, status = 'active'
+WHERE company_id = ? AND user_id = ?
+`, string(domain.RoleCompanyAdmin), companyID, userID); err != nil {
+			return err
+		}
+	}
+
+	var employeeCount int
+
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM employees
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID).Scan(&employeeCount); err != nil {
+		return err
+	}
+
+	if employeeCount == 0 {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO employees (
+	user_id,
+	company_id,
+	position,
+	work_email,
+	internal_phone,
+	mattermost_username,
+	show_personal_email,
+	show_in_directory,
+	primary_department_id,
+	role,
+	status,
+	date_hired,
+	version
+)
+VALUES (
+	?,
+	?,
+	'Администратор',
+	'',
+	'',
+	'',
+	0,
+	1,
+	0,
+	?,
+	'active',
+	date('now'),
+	1
+)
+`,
+			userID,
+			companyID,
+			string(domain.RoleCompanyAdmin),
+		); err != nil {
+			return err
+		}
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+	actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'company_admin.assigned', 'user', ?, 'system administrator assigned company admin')
+`, actorUserID, companyID, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}

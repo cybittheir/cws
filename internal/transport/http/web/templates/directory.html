@@ -1,43 +1,7 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/static/styles.css">
-  <title>{{.Title}}</title>
-</head>
-<body>
-  <div class="app">
-    <aside>
-      <div class="brand">◫ Workspace</div>
-      {{if gt (len .User.Memberships) 1}}
-      <div class="company">
-        <small>КОМПАНИЯ</small>
-        <form method="post" action="/switch-company">
-          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <select name="company_id" onchange="this.form.requestSubmit()">
-            {{range .User.Memberships}}
-            {{if .Active}}<option value="{{.CompanyID}}" {{if eq .CompanyID $.User.ActiveCompanyID}}selected{{end}}>{{.CompanyName}}</option>{{end}}
-            {{end}}
-          </select>
-          <noscript><button class="secondary" type="submit">Выбрать</button></noscript>
-        </form>
-      </div>
-      {{else}}
-        {{range .User.Memberships}}{{if .Active}}<div class="company-name">{{.CompanyName}}</div>{{end}}{{end}}
-      {{end}}
-      <nav>
-        <a class="active" href="/directory">♧ Справочник</a>
-        <a href="/profile">◉ Мой профиль</a>
-        {{if .CanManage}}
-          <a href="/management">Управление</a>
-        {{end}}
-      </nav>
-      <form class="logout" method="post" action="/logout">
-        <button type="submit">Выйти</button>
-      </form>
-    </aside>
-
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
     <main>
       <header>
         <div>
@@ -69,36 +33,70 @@
             </tr>
           </thead>
           <tbody>
-            {{range .Departments}}
-            {{$department := .}}
+            {{range .DirectoryGroups}}
+            {{$group := .}}
+
+            {{if $group.Department}}
             <tr class="group">
-              <td><input type="checkbox" class="group-toggle" data-group="{{.ID}}" aria-label="Выбрать подразделение"></td>
+              <td>
+                <input
+                  type="checkbox"
+                  class="group-toggle"
+                  data-group="{{$group.Department.ID}}"
+                  aria-label="Выбрать подразделение">
+              </td>
               <td colspan="5">
-                <b>{{.Path}}</b>
-                <button class="all-group" type="button" data-group="{{.ID}}">Выбрать всех</button>
+                <b>{{$group.Department.Path}}</b>
+                <button
+                  class="all-group"
+                  type="button"
+                  data-group="{{$group.Department.ID}}">Выбрать всех</button>
               </td>
             </tr>
-            {{range $.Employees}}
-            {{if eq .PrimaryDepartmentID $department.ID}}
-            <tr data-id="{{.ID}}" data-group-row="{{$department.ID}}">
-              <td><input class="person" type="checkbox" aria-label="Выбрать {{.FullName}}"></td>
-              <td><b>{{.FullName}}</b></td>
-              <td>{{.Position}}</td>
-              <td>
-                {{.InternalPhone}}<br>
-                {{.MobilePhone}}<br>
-                <a href="mailto:{{.WorkEmail}}">{{.WorkEmail}}</a>
-                {{if .PersonalEmail}}<br><a href="mailto:{{.PersonalEmail}}">{{.PersonalEmail}}</a>{{end}}
+            {{else}}
+            <tr class="group">
+              <td></td>
+              <td colspan="5">
+                <b>Без подразделения</b>
               </td>
-              <td>
-               {{if .TelegramUsername}}<a class="chat" href="https://t.me/{{.TelegramUsername}}" rel="noopener noreferrer">TG</a>{{end}}
-               {{if and $.MattermostEnabled .MattermostUsername}}
-<a class="chat" href="{{$.MattermostBaseURL}}/@{{.MattermostUsername}}" rel="noopener noreferrer">MM</a>
-{{end}}
-              </td>
-              {{if gt $.Cities 1}}<td>{{.City}}</td>{{end}}
             </tr>
             {{end}}
+
+            {{range $group.Entries}}
+            <tr
+              data-id="{{.Employee.ID}}"
+              {{if $group.Department}}data-group-row="{{$group.Department.ID}}"{{end}}>
+              <td>
+                <input
+                  class="person"
+                  type="checkbox"
+                  aria-label="Выбрать {{.User.LastName}} {{.User.FirstName}}">
+              </td>
+              <td>
+                <b>{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</b>
+              </td>
+              <td>{{.Employee.Position}}</td>
+              <td>
+                {{.Employee.InternalPhone}}<br>
+                {{.User.MobilePhone}}<br>
+                <a href="mailto:{{.Employee.WorkEmail}}">{{.Employee.WorkEmail}}</a>
+                {{if and .Employee.ShowPersonalEmail .User.PersonalEmail}}
+                <br><a href="mailto:{{.User.PersonalEmail}}">{{.User.PersonalEmail}}</a>
+                {{end}}
+              </td>
+              <td>
+                {{if .User.TelegramUsername}}
+                <a class="chat" href="https://t.me/{{.User.TelegramUsername}}" rel="noopener noreferrer">TG</a>
+                {{end}}
+
+                {{if and $.MattermostEnabled .Employee.MattermostUsername}}
+                <a class="chat" href="{{$.MattermostBaseURL}}/@{{.Employee.MattermostUsername}}" rel="noopener noreferrer">MM</a>
+                {{end}}
+              </td>
+              {{if gt $.Cities 1}}
+              <td>{{.User.City}}</td>
+              {{end}}
+            </tr>
             {{end}}
             {{end}}
           </tbody>
@@ -106,8 +104,12 @@
       </section>
 
       <p class="hint">Город появляется только если активные сотрудники находятся в разных городах.</p>
-    </main>
+</main>
   </div>
-  <script src="/static/app.js"></script>
+
+  {{template "footer.html" .}}
+</div>
+
+<script src="/static/app.js"></script>
 </body>
 </html>

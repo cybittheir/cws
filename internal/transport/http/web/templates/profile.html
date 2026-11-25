@@ -1,25 +1,93 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/static/styles.css">
-  <title>{{.Title}}</title>
-</head>
-<body class="simple">
-  <main>
-    <a href="/directory">← Справочник</a>
-    <h1>{{.Employee.FullName}}</h1>
-    {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
-    <section class="profile-card">
-      <p><b>Должность:</b> {{.Employee.Position}}</p>
-      <p><b>Рабочий email:</b> <a href="mailto:{{.Employee.WorkEmail}}">{{.Employee.WorkEmail}}</a></p>
-      <p><b>Личный email:</b> {{if .Employee.PersonalEmail}}<a href="mailto:{{.Employee.PersonalEmail}}">{{.Employee.PersonalEmail}}</a>{{else}}Не указан{{end}}</p>
-      <p><b>Мобильный:</b> {{.Employee.MobilePhone}}</p>
-      <p><b>Внутренний:</b> {{.Employee.InternalPhone}}</p>
-      <p><b>Принят:</b> {{.Employee.DateHired.Format "02.01.2006"}}</p>
-      <a class="primary" href="/profile/edit">Изменить свои контакты</a>
-    </section>
-  </main>
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+  {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>МОЙ ПРОФИЛЬ</p>
+          <h1>
+            {{.Employee.User.LastName}} {{.Employee.User.FirstName}}{{if .Employee.User.MiddleName}} {{.Employee.User.MiddleName}}{{end}}
+          </h1>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      <section class="card profile-card">
+        <div class="profile-head">
+          <div>
+            <span class="profile-role">{{.Employee.Employee.Position}}</span>
+            <h2>{{.Employee.User.LastName}} {{.Employee.User.FirstName}}{{if .Employee.User.MiddleName}} {{.Employee.User.MiddleName}}{{end}}</h2>
+          </div>
+
+          <a class="button" href="/profile/edit">Изменить контакты</a>
+        </div>
+
+        <div class="profile-grid">
+          <div class="profile-field">
+            <small>РАБОЧИЙ EMAIL</small>
+            <a href="mailto:{{.Employee.Employee.WorkEmail}}">{{.Employee.Employee.WorkEmail}}</a>
+          </div>
+
+          <div class="profile-field">
+            <small>ЛИЧНЫЙ EMAIL</small>
+            {{if .Employee.User.PersonalEmail}}
+            <a href="mailto:{{.Employee.User.PersonalEmail}}">{{.Employee.User.PersonalEmail}}</a>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>МОБИЛЬНЫЙ ТЕЛЕФОН</small>
+            {{if .Employee.User.MobilePhone}}
+            <span>{{.Employee.User.MobilePhone}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>ВНУТРЕННИЙ ТЕЛЕФОН</small>
+            {{if .Employee.Employee.InternalPhone}}
+            <span>{{.Employee.Employee.InternalPhone}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>TELEGRAM</small>
+            {{if .Employee.User.TelegramUsername}}
+            <span>{{.Employee.User.TelegramUsername}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>MATTERMOST</small>
+            {{if .Employee.Employee.MattermostUsername}}
+            <span>{{.Employee.Employee.MattermostUsername}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>ДАТА ПРИНЯТИЯ</small>
+            <span>{{.Employee.Employee.DateHired.Format "02.01.2006"}}</span>
+          </div>
+        </div>
+      </section>
+    </main>
+    </div>
+  {{template "footer.html" .}}
+  </div>
 </body>
 </html>

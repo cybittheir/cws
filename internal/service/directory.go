@@ -6,18 +6,39 @@ import (
 	"corporate-workspace/internal/repository"
 )
 
-type DirectoryService struct{ store repository.Store }
-
-func NewDirectory(s repository.Store) *DirectoryService { return &DirectoryService{s} }
-
-func (s *DirectoryService) List(c context.Context, company int, q string) ([]domain.Employee, []domain.Department, int, int, error) {
-	return s.store.Directory(c, company, q)
+type DirectoryService struct {
+	store repository.Store
 }
 
-func (s *DirectoryService) Employee(c context.Context, company, id int) (domain.Employee, error) {
-	return s.store.Employee(c, company, id)
+func NewDirectory(store repository.Store) *DirectoryService {
+	return &DirectoryService{store: store}
 }
 
-func (s *DirectoryService) Update(c context.Context, user, company, employee int, u repository.ContactUpdate) (domain.Employee, error) {
-	return s.store.UpdateOwnContacts(c, user, company, employee, u)
+func (s *DirectoryService) List(
+	ctx context.Context,
+	companyID int,
+	query string,
+) ([]domain.DirectoryEntry, []domain.Department, int, int, error) {
+	return s.store.Directory(ctx, companyID, query)
+}
+
+func (s *DirectoryService) Employee(
+	ctx context.Context,
+	companyID, userID int,
+) (domain.DirectoryEntry, error) {
+	return s.store.EmployeeByUser(ctx, companyID, userID)
+}
+
+func (s *DirectoryService) Update(
+	ctx context.Context,
+	userID, companyID, employeeID int,
+	update repository.ContactUpdate,
+) (domain.DirectoryEntry, error) {
+	return s.store.UpdateOwnContacts(
+		ctx,
+		userID,
+		companyID,
+		employeeID,
+		update,
+	)
 }

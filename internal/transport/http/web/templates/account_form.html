@@ -49,32 +49,39 @@
         <label>Рабочий email
           <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email">
         </label>
-<label>Внутренний телефон
-  <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
-</label>
 
-<label>Мобильный телефон
-  <input type="text" name="mobile_phone" value="{{.Account.MobilePhone}}">
-</label>
+        <label>Внутренний телефон
+          <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
+        </label>
 
-<label>Личный email
-  <input type="email" name="personal_email" value="{{.Account.PersonalEmail}}">
-</label>
+        <label>Мобильный телефон
+          <input type="text" name="mobile_phone" value="{{.Account.MobilePhone}}">
+        </label>
 
-<label>Telegram
- <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov"> 
-</label>
+        <label>Личный email
+          <input type="email" name="personal_email" value="{{.Account.PersonalEmail}}">
+        </label>
 
-{{if .MattermostEnabled}}
-<label>Mattermost
-  <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
-</label>
-{{end}}
+        <label>Telegram
+          <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov">
+        </label>
 
-<label class="checkbox-label">
-  <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
-  Показывать личный email в справочнике
-</label>
+        {{if .MattermostEnabled}}
+        <label>Mattermost
+          <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
+        </label>
+        {{end}}
+
+        <label class="checkbox-label">
+          <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
+          Показывать личный email в справочнике
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" name="show_in_directory" {{if .Account.ShowInDirectory}}checked{{end}}>
+          Показывать в справочнике
+        </label>
+
         <label>Подразделение
           <select name="department_id">
             <option value="0">Не выбрано</option>

@@ -16,7 +16,6 @@ import (
 	"corporate-workspace/internal/service"
 )
 
-// testConfig создаёт изолированную конфигурацию для одного теста.
 func testConfig(t *testing.T, mutate func(*config.Config)) config.Config {
 	t.Helper()
 
@@ -29,11 +28,6 @@ func testConfig(t *testing.T, mutate func(*config.Config)) config.Config {
 	return cfg
 }
 
-// newFormTestHandler создаёт Handler с реальным временным SQLite-store,
-// шаблонами и DirectoryService.
-//
-// Имя специально отличается от существующего newTestHandler(store),
-// который используется для тестов auth middleware.
 func newFormTestHandler(t *testing.T, cfg config.Config) *Handler {
 	t.Helper()
 
@@ -71,10 +65,36 @@ func newFormTestHandler(t *testing.T, cfg config.Config) *Handler {
 	}
 }
 
-// addTestUser добавляет пользователя и CSRF-токен в контекст запроса.
-func addTestUser(req *http.Request, u domain.User, csrfToken string) *http.Request {
-	ctx := context.WithValue(req.Context(), userKey{}, u)
+func addTestUser(
+	req *http.Request,
+	session domain.SessionContext,
+	csrfToken string,
+) *http.Request {
+	ctx := context.WithValue(req.Context(), userKey{}, session)
 	ctx = context.WithValue(ctx, csrfKey{}, csrfToken)
 
 	return req.WithContext(ctx)
+}
+
+func sessionForUser(user domain.User) domain.SessionContext {
+	var membership *domain.Membership
+
+	for i := range user.Memberships {
+		if user.Memberships[i].Active {
+			m := user.Memberships[i]
+			membership = &m
+			break
+		}
+	}
+
+	activeCompanyID := 0
+	if membership != nil {
+		activeCompanyID = membership.CompanyID
+	}
+
+	return domain.SessionContext{
+		User:            user,
+		ActiveCompanyID: activeCompanyID,
+		Membership:      membership,
+	}
 }

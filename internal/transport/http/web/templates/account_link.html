@@ -7,19 +7,9 @@
   <title>{{.Title}}</title>
 </head>
 <body>
-  <div class="app">
-    <aside>
-      <div class="brand">◫ Workspace</div>
-      <nav>
-        <a href="/directory">♧ Справочник</a>
-        <a href="/profile">◉ Мой профиль</a>
-        <a class="active" href="/accounts">⚙ Учётные записи</a>
-        {{if .CanManage}}<a href="/management">Управление</a>{{end}}
-      </nav>
-      <form class="logout" method="post" action="/logout">
-        <button type="submit">Выйти</button>
-      </form>
-    </aside>
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
 
     <main>
       <header class="page-header">
@@ -31,63 +21,276 @@
 
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
-      <section class="card">
+      <section class="card account-link-card">
+        <p class="hint">
+          Найдите уже зарегистрированного пользователя по email, имени или рабочему email.
+          Архивные пользователи также доступны в поиске.
+        </p>
+
         <form method="post" action="{{.FormAction}}">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="selected_user_id" id="selected-user-id" required>
 
-          <label>
-            Email существующего пользователя
-            <input type="email" name="email" value="{{.Account.Email}}" required>
-          </label>
+          <label for="user-search">Поиск пользователя</label>
+          <div class="user-search">
+            <input
+              id="user-search"
+              type="search"
+              autocomplete="off"
+              placeholder="Введите email, имя или рабочий email"
+            >
+            <div id="user-search-results" class="user-search-results"></div>
+          </div>
 
-          <label>
-            Имя
-            <input name="first_name" value="{{.Account.FirstName}}" required>
-          </label>
+          <div id="selected-user" class="selected-user"></div>
 
-          <label>
-            Фамилия
-            <input name="last_name" value="{{.Account.LastName}}" required>
-          </label>
+          <div class="form-grid">
+            <label>
+              Email для входа
+              <input
+                id="email"
+                type="email"
+                name="email"
+                value="{{.Account.Email}}"
+                readonly
+                required>
+            </label>
 
-          <label>
-            Отчество
-            <input name="middle_name" value="{{.Account.MiddleName}}">
-          </label>
+            <label>
+              ФИО
+              <input
+                id="full-name"
+                type="text"
+                readonly>
+            </label>
 
-          <label>
-            Должность
-            <input name="position" value="{{.Account.Position}}" required>
-          </label>
+            <label>
+              Имя
+              <input
+                id="first-name"
+                name="first_name"
+                value="{{.Account.FirstName}}"
+                readonly
+                required>
+            </label>
 
-          <label>
-            Подразделение
-            <select name="department_id">
-              <option value="0">—</option>
-              {{range .Departments}}
-              <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
-              {{end}}
-            </select>
-          </label>
+            <label>
+              Фамилия
+              <input
+                id="last-name"
+                name="last_name"
+                value="{{.Account.LastName}}"
+                readonly
+                required>
+            </label>
 
-          <label>
-            Роль
-            <select name="role">
-              {{range .AvailableRoles}}
-              <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
-              {{end}}
-            </select>
-          </label>
+            <label>
+              Отчество
+              <input
+                id="middle-name"
+                name="middle_name"
+                value="{{.Account.MiddleName}}"
+                readonly>
+            </label>
 
-          <label>
-            <input type="checkbox" name="active" value="true" {{if .Account.Active}}checked{{end}}>
+            <label>
+            Рабочий email
+            <input
+                type="email"
+                name="work_email"
+                value="{{.Account.WorkEmail}}"
+                required>
+            </label>
+
+            <label>
+              Должность
+              <input
+                name="position"
+                value="{{.Account.Position}}"
+                required>
+            </label>
+
+            <label>
+              Подразделение
+              <select name="department_id">
+                <option value="0">—</option>
+                {{range .Departments}}
+                <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+                {{end}}
+              </select>
+            </label>
+
+            <label>
+              Роль
+              <select name="role">
+                {{range .AvailableRoles}}
+                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
+                {{end}}
+              </select>
+            </label>
+          </div>
+
+
+<label>
+  Внутренний телефон
+  <input name="internal_phone" value="{{.Account.InternalPhone}}">
+</label>
+
+{{if .MattermostEnabled}}
+<label>
+  Mattermost
+  <input name="mattermost_username" value="{{.Account.MattermostUsername}}">
+</label>
+{{end}}
+
+<label class="checkbox-label">
+  <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
+  Показывать личный email в справочнике
+</label>
+
+          <label class="checkbox-label">
+            <input
+              type="checkbox"
+              name="active"
+              value="true"
+              {{if .Account.Active}}checked{{end}}>
             Активный доступ
           </label>
 
-          <button type="submit">{{.SubmitLabel}}</button>
+          <div class="form-actions">
+            <button id="link-submit" class="primary" type="submit" disabled>
+              {{.SubmitLabel}}
+            </button>
+            <a class="secondary" href="/accounts">Отмена</a>
+          </div>
         </form>
       </section>
     </main>
   </div>
+
+  {{template "footer.html" .}}
+</div>
+
+  <script>
+    const searchInput = document.getElementById('user-search');
+    const resultsBox = document.getElementById('user-search-results');
+    const selectedBox = document.getElementById('selected-user');
+    const selectedID = document.getElementById('selected-user-id');
+    const submitButton = document.getElementById('link-submit');
+
+    let debounceTimer = null;
+
+    function escapeHTML(value) {
+      const div = document.createElement('div');
+      div.textContent = value;
+      return div.innerHTML;
+    }
+
+    function statusLabel(membership) {
+      if (!membership.active) {
+        return 'В архиве';
+      }
+
+      return 'Активен в компании «' + membership.company_name + '»';
+    }
+
+    function statusClass(membership) {
+      return membership.active ? 'status-active' : 'status-inactive';
+    }
+
+    function clearResults() {
+      resultsBox.innerHTML = '';
+      resultsBox.classList.remove('open');
+    }
+
+    function selectUser(user) {
+      selectedID.value = user.id;
+      document.getElementById('email').value = user.email;
+      document.getElementById('full-name').value = user.name;
+      document.getElementById('first-name').value = user.first_name || '';
+      document.getElementById('last-name').value = user.last_name || '';
+      document.getElementById('middle-name').value = user.middle_name || '';
+
+      const memberships = user.memberships || [];
+      const status = memberships.length
+        ? memberships.map(statusLabel).join(', ')
+        : 'Нет привязки к компаниям';
+
+      selectedBox.innerHTML =
+        '<strong>' + escapeHTML(user.name) + '</strong>' +
+        '<span>' + escapeHTML(user.email) + '</span>' +
+        '<span class="status ' + statusClass(memberships[0] || {active: false}) + '">' +
+          escapeHTML(status) +
+        '</span>';
+
+      submitButton.disabled = false;
+      clearResults();
+    }
+
+    function renderResults(users) {
+      if (!users.length) {
+        resultsBox.innerHTML =
+          '<div class="user-search-empty">Пользователи не найдены</div>';
+        resultsBox.classList.add('open');
+        return;
+      }
+
+      resultsBox.innerHTML = users.map(function(user) {
+        const memberships = user.memberships || [];
+        const status = memberships.length
+          ? memberships.map(statusLabel).join(', ')
+          : 'Нет привязки к компаниям';
+
+        return `
+          <button type="button" class="user-search-item" data-user='${escapeHTML(JSON.stringify(user))}'>
+            <span class="user-search-name">${escapeHTML(user.name)}</span>
+            <span class="user-search-email">${escapeHTML(user.email)}</span>
+            <span class="status ${statusClass(memberships[0] || {active: false})}">
+              ${escapeHTML(status)}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      resultsBox.classList.add('open');
+
+      resultsBox.querySelectorAll('.user-search-item').forEach(function(button) {
+        button.addEventListener('click', function() {
+          selectUser(JSON.parse(button.dataset.user));
+        });
+      });
+    }
+
+    searchInput.addEventListener('input', function() {
+      clearTimeout(debounceTimer);
+
+      const query = searchInput.value.trim();
+
+      if (query.length < 2) {
+        clearResults();
+        return;
+      }
+
+      debounceTimer = setTimeout(async function() {
+        const response = await fetch(
+          '/api/users/search?q=' + encodeURIComponent(query)
+        );
+
+        if (!response.ok) {
+          clearResults();
+          return;
+        }
+
+        const data = await response.json();
+        renderResults(data.results || []);
+      }, 250);
+    });
+
+    document.addEventListener('click', function(event) {
+      if (!event.target.closest('.user-search')) {
+        clearResults();
+      }
+    });
+  </script>
 </body>
 </html>

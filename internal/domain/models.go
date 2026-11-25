@@ -12,40 +12,72 @@ const (
 	RoleEmployee          Role = "employee"
 )
 
+// User is a global account and personal profile. It is not scoped to one company.
 type User struct {
-	ID              int
-	Email           string
-	Name            string
-	ActiveCompanyID int
-	Theme           string
-	Memberships     []Membership
+	ID               int
+	Email            string
+	PasswordHash     string
+	Name             string
+	Theme            string
+	FirstName        string
+	LastName         string
+	MiddleName       string
+	City             string
+	MobilePhone      string
+	PersonalEmail    string
+	TelegramUsername string
+	Birthday         string
+	Memberships      []Membership
 }
 
+// Membership describes a user's access and role in one company.
 type Membership struct {
-	CompanyID   int
-	CompanyName string
-	Role        Role
-	Active      bool
+	CompanyID   int    `json:"company_id"`
+	CompanyName string `json:"company_name"`
+	Role        Role   `json:"role"`
+	Active      bool   `json:"active"`
 }
 
+// UserSearchResult is a user found by the account-linking search.
+type UserSearchResult struct {
+	ID          int          `json:"id"`
+	Email       string       `json:"email"`
+	Name        string       `json:"name"`
+	FirstName   string       `json:"first_name"`
+	LastName    string       `json:"last_name"`
+	MiddleName  string       `json:"middle_name"`
+	Memberships []Membership `json:"memberships"`
+}
+
+// Employee is a company-scoped work profile. Personal profile data belongs to User.
 type Employee struct {
-	ID                                                                                                                                          int
-	CompanyID                                                                                                                                   int
-	FirstName, LastName, MiddleName, Position, City, InternalPhone, MobilePhone, WorkEmail, PersonalEmail, TelegramUsername, MattermostUsername string
-	ShowPersonalEmail                                                                                                                           bool
-	PrimaryDepartmentID                                                                                                                         int
-	Role                                                                                                                                        Role
-	Version                                                                                                                                     int
-	DateHired                                                                                                                                   time.Time
+	ID                  int
+	UserID              int
+	CompanyID           int
+	Position            string
+	WorkEmail           string
+	InternalPhone       string
+	MattermostUsername  string
+	ShowPersonalEmail   bool
+	ShowInDirectory     bool
+	PrimaryDepartmentID int
+	Role                Role
+	Version             int
+	DateHired           time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
-func (e Employee) FullName() string {
-	if e.MiddleName == "" {
-		return e.LastName + " " + e.FirstName
+// FullName builds a display name from the user's personal profile.
+func (e Employee) FullName(u User) string {
+	if u.MiddleName == "" {
+		return u.LastName + " " + u.FirstName
 	}
-	return e.LastName + " " + e.FirstName + " " + e.MiddleName
+
+	return u.LastName + " " + u.FirstName + " " + u.MiddleName
 }
 
+// Department is a company-scoped organizational unit.
 type Department struct {
 	ID        int
 	CompanyID int
@@ -71,6 +103,7 @@ type Account struct {
 	MobilePhone        string
 	PersonalEmail      string
 	ShowPersonalEmail  bool
+	ShowInDirectory    bool
 	TelegramUsername   string
 	MattermostUsername string
 	DepartmentID       int
@@ -79,7 +112,7 @@ type Account struct {
 	Active             bool
 }
 
-// AccountInput contains the allowed administrator-managed fields.
+// AccountInput contains the fields an administrator can manage for one company.
 // Password is accepted only while creating a user or resetting a password.
 // It must be converted to a bcrypt hash before database storage.
 type AccountInput struct {
@@ -94,6 +127,7 @@ type AccountInput struct {
 	MobilePhone        string
 	PersonalEmail      string
 	ShowPersonalEmail  bool
+	ShowInDirectory    bool
 	TelegramUsername   string
 	MattermostUsername string
 	DepartmentID       int
@@ -103,11 +137,40 @@ type AccountInput struct {
 }
 
 // Company is an organization that can contain employees and memberships.
-// Company is an organization available in the workspace.
 type Company struct {
 	ID           int
 	Name         string
 	LogoText     string
 	TimeZone     string
 	DefaultTheme string
+	HasAdmin     bool
+}
+
+// SessionContext contains the authenticated user and the company selected
+// in the current session. The active company is owned by the session, not User.
+type SessionContext struct {
+	User            User
+	ActiveCompanyID int
+	Company         *Company
+	Membership      *Membership
+	IsSystemAdmin   bool
+}
+
+// DirectoryEntry combines a global user profile with a company-scoped
+// employee record for directory and profile views.
+type DirectoryEntry struct {
+	User     User
+	Employee Employee
+}
+
+// WorkspaceInitInput contains data collected during first-run initialization.
+type WorkspaceInitInput struct {
+	CompanyName    string
+	CompanyLogo    string
+	TimeZone       string
+	DepartmentName string
+	AdminEmail     string
+	AdminFirstName string
+	AdminLastName  string
+	AdminPassword  string
 }

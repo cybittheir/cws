@@ -23,7 +23,11 @@ type fakeAccountStore struct {
 	resetCalled  bool
 }
 
-func (f *fakeAccountStore) Account(_ context.Context, _, userID int) (domain.Account, error) {
+func (f *fakeAccountStore) Account(
+	_ context.Context,
+	_,
+	userID int,
+) (domain.Account, error) {
 	if userID != f.target.UserID {
 		return domain.Account{}, errors.New("account not found")
 	}
@@ -74,17 +78,25 @@ func (f *fakeAccountStore) ResetAccountPassword(
 	return nil
 }
 
-func (f *fakeAccountStore) DeactivateAccount(_ context.Context, _, _, _ int) error {
+func (f *fakeAccountStore) DeactivateAccount(
+	_ context.Context,
+	_, _, _ int,
+) error {
 	f.deactivated = true
 	return nil
 }
 
-func actorWithRole(role domain.Role) domain.User {
-	return domain.User{
-		ID:              1,
+func sessionWithRole(role domain.Role) domain.SessionContext {
+	return domain.SessionContext{
+		User: domain.User{
+			ID:    1,
+			Email: "actor@example.com",
+		},
 		ActiveCompanyID: 1,
-		Memberships: []domain.Membership{
-			{CompanyID: 1, Role: role, Active: true},
+		Membership: &domain.Membership{
+			CompanyID: 1,
+			Role:      role,
+			Active:    true,
 		},
 	}
 }
@@ -165,7 +177,11 @@ func TestCreateAccountPermissions(t *testing.T) {
 			input := validAccountInput()
 			input.Role = tt.targetRole
 
-			_, temporaryPassword, err := service.Create(context.Background(), actorWithRole(tt.actorRole), input)
+			_, temporaryPassword, err := service.Create(
+				context.Background(),
+				sessionWithRole(tt.actorRole),
+				input,
+			)
 
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -214,7 +230,12 @@ func TestUpdateAccountSelfDeactivationForbidden(t *testing.T) {
 	input.Role = domain.RoleHR
 	input.Active = false
 
-	_, err := service.Update(context.Background(), actorWithRole(domain.RoleHR), 1, input)
+	_, err := service.Update(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		1,
+		input,
+	)
 
 	if !errors.Is(err, ErrAccountForbidden) {
 		t.Fatalf("Update() error = %v, want ErrAccountForbidden", err)
@@ -232,7 +253,12 @@ func TestUpdateAccountAllowsHRToUpdateEmployee(t *testing.T) {
 	input.Role = domain.RoleEmployee
 	input.Active = true
 
-	_, err := service.Update(context.Background(), actorWithRole(domain.RoleHR), 2, input)
+	_, err := service.Update(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		2,
+		input,
+	)
 
 	if err != nil {
 		t.Fatalf("Update() = %v, want nil", err)
@@ -280,7 +306,7 @@ func TestResetPasswordPermissions(t *testing.T) {
 
 			password, err := service.ResetPassword(
 				context.Background(),
-				actorWithRole(tt.actorRole),
+				sessionWithRole(tt.actorRole),
 				target.UserID,
 			)
 
@@ -324,7 +350,11 @@ func TestDeactivateAccountSelfForbidden(t *testing.T) {
 	}
 	service := NewAccountService(store)
 
-	err := service.Deactivate(context.Background(), actorWithRole(domain.RoleHR), 1)
+	err := service.Deactivate(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		1,
+	)
 
 	if !errors.Is(err, ErrAccountForbidden) {
 		t.Fatalf("Deactivate() error = %v, want ErrAccountForbidden", err)
@@ -338,7 +368,11 @@ func TestDeactivateAccountAllowsHRToDeactivateEmployee(t *testing.T) {
 	store := &fakeAccountStore{target: employeeTarget()}
 	service := NewAccountService(store)
 
-	err := service.Deactivate(context.Background(), actorWithRole(domain.RoleHR), 2)
+	err := service.Deactivate(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		2,
+	)
 
 	if err != nil {
 		t.Fatalf("Deactivate() = %v, want nil", err)

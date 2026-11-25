@@ -7,46 +7,11 @@
   <title>{{.Title}}</title>
 </head>
 <body>
-  <div class="app">
-    <aside>
-      <div class="brand">◫ Workspace</div>
+ <div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
 
-      {{if gt (len .User.Memberships) 1}}
-      <div class="company">
-        <small>КОМПАНИЯ</small>
-        <form method="post" action="/switch-company">
-          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <select name="company_id" onchange="this.form.requestSubmit()">
-            {{range .User.Memberships}}
-            {{if .Active}}
-            <option value="{{.CompanyID}}" {{if eq .CompanyID $.User.ActiveCompanyID}}selected{{end}}>{{.CompanyName}}</option>
-            {{end}}
-            {{end}}
-          </select>
-          <noscript><button class="secondary" type="submit">Выбрать</button></noscript>
-        </form>
-      </div>
-      {{else}}
-      {{range .User.Memberships}}
-      {{if .Active}}<div class="company-name">{{.CompanyName}}</div>{{end}}
-      {{end}}
-      {{end}}
-
-      <nav>
-        <a href="/directory">♧ Справочник</a>
-        <a href="/profile">◉ Мой профиль</a>
-        <a class="active" href="/accounts">⚙ Учётные записи</a>
-        {{if .CanManage}}
-          <a href="/management">Управление</a>
-        {{end}}
-      </nav>
-
-      <form class="logout" method="post" action="/logout">
-        <button type="submit">Выйти</button>
-      </form>
-    </aside>
-
-    <main>
+    <main> 
       <header class="page-header">
         <div>
           <p>АКТИВНАЯ КОМПАНИЯ</p>
@@ -75,9 +40,22 @@
           <tbody>
             {{range .Accounts}}
             <tr>
-              <td><b>{{.FullName}}</b></td>
+              <td>
+                <b>{{.FullName}}</b>
+
+                {{if eq .EmployeeID 0}}
+                <div>
+                  <span class="badge badge-warning">Нет рабочей карточки</span>
+                </div>
+                {{else if not .ShowInDirectory}}
+                <div>
+                  <span class="badge badge-muted">Скрыт в справочнике</span>
+                </div>
+                {{end}}
+              </td>
+
               <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>
-              <td>{{.Position}}</td>
+              <td>{{if .Position}}{{.Position}}{{else}}—{{end}}</td>
               <td>{{if .Department}}{{.Department}}{{else}}—{{end}}</td>
               <td>{{.Role}}</td>
               <td>
@@ -97,7 +75,9 @@
           </tbody>
         </table>
       </section>
-    </main>
+</main>
   </div>
+  {{template "footer.html" .}}
+</div>
 </body>
 </html>
