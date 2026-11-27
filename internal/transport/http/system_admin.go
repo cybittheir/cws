@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"corporate-workspace/internal/access"
@@ -33,16 +34,24 @@ func (h *Handler) organizationAdmins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notice := ""
+	if r.URL.Query().Get("status") == "admin-removed" {
+		notice = "Администратор снят, роль изменена."
+	}
+
 	h.render(w, http.StatusOK, "organization_admins.html", Page{
 		Title:             "Администратор организации",
 		ActivePage:        "management",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           &company,
+		CompanyAdmins:     h.companyAdmins(r, companyID),
+		RoleOptions:       removeRoleOptions(),
 		CSRFToken:         h.csrfToken(r),
 		IsSystemAdmin:     true,
 		CanManage:         true,
 		CanManageAccounts: h.canManageAccounts(session),
+		Notice:            notice,
 	})
 }
 
@@ -120,6 +129,8 @@ func (h *Handler) organizationAdminsError(
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           &company,
+		CompanyAdmins:     h.companyAdmins(r, companyID),
+		RoleOptions:       removeRoleOptions(),
 		Error:             message,
 		CSRFToken:         h.csrfToken(r),
 		IsSystemAdmin:     true,
@@ -132,6 +143,76 @@ func (h *Handler) canManageOrganizations(session domain.SessionContext) bool {
 	return access.CanManageOrganizations(
 		session.IsSystemAdmin,
 		session.Membership.Role,
+	)
+}
+
+func (h *Handler) companyAdmins(r *http.Request, companyID int) []domain.User {
+	admins, err := h.store.CompanyAdmins(r.Context(), companyID)
+	if err != nil {
+		h.logger.Printf("list company admins: %v", err)
+		return nil
+	}
+
+	return admins
+}
+
+type RoleOption struct {
+	Value string
+	Label string
+}
+
+func removeRoleOptions() []RoleOption {
+	return []RoleOption{
+		{Value: string(domain.RoleEmployee), Label: "Сотрудник"},
+		{Value: string(domain.RoleHR), Label: "HR"},
+		{Value: string(domain.RoleDepartmentManager), Label: "Руководитель подразделения"},
+	}
+}
+
+func (h *Handler) organizationAdminRemove(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	companyID, err := organizationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	userID, err := strconv.Atoi(r.PathValue("userID"))
+	if err != nil || userID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	newRole := domain.Role(r.FormValue("role"))
+
+	err = h.store.RemoveCompanyAdmin(r.Context(), session.User.ID, companyID, userID, newRole)
+	if err != nil {
+		message := "Не удалось снять администратора."
+
+		switch {
+		case errors.Is(err, repository.ErrLastCompanyAdmin):
+			message = "Нельзя снять последнего администратора организации. Сначала назначьте другого."
+		case errors.Is(err, repository.ErrNotCompanyAdmin):
+			message = "Пользователь не является администратором этой организации."
+		case errors.Is(err, repository.ErrInvalidNewRole):
+			message = "Выберите допустимую роль."
+		}
+
+		h.organizationAdminsError(w, r, session, companyID, message)
+		return
+	}
+
+	http.Redirect(
+		w,
+		r,
+		"/management/organizations/"+strconv.Itoa(companyID)+"/admins?status=admin-removed",
+		http.StatusSeeOther,
 	)
 }
 

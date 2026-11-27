@@ -1,3 +1,17 @@
+{{if .IsSuperAdmin}}
+<aside>
+  <div class="brand">◫ Workspace</div>
+  <div class="company-name">Суперадминистратор</div>
+
+  <nav>
+    <a href="/management/organizations" {{if eq .ActivePage "management"}}class="active"{{end}}>Организации</a>
+  </nav>
+
+  <form class="logout" method="post" action="/super/logout">
+    <button type="submit">Выйти</button>
+  </form>
+</aside>
+{{else}}
 <aside>
   <div class="brand">◫ Workspace</div>
 
@@ -40,3 +54,4 @@
     <button type="submit">Выйти</button>
   </form>
 </aside>
+{{end}}

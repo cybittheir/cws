@@ -51,6 +51,12 @@ func New(c config.Config, l *log.Logger) (*App, error) {
 		}
 	}
 
+	if count, err := s.SuperAdminCount(context.Background()); err != nil {
+		l.Printf("check super admin: %v", err)
+	} else if count == 0 {
+		l.Printf("warning: super administrator is not configured; run with -superadmin-create <username>")
+	}
+
 	h, err := web.NewHandler(c, l, s, service.NewDirectory(s))
 	if err != nil {
 		_ = s.Close()

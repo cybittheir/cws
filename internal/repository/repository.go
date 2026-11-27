@@ -89,12 +89,19 @@ type Store interface {
 	DeleteSession(context.Context, string) error
 
 	SystemAdmins(ctx context.Context) ([]domain.User, error)
-
+	AuthenticateSuperAdmin(ctx context.Context, username, password string) (domain.SuperAdmin, error)
+	CreateSuperAdminSession(ctx context.Context, adminID int, token, csrfToken string, ttl time.Duration) error
+	SuperAdminSession(ctx context.Context, token string) (domain.SuperAdminSession, error)
+	DeleteSuperAdminSession(ctx context.Context, token string) error
+	DeleteExpiredSuperAdminSessions(ctx context.Context) error
 	AddSystemAdmin(ctx context.Context, userID int) (bool, error)
 
 	RemoveSystemAdmin(ctx context.Context, userID int) error
 
 	UserByEmail(ctx context.Context, email string) (domain.User, error)
+
+	CompanyAdmins(ctx context.Context, companyID int) ([]domain.User, error)
+	RemoveCompanyAdmin(ctx context.Context, actorUserID, companyID, userID int, newRole domain.Role) error
 
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)

@@ -15,6 +15,9 @@ import (
 func main() {
 	p := flag.String("config", "config/config.json", "path to JSON configuration")
 	initOnly := flag.Bool("init", false, "create runtime directories and config, then exit")
+	superCreate := flag.String("superadmin-create", "", "create super administrator with the given username, then exit")
+	superSetPassword := flag.String("superadmin-set-password", "", "change super administrator password, then exit")
+	passwordStdin := flag.Bool("password-stdin", false, "read super administrator password from stdin")
 	flag.Parse()
 	cfg, created, err := config.LoadOrCreate(*p)
 	if err != nil {
@@ -27,6 +30,25 @@ func main() {
 		log.Fatal(err)
 	}
 	if *initOnly {
+		return
+	}
+	if *superCreate != "" || *superSetPassword != "" {
+		if *superCreate != "" && *superSetPassword != "" {
+			log.Fatal("use only one of -superadmin-create or -superadmin-set-password")
+		}
+
+		action := app.SuperAdminCreate
+		username := *superCreate
+		if *superSetPassword != "" {
+			action = app.SuperAdminSetPassword
+			username = *superSetPassword
+		}
+
+		if err := app.RunSuperAdminCommand(
+			context.Background(), cfg, action, username, *passwordStdin,
+		); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	logger, closeLog, err := app.NewLogger(cfg)

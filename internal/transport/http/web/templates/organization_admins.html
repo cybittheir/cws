@@ -23,6 +23,43 @@
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
       <section class="card form-panel">
+        <h2>Текущие администраторы</h2>
+
+        {{if .CompanyAdmins}}
+<table>
+  <thead>
+    <tr>
+      <th>ФИО</th>
+      <th>Email</th>
+      <th>Снять роль</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .CompanyAdmins}}
+    <tr>
+      <td>{{.LastName}} {{.FirstName}} {{.MiddleName}}</td>
+      <td>{{.Email}}</td>
+      <td>
+        <form method="post" action="/management/organizations/{{$.Company.ID}}/admins/{{.ID}}/remove">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <select name="role">
+            {{range $.RoleOptions}}
+            <option value="{{.Value}}">{{.Label}}</option>
+            {{end}}
+          </select>
+          <button class="secondary" type="submit">Снять</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+        {{else}}
+        <p class="hint">В этой организации пока нет администраторов.</p>
+        {{end}}
+      </section>
+
+      <section class="card form-panel">
         <h2>Назначить администратора</h2>
         <p class="hint">
           Укажите email существующего пользователя. Ему будет выдана роль

@@ -63,6 +63,8 @@ type Page struct {
 	IsSystemAdmin     bool
 	CurrentUserID     int
 	SystemAdmins      []domain.User
+	CompanyAdmins     []domain.User
+	RoleOptions       []RoleOption
 	CanManage         bool
 	MattermostEnabled bool
 	MattermostBaseURL string
@@ -105,6 +107,19 @@ func NewHandler(
 	mux.HandleFunc("POST /login", h.login)
 	mux.HandleFunc("POST /logout", h.logout)
 
+	mux.HandleFunc("GET /super/login", h.superLoginPage)
+	mux.HandleFunc("POST /super/login", h.superLogin)
+	mux.HandleFunc("POST /super/logout", h.superLogout)
+
+	mux.HandleFunc("GET /management/organizations", h.authManagement(h.organizationsList))
+	mux.HandleFunc("GET /management/organizations/new", h.authManagement(h.organizationNew))
+	mux.HandleFunc("POST /management/organizations/new", h.authManagement(h.csrf(h.organizationCreate)))
+	mux.HandleFunc("GET /management/organizations/{id}/edit", h.authManagement(h.organizationEdit))
+	mux.HandleFunc("POST /management/organizations/{id}/edit", h.authManagement(h.csrf(h.organizationUpdate)))
+	mux.HandleFunc("GET /management/organizations/{id}/admins", h.authManagement(h.organizationAdmins))
+	mux.HandleFunc("POST /management/organizations/{id}/admins", h.authManagement(h.csrf(h.organizationAssignAdmin)))
+	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/remove", h.authManagement(h.csrf(h.organizationAdminRemove)))
+
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
 	mux.HandleFunc("GET /profile", h.auth(h.profile))
@@ -124,13 +139,6 @@ func NewHandler(
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("GET /management", h.auth(h.management))
 
-	mux.HandleFunc("GET /management/organizations", h.auth(h.organizationsList))
-	mux.HandleFunc("GET /management/organizations/new", h.auth(h.organizationNew))
-	mux.HandleFunc("POST /management/organizations/new", h.auth(h.csrf(h.organizationCreate)))
-	mux.HandleFunc("GET /management/organizations/{id}/edit", h.auth(h.organizationEdit))
-	mux.HandleFunc("POST /management/organizations/{id}/edit", h.auth(h.csrf(h.organizationUpdate)))
-	mux.HandleFunc("GET /management/organizations/{id}/admins", h.auth(h.organizationAdmins))
-	mux.HandleFunc("POST /management/organizations/{id}/admins", h.auth(h.csrf(h.organizationAssignAdmin)))
 	mux.HandleFunc("GET /management/system-admins", h.auth(h.systemAdmins))
 	mux.HandleFunc("POST /management/system-admins", h.auth(h.csrf(h.systemAdminAssign)))
 	mux.HandleFunc("POST /management/system-admins/{id}/remove", h.auth(h.csrf(h.systemAdminRemove)))

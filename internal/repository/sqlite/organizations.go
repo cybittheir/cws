@@ -634,3 +634,114 @@ VALUES (?, ?, 'company_admin.assigned', 'user', ?, 'system administrator assigne
 
 	return tx.Commit()
 }
+
+func (s *Store) CompanyAdmins(ctx context.Context, companyID int) ([]domain.User, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT u.id, u.email, u.first_name, u.last_name, u.middle_name
+FROM company_memberships AS m
+JOIN users AS u ON u.id = m.user_id
+WHERE m.company_id = ?
+  AND m.role = 'company_admin'
+  AND m.status = 'active'
+  AND u.status = 'active'
+ORDER BY u.last_name, u.first_name, u.email
+`, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var admins []domain.User
+
+	for rows.Next() {
+		var user domain.User
+
+		if err := rows.Scan(
+			&user.ID,
+			&user.Email,
+			&user.FirstName,
+			&user.LastName,
+			&user.MiddleName,
+		); err != nil {
+			return nil, err
+		}
+
+		admins = append(admins, user)
+	}
+
+	return admins, rows.Err()
+}
+
+func (s *Store) RemoveCompanyAdmin(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+	newRole domain.Role,
+) error {
+	switch newRole {
+	case domain.RoleEmployee, domain.RoleHR, domain.RoleDepartmentManager:
+	default:
+		return repository.ErrInvalidNewRole
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var isAdmin int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND user_id = ? AND role = 'company_admin' AND status = 'active'
+`, companyID, userID).Scan(&isAdmin); err != nil {
+		return err
+	}
+	if isAdmin == 0 {
+		return repository.ErrNotCompanyAdmin
+	}
+
+	var adminCount int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND role = 'company_admin' AND status = 'active'
+`, companyID).Scan(&adminCount); err != nil {
+		return err
+	}
+	if adminCount <= 1 {
+		return repository.ErrLastCompanyAdmin
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET role = ?
+WHERE company_id = ? AND user_id = ? AND role = 'company_admin'
+`, string(newRole), companyID, userID); err != nil {
+		return err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+UPDATE employees
+SET role = ?
+WHERE company_id = ? AND user_id = ?
+`, string(newRole), companyID, userID); err != nil {
+		return err
+	}
+
+	var actor any
+	if actorUserID > 0 {
+		actor = actorUserID
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'company_admin.removed', 'user', ?, ?)
+`, actor, companyID, userID, "new role: "+string(newRole)); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
