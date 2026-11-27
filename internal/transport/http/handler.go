@@ -569,12 +569,13 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "accounts.html", Page{
 		Title:             msgAccountsTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Accounts:          accounts,
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
-		CanManageAccounts: true,
+		CanManageAccounts: h.canManageAccounts(session),
 		Notice:            notice,
 	})
 }
@@ -619,6 +620,7 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountNewTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
@@ -627,6 +629,8 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 		FormAction:        "/accounts/new",
 		SubmitLabel:       msgAccountCreateSubmit,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
@@ -650,6 +654,7 @@ func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_link.html", Page{
 		Title:             msgAccountLinkTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
@@ -730,6 +735,7 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountEditTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
@@ -782,6 +788,7 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_password.html", Page{
 		Title:             msgAccountCreatedTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
@@ -872,6 +879,7 @@ func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
 
 	h.render(w, http.StatusOK, "account_password.html", Page{
 		Title:             msgPasswordResetTitle,
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           &account,
@@ -1026,6 +1034,7 @@ func (h *Handler) accountFormError(
 
 	h.render(w, http.StatusBadRequest, "account_form.html", Page{
 		Title:             "Учётная запись",
+		ActivePage:        "accounts",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Account:           account,
@@ -1035,6 +1044,8 @@ func (h *Handler) accountFormError(
 		SubmitLabel:       submitLabel,
 		Error:             message,
 		CSRFToken:         h.csrfToken(r),
+		CanManageAccounts: h.canManageAccounts(session),
+		CanManage:         h.canManage(session),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }

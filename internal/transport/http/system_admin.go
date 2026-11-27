@@ -34,13 +34,15 @@ func (h *Handler) organizationAdmins(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, http.StatusOK, "organization_admins.html", Page{
-		Title:           "Администратор организации",
-		User:            session.User,
-		ActiveCompanyID: session.ActiveCompanyID,
-		Company:         &company,
-		CSRFToken:       h.csrfToken(r),
-		IsSystemAdmin:   true,
-		CanManage:       true,
+		Title:             "Администратор организации",
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		Company:           &company,
+		CSRFToken:         h.csrfToken(r),
+		IsSystemAdmin:     true,
+		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(session),
 	})
 }
 
@@ -113,14 +115,16 @@ func (h *Handler) organizationAdminsError(
 	}
 
 	h.render(w, http.StatusBadRequest, "organization_admins.html", Page{
-		Title:           "Администратор организации",
-		User:            session.User,
-		ActiveCompanyID: session.ActiveCompanyID,
-		Company:         &company,
-		Error:           message,
-		CSRFToken:       h.csrfToken(r),
-		IsSystemAdmin:   true,
-		CanManage:       true,
+		Title:             "Администратор организации",
+		ActivePage:        "management",
+		User:              session.User,
+		ActiveCompanyID:   session.ActiveCompanyID,
+		Company:           &company,
+		Error:             message,
+		CSRFToken:         h.csrfToken(r),
+		IsSystemAdmin:     true,
+		CanManage:         true,
+		CanManageAccounts: h.canManageAccounts(session),
 	})
 }
 

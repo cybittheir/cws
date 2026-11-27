@@ -21,7 +21,7 @@
 
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
-      <section class="card account-link-card">
+      <section class="card form-panel">
         <p class="hint">
           Найдите уже зарегистрированного пользователя по email, имени или рабочему email.
           Архивные пользователи также доступны в поиске.
@@ -128,34 +128,29 @@
                 {{end}}
               </select>
             </label>
+          
+            <label>
+              Внутренний телефон
+              <input name="internal_phone" value="{{.Account.InternalPhone}}">
+            </label>
+
+            {{if .MattermostEnabled}}
+            <label>
+              Mattermost
+              <input name="mattermost_username" value="{{.Account.MattermostUsername}}">
+            </label>
+            {{end}}
+
+            <label class="checkbox-label">
+              <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
+              Показывать личный email в справочнике
+            </label>
+
+            <label class="checkbox-label">
+              <input type="checkbox" name="active" value="true" {{if .Account.Active}}checked{{end}}>
+              Активный доступ
+            </label>
           </div>
-
-
-<label>
-  Внутренний телефон
-  <input name="internal_phone" value="{{.Account.InternalPhone}}">
-</label>
-
-{{if .MattermostEnabled}}
-<label>
-  Mattermost
-  <input name="mattermost_username" value="{{.Account.MattermostUsername}}">
-</label>
-{{end}}
-
-<label class="checkbox-label">
-  <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
-  Показывать личный email в справочнике
-</label>
-
-          <label class="checkbox-label">
-            <input
-              type="checkbox"
-              name="active"
-              value="true"
-              {{if .Account.Active}}checked{{end}}>
-            Активный доступ
-          </label>
 
           <div class="form-actions">
             <button id="link-submit" class="primary" type="submit" disabled>

@@ -1,134 +1,149 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/static/styles.css">
-  <title>{{.Title}}</title>
-</head>
-<body class="simple">
-  <main>
-    <a href="/accounts">← Учётные записи</a>
-    <h1>{{.Title}}</h1>
+{{template "layout_head.html" .}}
 
-    {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
 
-    <form class="form-card account-form" method="post" action="{{.FormAction}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <label>Email для входа
-        <input
-          type="email"
-          name="email"
-          value="{{.Account.Email}}"
-          autocomplete="username"
-          required
-          {{if .Account.UserID}}readonly{{end}}>
-      </label>
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УЧЁТНЫЕ ЗАПИСИ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+        <div class="page-actions">
+          <a class="secondary" href="/accounts">← К списку</a>
+        </div>
+      </header>
 
-      <div class="form-grid">
-        <label>Фамилия
-          <input type="text" name="last_name" value="{{.Account.LastName}}" autocomplete="family-name" required>
-        </label>
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
-        <label>Имя
-          <input type="text" name="first_name" value="{{.Account.FirstName}}" autocomplete="given-name" required>
-        </label>
+      <section class="card form-panel">
+        <form class="account-form" method="post" action="{{.FormAction}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
-        <label>Отчество
-          <input type="text" name="middle_name" value="{{.Account.MiddleName}}" autocomplete="additional-name">
-        </label>
+          <label>Email для входа
+            <input
+              type="email"
+              name="email"
+              value="{{.Account.Email}}"
+              autocomplete="username"
+              required
+              {{if .Account.UserID}}readonly{{end}}>
+          </label>
 
-        <label>Должность
-          <input type="text" name="position" value="{{.Account.Position}}" required>
-        </label>
+          <div class="form-grid">
+            <label>Фамилия
+              <input type="text" name="last_name" value="{{.Account.LastName}}" autocomplete="family-name" required>
+            </label>
 
-        <label>Город
-          <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">
-        </label>
+            <label>Имя
+              <input type="text" name="first_name" value="{{.Account.FirstName}}" autocomplete="given-name" required>
+            </label>
 
-        <label>Рабочий email
-          <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email">
-        </label>
+            <label>Отчество
+              <input type="text" name="middle_name" value="{{.Account.MiddleName}}" autocomplete="additional-name">
+            </label>
 
-        <label>Внутренний телефон
-          <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
-        </label>
+            <label>Должность
+              <input type="text" name="position" value="{{.Account.Position}}" required>
+            </label>
 
-        <label>Мобильный телефон
-          <input type="text" name="mobile_phone" value="{{.Account.MobilePhone}}">
-        </label>
+            <label>Город
+              <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">
+            </label>
 
-        <label>Личный email
-          <input type="email" name="personal_email" value="{{.Account.PersonalEmail}}">
-        </label>
+            <label>Рабочий email
+              <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email">
+            </label>
 
-        <label>Telegram
-          <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov">
-        </label>
+            <label>Внутренний телефон
+              <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
+            </label>
 
-        {{if .MattermostEnabled}}
-        <label>Mattermost
-          <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
-        </label>
-        {{end}}
+            <label>Мобильный телефон
+              <input type="text" name="mobile_phone" value="{{.Account.MobilePhone}}">
+            </label>
 
-        <label class="checkbox-label">
-          <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
-          Показывать личный email в справочнике
-        </label>
+            <label>Личный email
+              <input type="email" name="personal_email" value="{{.Account.PersonalEmail}}">
+            </label>
 
-        <label class="checkbox-label">
-          <input type="checkbox" name="show_in_directory" {{if .Account.ShowInDirectory}}checked{{end}}>
-          Показывать в справочнике
-        </label>
+            <label>Telegram
+              <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov">
+            </label>
 
-        <label>Подразделение
-          <select name="department_id">
-            <option value="0">Не выбрано</option>
-            {{range .Departments}}
-            <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+            {{if .MattermostEnabled}}
+            <label>Mattermost
+              <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
+            </label>
             {{end}}
-          </select>
-        </label>
 
-        <label>Роль
-          <select name="role" required>
-            {{range .AvailableRoles}}
-            <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
-            {{end}}
-          </select>
-        </label>
-      </div>
+            <label>Подразделение
+              <select name="department_id">
+                <option value="0">Не выбрано</option>
+                {{range .Departments}}
+                <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+                {{end}}
+              </select>
+            </label>
 
-      <label class="checkbox-label">
-        <input type="checkbox" name="active" {{if .Account.Active}}checked{{end}}>
-        Активировать учётную запись в этой компании
-      </label>
+            <label>Роль
+              <select name="role" required>
+                {{range .AvailableRoles}}
+                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
+                {{end}}
+              </select>
+            </label>
+          </div>
 
-      <div class="form-actions">
-        <button class="primary" type="submit">{{.SubmitLabel}}</button>
-        <a class="secondary" href="/accounts">Отмена</a>
-      </div>
-    </form>
+          <div class="checkbox-group">
+            <label class="checkbox-label">
+              <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
+              Показывать личный email в справочнике
+            </label>
 
-    {{if .Account.UserID}}
-    <section class="form-card danger-zone">
-      <h2>Безопасность и доступ</h2>
-      <p class="hint">Сброс пароля завершит все активные серверные сессии пользователя.</p>
+            <label class="checkbox-label">
+              <input type="checkbox" name="show_in_directory" {{if .Account.ShowInDirectory}}checked{{end}}>
+              Показывать в справочнике
+            </label>
 
-      <form method="post" action="/accounts/{{.Account.UserID}}/reset-password">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <button class="secondary" type="submit">Сбросить пароль</button>
-      </form>
+            <label class="checkbox-label">
+              <input type="checkbox" name="active" {{if .Account.Active}}checked{{end}}>
+              Активировать учётную запись в этой компании
+            </label>
+          </div>
 
-      {{if .Account.Active}}
-      <form method="post" action="/accounts/{{.Account.UserID}}/deactivate">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <button class="danger" type="submit">Отключить в этой компании</button>
-      </form>
+          <div class="form-actions">
+            <button class="primary" type="submit">{{.SubmitLabel}}</button>
+            <a class="secondary" href="/accounts">Отмена</a>
+          </div>
+        </form>
+      </section>
+
+      {{if .Account.UserID}}
+      <section class="card form-panel danger-zone">
+        <h2>Безопасность и доступ</h2>
+        <p class="hint">Сброс пароля завершит все активные серверные сессии пользователя.</p>
+
+        <div class="form-actions">
+          <form method="post" action="/accounts/{{.Account.UserID}}/reset-password">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button class="secondary" type="submit">Сбросить пароль</button>
+          </form>
+
+          {{if .Account.Active}}
+          <form method="post" action="/accounts/{{.Account.UserID}}/deactivate">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button class="danger" type="submit">Отключить в этой компании</button>
+          </form>
+          {{end}}
+        </div>
+      </section>
       {{end}}
-    </section>
-    {{end}}
-  </main>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
 </body>
 </html>
