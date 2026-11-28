@@ -112,11 +112,13 @@ VALUES (?, ?, ?, ?)
 		return domain.Company{}, err
 	}
 
-	if _, err = tx.ExecContext(ctx, `
+	if creatorUserID > 0 {
+		if _, err = tx.ExecContext(ctx, `
 INSERT INTO company_memberships (user_id, company_id, role, status)
 VALUES (?, ?, ?, ?)
 `, creatorUserID, id, string(domain.RoleCompanyAdmin), "active"); err != nil {
-		return domain.Company{}, err
+			return domain.Company{}, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -585,50 +587,66 @@ WHERE company_id = ? AND user_id = ?
 	if employeeCount == 0 {
 		if _, err = tx.ExecContext(ctx, `
 INSERT INTO employees (
-	user_id,
-	company_id,
-	position,
-	work_email,
-	internal_phone,
-	mattermost_username,
-	show_personal_email,
-	show_in_directory,
-	primary_department_id,
-	role,
-	status,
-	date_hired,
-	version
+user_id,
+company_id,
+position,
+work_email,
+internal_phone,
+mattermost_username,
+show_personal_email,
+show_in_directory,
+primary_department_id,
+role,
+status,
+date_hired,
+version
 )
 VALUES (
-	?,
-	?,
-	'Администратор',
-	'',
-	'',
-	'',
-	0,
-	1,
-	0,
-	?,
-	'active',
-	date('now'),
-	1
+?,
+?,
+'Администратор',
+?,
+'',
+'',
+0,
+1,
+0,
+?,
+'active',
+date('now'),
+1
 )
 `,
 			userID,
 			companyID,
+			email,
 			string(domain.RoleCompanyAdmin),
 		); err != nil {
 			return err
 		}
+	} else {
+		if _, err = tx.ExecContext(ctx, `
+UPDATE employees
+SET role = ?
+WHERE company_id = ? AND user_id = ?
+`, string(domain.RoleCompanyAdmin), companyID, userID); err != nil {
+			return err
+		}
+	}
+
+	var actor any
+	details := "super administrator assigned company admin"
+	if actorUserID > 0 {
+		actor = actorUserID
+		details = "system administrator assigned company admin"
 	}
 
 	if _, err = tx.ExecContext(ctx, `
 INSERT INTO audit_logs (
-	actor_user_id, company_id, action, entity_type, entity_id, details
+actor_user_id, company_id, action, entity_type, entity_id, details
 )
-VALUES (?, ?, 'company_admin.assigned', 'user', ?, 'system administrator assigned company admin')
-`, actorUserID, companyID, userID); err != nil {
+VALUES (?, ?, 'company_admin.assigned', 'user', ?, ?)
+`, actor, companyID, userID, details); err != nil {
 		return err
 	}
 
@@ -740,6 +758,154 @@ actor_user_id, company_id, action, entity_type, entity_id, details
 )
 VALUES (?, ?, 'company_admin.removed', 'user', ?, ?)
 `, actor, companyID, userID, "new role: "+string(newRole)); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func (s *Store) CreateCompanyAdminUser(
+	ctx context.Context,
+	actorUserID, companyID int,
+	email, firstName, lastName, passwordHash string,
+) (int, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	firstName = strings.TrimSpace(firstName)
+	lastName = strings.TrimSpace(lastName)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var companyCount int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*) FROM companies WHERE id = ?
+`, companyID).Scan(&companyCount); err != nil {
+		return 0, err
+	}
+	if companyCount != 1 {
+		return 0, sql.ErrNoRows
+	}
+
+	var emailCount int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*) FROM users WHERE lower(email) = ?
+`, email).Scan(&emailCount); err != nil {
+		return 0, err
+	}
+	if emailCount > 0 {
+		return 0, repository.ErrEmailTaken
+	}
+
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO users (
+email, password_hash, full_name, theme, status,
+first_name, last_name, middle_name, city, mobile_phone,
+personal_email, telegram_username
+)
+VALUES (?, ?, ?, 'mist', 'active', ?, ?, '', '', '', '', '')
+`, email, passwordHash, joinName(lastName, firstName, ""), firstName, lastName)
+	if err != nil {
+		return 0, err
+	}
+
+	userID64, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	userID := int(userID64)
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO company_memberships (user_id, company_id, role, status)
+VALUES (?, ?, ?, 'active')
+`, userID, companyID, string(domain.RoleCompanyAdmin)); err != nil {
+		return 0, err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO employees (
+user_id, company_id, position, work_email, internal_phone,
+mattermost_username, show_personal_email, show_in_directory,
+primary_department_id, role, status, date_hired, version
+)
+VALUES (?, ?, 'Администратор', ?, '', '', 0, 1, 0, ?, 'active', date('now'), 1)
+`, userID, companyID, email, string(domain.RoleCompanyAdmin)); err != nil {
+		return 0, err
+	}
+
+	var actor any
+	details := "super administrator created company admin"
+	if actorUserID > 0 {
+		actor = actorUserID
+		details = "system administrator created company admin"
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'company_admin.created', 'user', ?, ?)
+`, actor, companyID, userID, details); err != nil {
+		return 0, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return userID, nil
+}
+
+func (s *Store) ResetCompanyAdminPassword(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+	passwordHash string,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var isAdmin int
+	if err = tx.QueryRowContext(ctx, `
+SELECT count(*)
+FROM company_memberships
+WHERE company_id = ? AND user_id = ? AND role = 'company_admin' AND status = 'active'
+`, companyID, userID).Scan(&isAdmin); err != nil {
+		return err
+	}
+	if isAdmin == 0 {
+		return repository.ErrNotCompanyAdmin
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+UPDATE users SET password_hash = ? WHERE id = ?
+`, passwordHash, userID); err != nil {
+		return err
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+DELETE FROM sessions WHERE user_id = ?
+`, userID); err != nil {
+		return err
+	}
+
+	var actor any
+	details := "super administrator reset company admin password"
+	if actorUserID > 0 {
+		actor = actorUserID
+		details = "system administrator reset company admin password"
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'company_admin.password_reset', 'user', ?, ?)
+`, actor, companyID, userID, details); err != nil {
 		return err
 	}
 

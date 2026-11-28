@@ -118,7 +118,9 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/edit", h.authManagement(h.csrf(h.organizationUpdate)))
 	mux.HandleFunc("GET /management/organizations/{id}/admins", h.authManagement(h.organizationAdmins))
 	mux.HandleFunc("POST /management/organizations/{id}/admins", h.authManagement(h.csrf(h.organizationAssignAdmin)))
+	mux.HandleFunc("POST /management/organizations/{id}/admins/create", h.authManagement(h.csrf(h.organizationAdminCreate)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/remove", h.authManagement(h.csrf(h.organizationAdminRemove)))
+	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/reset-password", h.authManagement(h.csrf(h.organizationAdminResetPassword)))
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
@@ -1257,6 +1259,15 @@ func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 			err.Error(),
 			"/management/organizations/new",
 			msgOrganizationCreateSubmit,
+		)
+		return
+	}
+	if session.User.ID == 0 {
+		http.Redirect(
+			w,
+			r,
+			"/management/organizations/"+strconv.Itoa(company.ID)+"/admins?status=created",
+			http.StatusSeeOther,
 		)
 		return
 	}

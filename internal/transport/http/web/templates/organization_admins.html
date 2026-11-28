@@ -22,6 +22,13 @@
       {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
+      {{if .TemporaryPassword}}
+      <div class="notice" role="status">
+        <p>Временный пароль (показывается один раз, сохраните его сейчас):</p>
+        <p><code>{{.TemporaryPassword}}</code></p>
+      </div>
+      {{end}}
+
       <section class="card form-panel">
         <h2>Текущие администраторы</h2>
 
@@ -31,7 +38,7 @@
     <tr>
       <th>ФИО</th>
       <th>Email</th>
-      <th>Снять роль</th>
+      <th>Действия</th>
     </tr>
   </thead>
   <tbody>
@@ -40,6 +47,11 @@
       <td>{{.LastName}} {{.FirstName}} {{.MiddleName}}</td>
       <td>{{.Email}}</td>
       <td>
+        <form method="post" action="/management/organizations/{{$.Company.ID}}/admins/{{.ID}}/reset-password">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <button class="secondary" type="submit">Сбросить пароль</button>
+        </form>
+
         <form method="post" action="/management/organizations/{{$.Company.ID}}/admins/{{.ID}}/remove">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <select name="role">
@@ -60,7 +72,35 @@
       </section>
 
       <section class="card form-panel">
-        <h2>Назначить администратора</h2>
+        <h2>Создать нового пользователя</h2>
+        <p class="hint">
+          Для новой организации, где ещё нет пользователей. Будет создан пользователь с ролью
+          <code>company_admin</code> и временным паролем, который покажется один раз.
+        </p>
+
+        <form method="post" action="/management/organizations/{{.Company.ID}}/admins/create">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <label>Email
+            <input type="email" name="email" autocomplete="off" required>
+          </label>
+
+          <label>Имя
+            <input type="text" name="first_name" autocomplete="off" required>
+          </label>
+
+          <label>Фамилия
+            <input type="text" name="last_name" autocomplete="off" required>
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Создать и назначить</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card form-panel">
+        <h2>Назначить существующего пользователя</h2>
         <p class="hint">
           Укажите email существующего пользователя. Ему будет выдана роль
           <code>company_admin</code> в этой организации. При необходимости будет создана

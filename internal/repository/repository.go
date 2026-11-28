@@ -100,7 +100,9 @@ type Store interface {
 
 	UserByEmail(ctx context.Context, email string) (domain.User, error)
 
+	CreateCompanyAdminUser(ctx context.Context, actorUserID, companyID int, email, firstName, lastName, passwordHash string) (int, error)
 	CompanyAdmins(ctx context.Context, companyID int) ([]domain.User, error)
+	ResetCompanyAdminPassword(ctx context.Context, actorUserID, companyID, userID int, passwordHash string) error
 	RemoveCompanyAdmin(ctx context.Context, actorUserID, companyID, userID int, newRole domain.Role) error
 
 	// Organizations manages company records.
