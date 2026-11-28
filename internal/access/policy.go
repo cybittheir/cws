@@ -100,7 +100,3 @@ func isKnownRole(role domain.Role) bool {
 		return false
 	}
 }
-
-func CanManageOrganizations(isSystemAdmin bool, role domain.Role) bool {
-	return isSystemAdmin || CanManageDirectory(role)
-}

@@ -88,15 +88,11 @@ type Store interface {
 	Session(context.Context, string) (domain.SessionContext, error)
 	DeleteSession(context.Context, string) error
 
-	SystemAdmins(ctx context.Context) ([]domain.User, error)
 	AuthenticateSuperAdmin(ctx context.Context, username, password string) (domain.SuperAdmin, error)
 	CreateSuperAdminSession(ctx context.Context, adminID int, token, csrfToken string, ttl time.Duration) error
 	SuperAdminSession(ctx context.Context, token string) (domain.SuperAdminSession, error)
 	DeleteSuperAdminSession(ctx context.Context, token string) error
 	DeleteExpiredSuperAdminSessions(ctx context.Context) error
-	AddSystemAdmin(ctx context.Context, userID int) (bool, error)
-
-	RemoveSystemAdmin(ctx context.Context, userID int) error
 
 	UserByEmail(ctx context.Context, email string) (domain.User, error)
 
@@ -112,7 +108,6 @@ type Store interface {
 	UpdateCompany(context.Context, domain.Company) error
 
 	// System administrators can manage companies and company access globally.
-	IsSystemAdmin(context.Context, int) (bool, error)
 	AssignCompanyAdminByEmail(
 		context.Context,
 		int,

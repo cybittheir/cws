@@ -61,8 +61,6 @@ type Page struct {
 	CSRFToken         string
 	CanManageAccounts bool
 	IsSystemAdmin     bool
-	CurrentUserID     int
-	SystemAdmins      []domain.User
 	CompanyAdmins     []domain.User
 	RoleOptions       []RoleOption
 	CanManage         bool
@@ -140,10 +138,6 @@ func NewHandler(
 
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("GET /management", h.auth(h.management))
-
-	mux.HandleFunc("GET /management/system-admins", h.auth(h.systemAdmins))
-	mux.HandleFunc("POST /management/system-admins", h.auth(h.csrf(h.systemAdminAssign)))
-	mux.HandleFunc("POST /management/system-admins/{id}/remove", h.auth(h.csrf(h.systemAdminRemove)))
 
 	mux.HandleFunc("GET /api/users/search", h.auth(h.userSearch))
 
@@ -1182,7 +1176,7 @@ func validateMessengerUsername(value string) error {
 func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
-	if !h.canManage(session) && !session.IsSystemAdmin {
+	if !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1222,7 +1216,7 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
-	if !h.canManage(session) && !session.IsSystemAdmin {
+	if !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1246,7 +1240,7 @@ func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
-	if !h.canManage(session) && !session.IsSystemAdmin {
+	if !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1339,7 +1333,7 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
-	if !h.canManage(session) && !session.IsSystemAdmin {
+	if !session.IsSystemAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1492,123 +1486,4 @@ func firstActiveCompanyID(user domain.User) int {
 	}
 
 	return 0
-}
-
-func (h *Handler) systemAdmins(w http.ResponseWriter, r *http.Request) {
-	h.systemAdminsPage(w, r, "")
-}
-
-func (h *Handler) systemAdminsPage(
-	w http.ResponseWriter,
-	r *http.Request,
-	message string,
-) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
-	admins, err := h.store.SystemAdmins(r.Context())
-	if err != nil {
-		h.logger.Printf("list system admins: %v", err)
-		http.Error(w, "system admins error", http.StatusInternalServerError)
-		return
-	}
-
-	h.render(w, http.StatusOK, "system_admins.html", Page{
-		Title:             "Системные администраторы",
-		ActivePage:        "management",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		SystemAdmins:      admins,
-		Error:             message,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		IsSystemAdmin:     session.IsSystemAdmin,
-		CurrentUserID:     session.User.ID,
-		MattermostEnabled: h.cfg.MattermostEnabled(),
-	})
-}
-
-func (h *Handler) systemAdminAssign(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
-	email := strings.TrimSpace(r.FormValue("email"))
-	if email == "" {
-		h.systemAdminsPage(w, r, "Укажите email пользователя.")
-		return
-	}
-
-	user, err := h.store.UserByEmail(r.Context(), email)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			h.systemAdminsPage(w, r, "Пользователь с таким email не найден.")
-			return
-		}
-
-		h.logger.Printf("find user by email: %v", err)
-		http.Error(w, "system admins error", http.StatusInternalServerError)
-		return
-	}
-
-	created, err := h.store.AddSystemAdmin(r.Context(), user.ID)
-	if err != nil {
-		h.logger.Printf("add system admin: %v", err)
-		http.Error(w, "system admins error", http.StatusInternalServerError)
-		return
-	}
-
-	if !created {
-		h.systemAdminsPage(w, r, "Этот пользователь уже является системным администратором.")
-		return
-	}
-
-	http.Redirect(w, r, "/management/system-admins", http.StatusSeeOther)
-}
-
-func (h *Handler) systemAdminRemove(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
-	targetID, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil || targetID <= 0 {
-		http.NotFound(w, r)
-		return
-	}
-
-	if targetID == session.User.ID {
-		h.render(w, http.StatusBadRequest, "system_admins.html", Page{
-			Title:             "Системные администраторы",
-			User:              session.User,
-			ActiveCompanyID:   session.ActiveCompanyID,
-			Error:             "Нельзя снять роль системного администратора с себя.",
-			CSRFToken:         h.csrfToken(r),
-			CanManage:         h.canManage(session),
-			CanManageAccounts: h.canManageAccounts(session),
-			IsSystemAdmin:     session.IsSystemAdmin,
-			CurrentUserID:     session.User.ID,
-			MattermostEnabled: h.cfg.MattermostEnabled(),
-		})
-		return
-	}
-
-	if err := h.store.RemoveSystemAdmin(r.Context(), targetID); err != nil {
-		h.logger.Printf("remove system admin: %v", err)
-		http.Error(w, "system admins error", http.StatusInternalServerError)
-		return
-	}
-
-	http.Redirect(w, r, "/management/system-admins", http.StatusSeeOther)
 }

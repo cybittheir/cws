@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"time"
@@ -12,26 +11,19 @@ import (
 )
 
 func (s *Store) SetActiveCompany(ctx context.Context, userID, companyID int) error {
-	isSystemAdmin, err := s.IsSystemAdmin(ctx, userID)
-	if err != nil {
-		return err
-	}
+	var count int
 
-	if !isSystemAdmin {
-		var count int
-
-		err := s.db.QueryRowContext(ctx, `
+	err := s.db.QueryRowContext(ctx, `
 SELECT count(*)
 FROM company_memberships
 WHERE user_id = ? AND company_id = ? AND status = 'active'
 `, userID, companyID).Scan(&count)
-		if err != nil {
-			return err
-		}
+	if err != nil {
+		return err
+	}
 
-		if count == 0 {
-			return errors.New("company access denied")
-		}
+	if count == 0 {
+		return errors.New("company access denied")
 	}
 
 	return nil
@@ -150,89 +142,12 @@ WHERE token = ? AND expires_at > CURRENT_TIMESTAMP
 		return domain.SessionContext{}, err
 	}
 
-	isSystemAdmin, err := s.IsSystemAdmin(ctx, user.ID)
-	if err != nil {
-		return domain.SessionContext{}, err
-	}
-
 	return domain.SessionContext{
 		User:            user,
 		ActiveCompanyID: activeCompanyID,
 		Company:         &company,
 		Membership:      &membership,
-		IsSystemAdmin:   isSystemAdmin,
 	}, nil
-}
-
-func (s *Store) SystemAdmins(ctx context.Context) ([]domain.User, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT u.id, u.email, u.first_name, u.last_name, u.middle_name
-		FROM system_admins sa
-		JOIN users u ON u.id = sa.user_id
-		ORDER BY u.last_name, u.first_name
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var admins []domain.User
-
-	for rows.Next() {
-		var user domain.User
-
-		if err := rows.Scan(
-			&user.ID,
-			&user.Email,
-			&user.FirstName,
-			&user.LastName,
-			&user.MiddleName,
-		); err != nil {
-			return nil, err
-		}
-
-		admins = append(admins, user)
-	}
-
-	return admins, rows.Err()
-}
-
-func (s *Store) AddSystemAdmin(ctx context.Context, userID int) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO system_admins (user_id)
-		VALUES (?)
-	`, userID)
-	if err != nil {
-		return false, err
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-
-	return affected > 0, nil
-}
-
-func (s *Store) RemoveSystemAdmin(ctx context.Context, userID int) error {
-	result, err := s.db.ExecContext(ctx, `
-		DELETE FROM system_admins
-		WHERE user_id = ?
-	`, userID)
-	if err != nil {
-		return err
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if affected == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
 }
 
 func (s *Store) activeMembership(

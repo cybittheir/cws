@@ -6,24 +6,42 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"corporate-workspace/internal/domain"
 )
 
-func TestOrganizationsListAllowsCompanyAdmin(t *testing.T) {
+func employeeUser() domain.User {
+	employee := testUser()
+	employee.Memberships = []domain.Membership{
+		{
+			CompanyID: 1,
+			Role:      domain.RoleEmployee,
+			Active:    true,
+		},
+	}
+
+	return employee
+}
+
+func organizationForm(name string) url.Values {
+	form := url.Values{}
+	form.Set("csrf_token", "valid-csrf")
+	form.Set("name", name)
+	form.Set("logo_text", "Т")
+	form.Set("time_zone", "Asia/Vladivostok")
+	form.Set("default_theme", "mist")
+
+	return form
+}
+
+func TestOrganizationsListAllowsSuperAdmin(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
-	req := httptest.NewRequest(
-		http.MethodGet,
-		"/management/organizations",
-		nil,
-	)
-	req = addTestUser(
-		req,
-		sessionForUser(testUser()),
-		"valid-csrf",
-	)
+	req := httptest.NewRequest(http.MethodGet, "/management/organizations", nil)
+
+	session := sessionForUser(testUser())
+	session.IsSystemAdmin = true
+	req = addTestUser(req, session, "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.organizationsList(rec, req)
@@ -40,28 +58,11 @@ func TestOrganizationsListAllowsCompanyAdmin(t *testing.T) {
 	}
 }
 
-func TestOrganizationsListRejectsEmployee(t *testing.T) {
+func TestOrganizationsListRejectsCompanyAdmin(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
-	employee := testUser()
-	employee.Memberships = []domain.Membership{
-		{
-			CompanyID: 1,
-			Role:      domain.RoleEmployee,
-			Active:    true,
-		},
-	}
-
-	req := httptest.NewRequest(
-		http.MethodGet,
-		"/management/organizations",
-		nil,
-	)
-	req = addTestUser(
-		req,
-		sessionForUser(employee),
-		"valid-csrf",
-	)
+	req := httptest.NewRequest(http.MethodGet, "/management/organizations", nil)
+	req = addTestUser(req, sessionForUser(testUser()), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.organizationsList(rec, req)
@@ -74,15 +75,27 @@ func TestOrganizationsListRejectsEmployee(t *testing.T) {
 	}
 }
 
-func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
+func TestOrganizationsListRejectsEmployee(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
-	form := url.Values{}
-	form.Set("csrf_token", "valid-csrf")
-	form.Set("name", "ООО «Тестовая»")
-	form.Set("logo_text", "Т")
-	form.Set("time_zone", "Asia/Vladivostok")
-	form.Set("default_theme", "mist")
+	req := httptest.NewRequest(http.MethodGet, "/management/organizations", nil)
+	req = addTestUser(req, sessionForUser(employeeUser()), "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.organizationsList(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusForbidden, rec.Body.String(),
+		)
+	}
+}
+
+func TestOrganizationCreateAllowsSuperAdmin(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	form := organizationForm("ООО «Тестовая»")
 
 	req := httptest.NewRequest(
 		http.MethodPost,
@@ -91,28 +104,10 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 	)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	err := h.store.CreateSession(
-		req.Context(),
-		1,
-		1,
-		"valid-session",
-		"valid-csrf",
-		time.Hour,
-	)
-	if err != nil {
-		t.Fatalf("CreateSession() error = %v", err)
-	}
-
-	req.AddCookie(&http.Cookie{
-		Name:  "cw_session",
-		Value: "valid-session",
-	})
-
-	req = addTestUser(
-		req,
-		sessionForUser(testUser()),
-		"valid-csrf",
-	)
+	session := sessionForUser(testUser())
+	session.User.ID = 0
+	session.IsSystemAdmin = true
+	req = addTestUser(req, session, "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.organizationCreate(rec, req)
@@ -125,35 +120,20 @@ func TestOrganizationCreateAllowsCompanyAdmin(t *testing.T) {
 	}
 
 	location := rec.Header().Get("Location")
-	if location != "/management/organizations?status=created" {
+
+	if !strings.HasPrefix(location, "/management/organizations/") ||
+		!strings.HasSuffix(location, "/admins?status=created") {
 		t.Fatalf(
-			"Location = %q, want %q",
+			"Location = %q, want /management/organizations/<id>/admins?status=created",
 			location,
-			"/management/organizations?status=created",
-		)
-	}
-
-	session, err := h.store.Session(req.Context(), "valid-session")
-	if err != nil {
-		t.Fatalf("Session() error = %v", err)
-	}
-
-	if session.ActiveCompanyID == 1 {
-		t.Fatalf(
-			"ActiveCompanyID = %d, want new company ID",
-			session.ActiveCompanyID,
 		)
 	}
 }
 
-func TestOrganizationCreateRejectsEmployee(t *testing.T) {
+func TestOrganizationCreateRejectsCompanyAdmin(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
-	form := url.Values{}
-	form.Set("csrf_token", "valid-csrf")
-	form.Set("name", "ООО «Запрещённая»")
-	form.Set("time_zone", "Asia/Vladivostok")
-	form.Set("default_theme", "mist")
+	form := organizationForm("ООО «Запрещённая»")
 
 	req := httptest.NewRequest(
 		http.MethodPost,
@@ -161,21 +141,31 @@ func TestOrganizationCreateRejectsEmployee(t *testing.T) {
 		strings.NewReader(form.Encode()),
 	)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, sessionForUser(testUser()), "valid-csrf")
 
-	employee := testUser()
-	employee.Memberships = []domain.Membership{
-		{
-			CompanyID: 1,
-			Role:      domain.RoleEmployee,
-			Active:    true,
-		},
+	rec := httptest.NewRecorder()
+	h.organizationCreate(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf(
+			"status = %d, want %d; body:\n%s",
+			rec.Code, http.StatusForbidden, rec.Body.String(),
+		)
 	}
+}
 
-	req = addTestUser(
-		req,
-		sessionForUser(employee),
-		"valid-csrf",
+func TestOrganizationCreateRejectsEmployee(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	form := organizationForm("ООО «Запрещённая»")
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/management/organizations/new",
+		strings.NewReader(form.Encode()),
 	)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, sessionForUser(employeeUser()), "valid-csrf")
 
 	rec := httptest.NewRecorder()
 	h.organizationCreate(rec, req)

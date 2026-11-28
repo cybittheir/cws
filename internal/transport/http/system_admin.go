@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"corporate-workspace/internal/access"
 	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/repository"
 
@@ -341,18 +340,6 @@ func (h *Handler) companyAdmins(r *http.Request, companyID int) []domain.User {
 	}
 
 	return admins
-}
-
-func (h *Handler) canManageOrganizations(session domain.SessionContext) bool {
-	if session.IsSystemAdmin {
-		return true
-	}
-
-	if session.Membership == nil {
-		return false
-	}
-
-	return access.CanManageOrganizations(false, session.Membership.Role)
 }
 
 const temporaryPasswordAlphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"

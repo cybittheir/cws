@@ -274,12 +274,6 @@ VALUES (?, ?, ?, 'active')
 `, userID, companyID, string(domain.RoleCompanyAdmin)); err != nil {
 		return 0, err
 	}
-	if _, err = tx.ExecContext(ctx, `
-INSERT INTO system_admins (user_id)
-VALUES (?)
-`, userID); err != nil {
-		return 0, err
-	}
 
 	result, err = tx.ExecContext(ctx, `
 INSERT INTO employees (
@@ -489,21 +483,6 @@ VALUES (?, ?, 'company_admin.assigned', 'user', ?, 'system administrator assigne
 	}
 
 	return tx.Commit()
-}
-
-func (s *Store) IsSystemAdmin(ctx context.Context, userID int) (bool, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx, `
-SELECT count(*)
-FROM system_admins
-WHERE user_id = ?
-`, userID).Scan(&count)
-	if err != nil {
-		return false, err
-	}
-
-	return count > 0, nil
 }
 
 func (s *Store) AssignCompanyAdminByEmail(

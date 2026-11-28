@@ -9,13 +9,11 @@
           <p>АДМИНИСТРИРОВАНИЕ</p>
           <h1>{{.Title}}</h1>
         </div>
-
-        {{if .IsSystemAdmin}}
-        <span class="badge badge-system">Системный администратор</span>
-        {{end}}
+       
       </header>
 
       <div class="management-grid">
+        {{if .IsSystemAdmin}}
         <section class="management-card">
           <h2>Организация</h2>
           <p>Управляйте компаниями, их названиями и базовыми настройками.</p>
@@ -23,6 +21,7 @@
             <a class="button" href="/management/organizations">Организации</a>
           </div>
         </section>
+        {{end}}
 
         <section class="management-card">
           <h2>Сотрудники</h2>
@@ -44,16 +43,6 @@
         </section>
         {{end}}
 
-        {{if .IsSystemAdmin}}
-        <section class="management-card">
-          <h2>Системное администрирование</h2>
-          <p>Системный администратор может работать с любой организацией и управлять глобальными администраторами.</p>
-          <div class="management-actions">
-            <a class="button" href="/management/organizations">Все организации</a>
-            <a class="button secondary" href="/management/system-admins">Системные администраторы</a>
-          </div>
-        </section>
-        {{end}}
       </div>
     </main>
   </div>
