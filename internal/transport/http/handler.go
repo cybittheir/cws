@@ -156,6 +156,7 @@ func NewHandler(
 	mux.HandleFunc("POST /accounts/{id}/edit", h.auth(h.csrf(h.accountUpdate)))
 	mux.HandleFunc("POST /accounts/{id}/reset-password", h.auth(h.csrf(h.accountResetPassword)))
 	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
+	mux.HandleFunc("GET /accounts/export.csv", h.auth(h.accountsExport))
 
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("GET /management", h.auth(h.management))

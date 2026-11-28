@@ -128,6 +128,8 @@ type Store interface {
 	CreateCompany(context.Context, int, domain.Company) (domain.Company, error)
 	UpdateCompany(context.Context, domain.Company) error
 
+	RecordAccountsExport(ctx context.Context, actorUserID, companyID, rows int) error
+
 	// System administrators can manage companies and company access globally.
 	AssignCompanyAdminByEmail(
 		context.Context,
