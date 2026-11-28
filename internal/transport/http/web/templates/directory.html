@@ -5,16 +5,32 @@
     <main>
       <header>
         <div>
-          <p>{{.Total}} АКТИВНЫХ СОТРУДНИКОВ</p>
           <h1>Справочник сотрудников</h1>
         </div>
       </header>
 
       <form class="filters" method="get" action="/directory">
         <input name="q" value="{{.Query}}" placeholder="Поиск по ФИО или должности" autocomplete="off">
-        <button class="secondary" type="submit">Найти</button>
-      </form>
 
+        <select name="department" aria-label="Подразделение">
+          <option value="0">Все подразделения</option>
+          {{range .Departments}}
+          <option value="{{.ID}}" {{if eq .ID $.DepartmentFilter}}selected{{end}}>{{.Path}}</option>
+          {{end}}
+        </select>
+
+        <button class="secondary" type="submit">Найти</button>
+
+        {{if or .Query .DepartmentFilter}}
+        <a class="secondary" href="/directory">Сбросить</a>
+        {{end}}
+      </form>
+      
+      <p class="hint" role="status">
+        Активных сотрудников: <b>{{.Total}}</b>
+        {{if or .Query .DepartmentFilter}}· Найдено: <b>{{.Found}}</b>{{end}}
+      </p>      
+      
       <section class="selection" aria-live="polite">
         <span class="hint">Выбор сотрудников доступен для будущих рассылок на Этапе 4.</span>
         <strong id="count">Выбрано: 0</strong>

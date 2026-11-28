@@ -62,6 +62,10 @@ func (s *AccountService) Create(
 		return domain.Account{}, "", err
 	}
 
+	if err := s.resolvePosition(ctx, actor.ActiveCompanyID, &input); err != nil {
+		return domain.Account{}, "", err
+	}
+
 	temporaryPassword, err := newTemporaryPassword()
 	if err != nil {
 		return domain.Account{}, "", fmt.Errorf("generate temporary password: %w", err)
@@ -103,6 +107,10 @@ func (s *AccountService) Link(
 		return domain.Account{}, err
 	}
 
+	if err := s.resolvePosition(ctx, actor.ActiveCompanyID, &input); err != nil {
+		return domain.Account{}, err
+	}
+
 	input.Password = ""
 	return s.store.LinkAccount(
 		ctx,
@@ -137,6 +145,10 @@ func (s *AccountService) Update(
 	}
 
 	if err := validateAccountInput(&input, false); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err := s.resolvePosition(ctx, actor.ActiveCompanyID, &input); err != nil {
 		return domain.Account{}, err
 	}
 
@@ -338,4 +350,28 @@ func effectiveRole(session domain.SessionContext) (domain.Role, bool) {
 	}
 
 	return activeRole(session)
+}
+
+// resolvePosition accepts only positions from the company directory and
+// replaces the input with the canonical spelling stored there.
+func (s *AccountService) resolvePosition(
+	ctx context.Context,
+	companyID int,
+	input *domain.AccountInput,
+) error {
+	wanted := strings.Join(strings.Fields(input.Position), " ")
+
+	positions, err := s.store.Positions(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	for _, position := range positions {
+		if strings.EqualFold(position.Name, wanted) {
+			input.Position = position.Name
+			return nil
+		}
+	}
+
+	return repository.ErrPositionNotFound
 }

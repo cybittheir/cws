@@ -33,6 +33,16 @@
         </section>
         {{end}}
 
+        {{if .CanManagePositions}}
+        <section class="management-card">
+          <h2>Должности</h2>
+          <p>Справочник должностей компании. Сотрудникам должность выбирается из него.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/positions">Должности</a>
+          </div>
+        </section>
+        {{end}}
+
         <section class="management-card">
           <h2>Сотрудники</h2>
           <p>Просматривайте сотрудников компании и работайте со справочником.</p>

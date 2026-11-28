@@ -105,9 +105,17 @@
             <label>
               Должность
               <input
+                type="text"
                 name="position"
                 value="{{.Account.Position}}"
+                list="position-options"
+                autocomplete="off"
+                placeholder="Начните вводить название"
                 required>
+              <datalist id="position-options">
+                {{range .Positions}}<option value="{{.Name}}"></option>{{end}}
+              </datalist>
+              {{if not .Positions}}<small>Справочник должностей пуст. Добавьте должности в разделе «Управление».</small>{{end}}
             </label>
 
             <label>

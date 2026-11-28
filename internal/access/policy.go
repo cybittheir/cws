@@ -100,3 +100,9 @@ func isKnownRole(role domain.Role) bool {
 		return false
 	}
 }
+
+// CanManagePositions permits company administrators and HR to maintain
+// the company position directory.
+func CanManagePositions(role domain.Role) bool {
+	return role == domain.RoleCompanyAdmin || role == domain.RoleHR
+}

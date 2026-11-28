@@ -18,6 +18,10 @@ var (
 	ErrDepartmentNameTaken     = errors.New("department name taken")
 	ErrDepartmentHasChildren   = errors.New("department has children")
 	ErrDepartmentHasEmployees  = errors.New("department has employees")
+	ErrPositionNotFound        = errors.New("position not found")
+	ErrPositionNameInvalid     = errors.New("invalid position name")
+	ErrPositionNameTaken       = errors.New("position name taken")
+	ErrPositionInUse           = errors.New("position in use")
 )
 
 type Store interface {
@@ -90,6 +94,11 @@ type Store interface {
 		string,
 		time.Duration,
 	) error
+
+	Positions(ctx context.Context, companyID int) ([]domain.Position, error)
+	CreatePosition(ctx context.Context, actorUserID, companyID int, name string) (int, error)
+	RenamePosition(ctx context.Context, actorUserID, companyID, positionID int, name string) error
+	DeletePosition(ctx context.Context, actorUserID, companyID, positionID int) error
 
 	CSRFToken(context.Context, string) (string, error)
 	Session(context.Context, string) (domain.SessionContext, error)

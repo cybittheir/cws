@@ -17,6 +17,8 @@ type fakeAccountStore struct {
 	createdHash  string
 	updatedHash  string
 	resetHash    string
+	createdInput domain.AccountInput
+	linkCalled   bool
 	deactivated  bool
 	createCalled bool
 	updateCalled bool
@@ -41,6 +43,7 @@ func (f *fakeAccountStore) CreateAccount(
 	passwordHash string,
 ) (domain.Account, error) {
 	f.createCalled = true
+	f.createdInput = input
 	f.createdHash = passwordHash
 
 	return domain.Account{
@@ -50,6 +53,16 @@ func (f *fakeAccountStore) CreateAccount(
 		Role:      input.Role,
 		Active:    input.Active,
 	}, nil
+}
+
+func (f *fakeAccountStore) LinkAccount(
+	_ context.Context,
+	_, _ int,
+	_ domain.AccountInput,
+) (domain.Account, error) {
+	f.linkCalled = true
+
+	return domain.Account{UserID: 100, CompanyID: 1}, nil
 }
 
 func (f *fakeAccountStore) UpdateAccount(
@@ -65,6 +78,15 @@ func (f *fakeAccountStore) UpdateAccount(
 		Email:     f.target.Email,
 		Role:      input.Role,
 		Active:    input.Active,
+	}, nil
+}
+
+func (s *fakeAccountStore) Positions(
+	_ context.Context,
+	companyID int,
+) ([]domain.Position, error) {
+	return []domain.Position{
+		{ID: 1, CompanyID: companyID, Name: "Разработчик"},
 	}, nil
 }
 
@@ -379,5 +401,95 @@ func TestDeactivateAccountAllowsHRToDeactivateEmployee(t *testing.T) {
 	}
 	if !store.deactivated {
 		t.Fatal("repository DeactivateAccount was not called")
+	}
+}
+
+func TestCreateAccountRejectsUnknownPosition(t *testing.T) {
+	store := &fakeAccountStore{target: employeeTarget()}
+	service := NewAccountService(store)
+
+	input := validAccountInput()
+	input.Role = domain.RoleEmployee
+	input.Position = "Космонавт"
+
+	_, _, err := service.Create(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		input,
+	)
+
+	if !errors.Is(err, repository.ErrPositionNotFound) {
+		t.Fatalf("Create() error = %v, want ErrPositionNotFound", err)
+	}
+	if store.createCalled {
+		t.Error("repository CreateAccount must not be called")
+	}
+}
+
+func TestCreateAccountCanonicalizesPosition(t *testing.T) {
+	store := &fakeAccountStore{target: employeeTarget()}
+	service := NewAccountService(store)
+
+	input := validAccountInput()
+	input.Role = domain.RoleEmployee
+	input.Position = "  разработчик  "
+
+	_, _, err := service.Create(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		input,
+	)
+	if err != nil {
+		t.Fatalf("Create() = %v, want nil", err)
+	}
+
+	if store.createdInput.Position != "Разработчик" {
+		t.Errorf("stored position = %q, want %q", store.createdInput.Position, "Разработчик")
+	}
+}
+
+func TestUpdateAccountRejectsUnknownPosition(t *testing.T) {
+	store := &fakeAccountStore{target: employeeTarget()}
+	service := NewAccountService(store)
+
+	input := validAccountInput()
+	input.Role = domain.RoleEmployee
+	input.Active = true
+	input.Position = "Космонавт"
+
+	_, err := service.Update(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		2,
+		input,
+	)
+
+	if !errors.Is(err, repository.ErrPositionNotFound) {
+		t.Fatalf("Update() error = %v, want ErrPositionNotFound", err)
+	}
+	if store.updateCalled {
+		t.Error("repository UpdateAccount must not be called")
+	}
+}
+
+func TestLinkAccountRejectsUnknownPosition(t *testing.T) {
+	store := &fakeAccountStore{target: employeeTarget()}
+	service := NewAccountService(store)
+
+	input := validAccountInput()
+	input.Role = domain.RoleEmployee
+	input.Position = "Космонавт"
+
+	_, err := service.Link(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		input,
+	)
+
+	if !errors.Is(err, repository.ErrPositionNotFound) {
+		t.Fatalf("Link() error = %v, want ErrPositionNotFound", err)
+	}
+	if store.linkCalled {
+		t.Error("repository LinkAccount must not be called")
 	}
 }

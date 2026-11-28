@@ -1,0 +1,30 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/management/positions">← Должности</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card" method="post" action="{{.FormAction}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Название
+          <input type="text" name="name" value="{{.Position.Name}}" maxlength="120" required>
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">{{.SubmitLabel}}</button>
+          <a class="secondary" href="/management/positions">Отмена</a>
+        </div>
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

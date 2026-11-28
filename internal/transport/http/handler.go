@@ -52,6 +52,10 @@ type Page struct {
 	AvailableRoles       []domain.Role
 	CanManageDepartments bool
 	Department           *domain.Department
+	DepartmentFilter     int
+	Positions            []domain.Position
+	Position             *domain.Position
+	CanManagePositions   bool
 	Total, Cities        int
 	Employee             *domain.DirectoryEntry
 	Error                string
@@ -66,6 +70,7 @@ type Page struct {
 	CompanyAdmins        []domain.User
 	RoleOptions          []RoleOption
 	CanManage            bool
+	Found                int
 	MattermostEnabled    bool
 	MattermostBaseURL    string
 }
@@ -128,6 +133,13 @@ func NewHandler(
 	mux.HandleFunc("GET /management/departments/{id}/edit", h.auth(h.departmentEdit))
 	mux.HandleFunc("POST /management/departments/{id}/edit", h.auth(h.csrf(h.departmentUpdate)))
 	mux.HandleFunc("POST /management/departments/{id}/delete", h.auth(h.csrf(h.departmentDelete)))
+
+	mux.HandleFunc("GET /management/positions", h.auth(h.positionsList))
+	mux.HandleFunc("GET /management/positions/new", h.auth(h.positionNew))
+	mux.HandleFunc("POST /management/positions/new", h.auth(h.csrf(h.positionCreate)))
+	mux.HandleFunc("GET /management/positions/{id}/edit", h.auth(h.positionEdit))
+	mux.HandleFunc("POST /management/positions/{id}/edit", h.auth(h.csrf(h.positionUpdate)))
+	mux.HandleFunc("POST /management/positions/{id}/delete", h.auth(h.csrf(h.positionDelete)))
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
@@ -325,6 +337,8 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 
+	selectedDepartment, _ := strconv.Atoi(r.URL.Query().Get("department"))
+
 	entries, departments, total, cities, err := h.dir.List(
 		r.Context(),
 		session.ActiveCompanyID,
@@ -336,6 +350,12 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entries, selectedDepartment = filterEntriesByDepartment(
+		entries,
+		departments,
+		selectedDepartment,
+	)
+
 	groups := groupDirectoryEntries(entries, departments)
 
 	h.render(w, http.StatusOK, "directory.html", Page{
@@ -346,12 +366,14 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		Employees:         entries,
 		DirectoryGroups:   groups,
 		Departments:       departments,
+		DepartmentFilter:  selectedDepartment,
 		Total:             total,
 		Cities:            cities,
 		Query:             query,
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
+		Found:             len(entries),
 		MattermostEnabled: h.cfg.MattermostEnabled(),
 		MattermostBaseURL: strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 	})
@@ -610,6 +632,7 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 		CanManage:            h.canManage(session),
 		CanManageAccounts:    h.canManageAccounts(session),
 		CanManageDepartments: h.canManageDepartments(session),
+		CanManagePositions:   h.canManagePositions(session),
 		IsSystemAdmin:        session.IsSystemAdmin,
 		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	})
@@ -1084,6 +1107,15 @@ func (h *Handler) currentUser(r *http.Request) domain.SessionContext {
 }
 
 func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+	if (name == "account_form.html" || name == "account_link.html") && p.Positions == nil {
+		positions, err := h.store.Positions(context.Background(), p.ActiveCompanyID)
+		if err != nil {
+			h.logger.Printf("load positions for %s: %v", name, err)
+		} else {
+			p.Positions = positions
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 
@@ -1431,6 +1463,10 @@ func (h *Handler) organizationError(w http.ResponseWriter, err error) {
 func accountUserMessage(err error) string {
 	if errors.Is(err, service.ErrAccountForbidden) {
 		return msgAccountForbidden
+	}
+
+	if errors.Is(err, repository.ErrPositionNotFound) {
+		return msgPositionNotInDirectory
 	}
 
 	if errors.Is(err, service.ErrAccountInvalid) {

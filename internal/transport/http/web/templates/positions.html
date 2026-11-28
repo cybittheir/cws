@@ -1,0 +1,64 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Должности</h1>
+        </div>
+
+        <div class="header-actions">
+          <a class="button" href="/management/positions/new">+ Новая должность</a>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Должность</th>
+              <th scope="col">Сотрудников</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Positions}}
+            <tr>
+              <td><b>{{.Name}}</b></td>
+              <td>{{.Employees}}</td>
+              <td>
+                <a class="button secondary compact" href="/management/positions/{{.ID}}/edit">Изменить</a>
+                {{if eq .Employees 0}}
+                <form method="post" action="/management/positions/{{.ID}}/delete" style="display:inline">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <button class="secondary compact" type="submit">Удалить</button>
+                </form>
+                {{end}}
+              </td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="3" class="empty">Должностей пока нет.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>
