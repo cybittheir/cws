@@ -42,7 +42,7 @@ FROM company_memberships AS m
 JOIN users AS u ON u.id = m.user_id
 LEFT JOIN employees AS e
 	ON e.user_id = u.id AND e.company_id = m.company_id
-LEFT JOIN departments AS d
+LEFT JOIN department_paths AS d
 	ON d.id = e.primary_department_id AND d.company_id = m.company_id
 WHERE m.company_id = ?
 ORDER BY
@@ -103,7 +103,7 @@ FROM company_memberships AS m
 JOIN users AS u ON u.id = m.user_id
 LEFT JOIN employees AS e
 	ON e.user_id = u.id AND e.company_id = m.company_id
-LEFT JOIN departments AS d
+LEFT JOIN department_paths AS d
 	ON d.id = e.primary_department_id AND d.company_id = m.company_id
 WHERE m.company_id = ? AND m.user_id = ?
 `, companyID, userID)
@@ -235,21 +235,6 @@ VALUES (
 	)
 	if err != nil {
 		return domain.Account{}, err
-	}
-
-	employeeID64, err := result.LastInsertId()
-	if err != nil {
-		return domain.Account{}, err
-	}
-	employeeID := int(employeeID64)
-
-	if input.DepartmentID > 0 {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO employee_departments (employee_id, department_id, is_primary)
-VALUES (?, ?, 1)
-`, employeeID, input.DepartmentID); err != nil {
-			return domain.Account{}, err
-		}
 	}
 
 	if _, err = tx.ExecContext(ctx, `
@@ -405,15 +390,6 @@ VALUES (
 		}
 		employeeID = int(employeeID64)
 
-		if input.DepartmentID > 0 {
-			if _, insertErr = tx.ExecContext(ctx, `
-INSERT INTO employee_departments (employee_id, department_id, is_primary)
-VALUES (?, ?, 1)
-`, employeeID, input.DepartmentID); insertErr != nil {
-				return domain.Account{}, insertErr
-			}
-		}
-
 	case err != nil:
 		return domain.Account{}, err
 	}
@@ -550,22 +526,6 @@ FROM employees
 WHERE company_id = ? AND user_id = ?
 `, companyID, userID).Scan(&employeeID); err != nil {
 		return domain.Account{}, err
-	}
-
-	if _, err = tx.ExecContext(ctx, `
-DELETE FROM employee_departments
-WHERE employee_id = ?
-`, employeeID); err != nil {
-		return domain.Account{}, err
-	}
-
-	if input.DepartmentID > 0 {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO employee_departments (employee_id, department_id, is_primary)
-VALUES (?, ?, 1)
-`, employeeID, input.DepartmentID); err != nil {
-			return domain.Account{}, err
-		}
 	}
 
 	if _, err = tx.ExecContext(ctx, `

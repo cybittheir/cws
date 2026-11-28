@@ -38,34 +38,36 @@ type Handler struct {
 }
 
 type Page struct {
-	Title             string
-	ActivePage        string
-	User              domain.User
-	ActiveCompanyID   int
-	Employees         []domain.DirectoryEntry
-	DirectoryGroups   []DirectoryGroup
-	Departments       []domain.Department
-	Accounts          []domain.Account
-	Account           *domain.Account
-	Companies         []domain.Company
-	Company           *domain.Company
-	AvailableRoles    []domain.Role
-	Total, Cities     int
-	Employee          *domain.DirectoryEntry
-	Error             string
-	Notice            string
-	Query             string
-	FormAction        string
-	SubmitLabel       string
-	TemporaryPassword string
-	CSRFToken         string
-	CanManageAccounts bool
-	IsSystemAdmin     bool
-	CompanyAdmins     []domain.User
-	RoleOptions       []RoleOption
-	CanManage         bool
-	MattermostEnabled bool
-	MattermostBaseURL string
+	Title                string
+	ActivePage           string
+	User                 domain.User
+	ActiveCompanyID      int
+	Employees            []domain.DirectoryEntry
+	DirectoryGroups      []DirectoryGroup
+	Departments          []domain.Department
+	Accounts             []domain.Account
+	Account              *domain.Account
+	Companies            []domain.Company
+	Company              *domain.Company
+	AvailableRoles       []domain.Role
+	CanManageDepartments bool
+	Department           *domain.Department
+	Total, Cities        int
+	Employee             *domain.DirectoryEntry
+	Error                string
+	Notice               string
+	Query                string
+	FormAction           string
+	SubmitLabel          string
+	TemporaryPassword    string
+	CSRFToken            string
+	CanManageAccounts    bool
+	IsSystemAdmin        bool
+	CompanyAdmins        []domain.User
+	RoleOptions          []RoleOption
+	CanManage            bool
+	MattermostEnabled    bool
+	MattermostBaseURL    string
 }
 
 type DirectoryGroup struct {
@@ -119,6 +121,13 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/admins/create", h.authManagement(h.csrf(h.organizationAdminCreate)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/remove", h.authManagement(h.csrf(h.organizationAdminRemove)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/reset-password", h.authManagement(h.csrf(h.organizationAdminResetPassword)))
+
+	mux.HandleFunc("GET /management/departments", h.auth(h.departmentsList))
+	mux.HandleFunc("GET /management/departments/new", h.auth(h.departmentNew))
+	mux.HandleFunc("POST /management/departments/new", h.auth(h.csrf(h.departmentCreate)))
+	mux.HandleFunc("GET /management/departments/{id}/edit", h.auth(h.departmentEdit))
+	mux.HandleFunc("POST /management/departments/{id}/edit", h.auth(h.csrf(h.departmentUpdate)))
+	mux.HandleFunc("POST /management/departments/{id}/delete", h.auth(h.csrf(h.departmentDelete)))
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
@@ -593,15 +602,16 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, http.StatusOK, "management.html", Page{
-		Title:             msgManagementTitle,
-		ActivePage:        "management",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		IsSystemAdmin:     session.IsSystemAdmin,
-		MattermostEnabled: h.cfg.MattermostEnabled(),
+		Title:                msgManagementTitle,
+		ActivePage:           "management",
+		User:                 session.User,
+		ActiveCompanyID:      session.ActiveCompanyID,
+		CSRFToken:            h.csrfToken(r),
+		CanManage:            h.canManage(session),
+		CanManageAccounts:    h.canManageAccounts(session),
+		CanManageDepartments: h.canManageDepartments(session),
+		IsSystemAdmin:        session.IsSystemAdmin,
+		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	})
 }
 

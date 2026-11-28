@@ -23,6 +23,16 @@
         </section>
         {{end}}
 
+                {{if .CanManageDepartments}}
+        <section class="management-card">
+          <h2>Подразделения</h2>
+          <p>Стройте структуру компании: создавайте подразделения, вкладывайте их друг в друга и меняйте порядок.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/departments">Подразделения</a>
+          </div>
+        </section>
+        {{end}}
+
         <section class="management-card">
           <h2>Сотрудники</h2>
           <p>Просматривайте сотрудников компании и работайте со справочником.</p>

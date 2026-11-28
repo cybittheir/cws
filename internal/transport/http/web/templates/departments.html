@@ -1,0 +1,63 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Подразделения</h1>
+        </div>
+
+        <div class="header-actions">
+          <a class="button" href="/management/departments/new">+ Новое подразделение</a>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Подразделение</th>
+              <th scope="col">Порядок</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Departments}}
+            <tr>
+              <td><b>{{.Path}}</b></td>
+              <td>{{.SortOrder}}</td>
+              <td>
+                <a class="button secondary compact" href="/management/departments/{{.ID}}/edit">Изменить</a>
+                <a class="button secondary compact" href="/management/departments/new?parent={{.ID}}">+ Вложенное</a>
+                <form method="post" action="/management/departments/{{.ID}}/delete" style="display:inline">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <button class="secondary compact" type="submit">Удалить</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="3" class="empty">Подразделений пока нет.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

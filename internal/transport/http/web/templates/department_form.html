@@ -1,0 +1,43 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/management/departments">← Подразделения</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card" method="post" action="{{.FormAction}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Название
+          <input type="text" name="name" value="{{.Department.Name}}" maxlength="120" required>
+        </label>
+
+        <label>Входит в
+          <select name="parent_id">
+            <option value="0">— Корневое подразделение —</option>
+            {{range .Departments}}
+            <option value="{{.ID}}" {{if eq .ID $.Department.ParentID}}selected{{end}}>{{.Path}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <label>Порядок среди соседних
+          <input type="number" name="sort_order" min="0" value="{{if .Department.SortOrder}}{{.Department.SortOrder}}{{end}}" placeholder="в конец списка">
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">{{.SubmitLabel}}</button>
+          <a class="secondary" href="/management/departments">Отмена</a>
+        </div>
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

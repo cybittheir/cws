@@ -9,8 +9,15 @@ import (
 )
 
 var (
-	ErrUserNotFound         = errors.New("user not found")
-	ErrAccountAlreadyLinked = errors.New("account already linked")
+	ErrUserNotFound            = errors.New("user not found")
+	ErrAccountAlreadyLinked    = errors.New("account already linked")
+	ErrDepartmentNotFound      = errors.New("department not found")
+	ErrDepartmentInvalidParent = errors.New("invalid parent department")
+	ErrDepartmentCycle         = errors.New("department cycle")
+	ErrDepartmentNameInvalid   = errors.New("invalid department name")
+	ErrDepartmentNameTaken     = errors.New("department name taken")
+	ErrDepartmentHasChildren   = errors.New("department has children")
+	ErrDepartmentHasEmployees  = errors.New("department has employees")
 )
 
 type Store interface {
@@ -100,6 +107,11 @@ type Store interface {
 	CompanyAdmins(ctx context.Context, companyID int) ([]domain.User, error)
 	ResetCompanyAdminPassword(ctx context.Context, actorUserID, companyID, userID int, passwordHash string) error
 	RemoveCompanyAdmin(ctx context.Context, actorUserID, companyID, userID int, newRole domain.Role) error
+
+	Departments(ctx context.Context, companyID int) ([]domain.Department, error)
+	CreateDepartment(ctx context.Context, actorUserID, companyID, parentID int, name string, sortOrder int) (int, error)
+	UpdateDepartment(ctx context.Context, actorUserID, companyID, departmentID, parentID int, name string, sortOrder int) error
+	DeleteDepartment(ctx context.Context, actorUserID, companyID, departmentID int) error
 
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)

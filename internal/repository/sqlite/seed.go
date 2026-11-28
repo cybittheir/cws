@@ -28,10 +28,15 @@ INSERT INTO companies (id, name, logo_text, time_zone, default_theme) VALUES
 (1, 'ООО «Альфа»', 'A', 'Asia/Vladivostok', 'mist'),
 (2, 'ООО «Бета»', 'B', 'Asia/Vladivostok', 'sage');
 
-INSERT INTO departments (id, company_id, path, sort_order) VALUES
-(1, 1, 'Дирекция → ИТ-служба', 1),
-(2, 1, 'Коммерческий блок → Отдел продаж', 2),
-(3, 2, 'Технологии → Разработка', 1);
+INSERT INTO departments (id, company_id, parent_id, name, sort_order) VALUES
+(4, 1, NULL, 'Дирекция', 1),
+(5, 1, NULL, 'Коммерческий блок', 2),
+(6, 2, NULL, 'Технологии', 1);
+
+INSERT INTO departments (id, company_id, parent_id, name, sort_order) VALUES
+(1, 1, 4, 'ИТ-служба', 1),
+(2, 1, 5, 'Отдел продаж', 1),
+(3, 2, 6, 'Разработка', 1);
 `)
 	if err != nil {
 		return err
@@ -75,14 +80,6 @@ INSERT INTO employees (
 	(3, NULL, 1, 'Аналитик', '206', 'm.sokolova@alpha.example', '', 1, 'employee', 'active', '2021-03-01', 1),
 	(4, NULL, 1, 'Руководитель отдела продаж', '311', 'o.volkova@alpha.example', '', 2, 'department_manager', 'active', '2021-03-01', 1),
 	(5, NULL, 1, 'Менеджер по продажам', '312', 's.kim@alpha.example', '', 2, 'employee', 'active', '2021-03-01', 1);
-
-INSERT INTO employee_departments (employee_id, department_id, is_primary) VALUES
-(1, 1, 1),
-(2, 1, 1),
-(3, 1, 1),
-(3, 2, 0),
-(4, 2, 1),
-(5, 2, 1);
 `)
 	if err != nil {
 		return err

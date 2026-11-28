@@ -78,10 +78,14 @@ func (e Employee) FullName(u User) string {
 }
 
 // Department is a company-scoped organizational unit.
+// Department is a company-scoped organizational unit.
 type Department struct {
 	ID        int
 	CompanyID int
+	ParentID  int
+	Name      string
 	Path      string
+	Depth     int
 	SortOrder int
 }
 

@@ -78,10 +78,10 @@ ORDER BY coalesce(u.last_name, ''), coalesce(u.first_name, ''), e.id
 	}
 
 	departmentRows, err := s.db.QueryContext(ctx, `
-SELECT id, company_id, path, sort_order
-FROM departments
+SELECT id, company_id, coalesce(parent_id, 0), name, path, depth, sort_order
+FROM department_paths
 WHERE company_id = ?
-ORDER BY sort_order
+ORDER BY sort_key
 `, companyID)
 	if err != nil {
 		return nil, nil, 0, 0, err
@@ -96,7 +96,10 @@ ORDER BY sort_order
 		if err := departmentRows.Scan(
 			&department.ID,
 			&department.CompanyID,
+			&department.ParentID,
+			&department.Name,
 			&department.Path,
+			&department.Depth,
 			&department.SortOrder,
 		); err != nil {
 			return nil, nil, 0, 0, err

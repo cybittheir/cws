@@ -206,7 +206,7 @@ VALUES (?, ?, ?, 'mist')
 	departmentName := strings.TrimSpace(input.DepartmentName)
 	if departmentName != "" {
 		result, err = tx.ExecContext(ctx, `
-INSERT INTO departments (company_id, path, sort_order)
+INSERT INTO departments (company_id, name, sort_order)
 VALUES (?, ?, 1)
 `, companyID, departmentName)
 		if err != nil {
@@ -315,21 +315,6 @@ VALUES (
 	)
 	if err != nil {
 		return 0, err
-	}
-
-	employeeID64, err := result.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	employeeID := int(employeeID64)
-
-	if departmentID > 0 {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO employee_departments (employee_id, department_id, is_primary)
-VALUES (?, ?, 1)
-`, employeeID, departmentID); err != nil {
-			return 0, err
-		}
 	}
 
 	if _, err = tx.ExecContext(ctx, `
