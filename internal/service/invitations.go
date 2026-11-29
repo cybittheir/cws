@@ -1,0 +1,211 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"corporate-workspace/internal/access"
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/repository"
+)
+
+const defaultInvitationTTL = 7 * 24 * time.Hour
+
+// Invitation is what a sender needs to deliver an invitation message.
+type Invitation struct {
+	UserID      int
+	CompanyID   int
+	Email       string
+	FullName    string
+	CompanyName string
+	Link        string
+	TimeZone    string
+	ExpiresAt   time.Time
+}
+
+// InvitationSender delivers invitations. Replace LogInvitationSender with a
+// real e-mail or messenger implementation in a later stage.
+type InvitationSender interface {
+	Send(context.Context, Invitation) error
+}
+
+// LogInvitationSender is an emulation: it only writes to the log. The link
+// carries a secret token, so do not keep this sender in production.
+type LogInvitationSender struct {
+	Logger *log.Logger
+}
+
+// BaseURLResolver returns the public address of a company's workspace.
+type BaseURLResolver interface {
+	AppBaseURL(ctx context.Context, companyID int) (string, error)
+}
+
+// StaticBaseURL is a fixed address, handy in tests.
+type StaticBaseURL string
+
+func (b StaticBaseURL) AppBaseURL(context.Context, int) (string, error) {
+	return strings.TrimRight(string(b), "/"), nil
+}
+
+func (s LogInvitationSender) Send(_ context.Context, invitation Invitation) error {
+	if s.Logger == nil {
+		return nil
+	}
+
+	s.Logger.Printf(
+		"invitation emulated: email=%s company=%q expires=%s link=%s",
+		invitation.Email,
+		invitation.CompanyName,
+		invitation.ExpiresAt.Format(time.RFC3339),
+		invitation.Link,
+	)
+
+	return nil
+}
+
+type InvitationService struct {
+	store    repository.Store
+	accounts *AccountService
+	sender   InvitationSender
+	urls     BaseURLResolver
+	ttl      time.Duration
+	now      func() time.Time
+}
+
+func NewInvitationService(
+	store repository.Store,
+	sender InvitationSender,
+	urls BaseURLResolver,
+) *InvitationService {
+	return &InvitationService{
+		store:    store,
+		accounts: NewAccountService(store),
+		sender:   sender,
+		urls:     urls,
+		ttl:      defaultInvitationTTL,
+		now:      time.Now,
+	}
+}
+
+type InviteResult struct {
+	Account   domain.Account
+	Sent      bool
+	SendError error
+}
+
+// CreateAndInvite creates one passwordless employee (role "employee", inactive
+// until the invitation is delivered) and sends the invitation. A delivery
+// failure is reported in the result; the account stays inactive.
+func (s *InvitationService) CreateAndInvite(
+	ctx context.Context,
+	actor domain.SessionContext,
+	input domain.AccountInput,
+) (InviteResult, error) {
+	role, ok := effectiveRole(actor)
+	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, domain.RoleEmployee) {
+		return InviteResult{}, ErrAccountForbidden
+	}
+
+	input.Role = domain.RoleEmployee
+	input.Active = false
+	input.Password = ""
+	input.WorkEmail = strings.ToLower(strings.TrimSpace(input.WorkEmail))
+	input.Email = input.WorkEmail
+
+	if err := validateAccountInput(&input, true); err != nil {
+		return InviteResult{}, err
+	}
+
+	if err := s.accounts.resolvePosition(ctx, actor.ActiveCompanyID, &input); err != nil {
+		return InviteResult{}, err
+	}
+
+	token, tokenHash, err := newInvitationToken()
+	if err != nil {
+		return InviteResult{}, err
+	}
+
+	expiresAt := s.now().Add(s.ttl)
+
+	account, err := s.store.CreateInvitedAccount(
+		ctx,
+		actor.User.ID,
+		actor.ActiveCompanyID,
+		input,
+		tokenHash,
+		expiresAt,
+	)
+	if err != nil {
+		return InviteResult{}, err
+	}
+
+	sendErr := s.Deliver(ctx, actor, account, token, expiresAt)
+
+	return InviteResult{Account: account, Sent: sendErr == nil, SendError: sendErr}, nil
+}
+
+// Deliver sends the invitation and, on success, activates the account.
+func (s *InvitationService) Deliver(
+	ctx context.Context,
+	actor domain.SessionContext,
+	account domain.Account,
+	token string,
+	expiresAt time.Time,
+) error {
+	company, err := s.store.GetCompany(ctx, actor.ActiveCompanyID)
+	if err != nil {
+		return fmt.Errorf("load company for invitation: %w", err)
+	}
+
+	baseURL, err := s.urls.AppBaseURL(ctx, actor.ActiveCompanyID)
+	if err != nil {
+		return fmt.Errorf("resolve company address: %w", err)
+	}
+
+	err = s.sender.Send(ctx, Invitation{
+		UserID:      account.UserID,
+		CompanyID:   account.CompanyID,
+		Email:       account.Email,
+		FullName:    account.FullName,
+		CompanyName: company.Name,
+		Link:        baseURL + "/invite/" + token,
+		ExpiresAt:   expiresAt,
+		TimeZone:    company.TimeZone,
+	})
+	if err != nil {
+		return fmt.Errorf("send invitation: %w", err)
+	}
+
+	return s.store.ActivateInvitedAccount(
+		ctx,
+		actor.User.ID,
+		actor.ActiveCompanyID,
+		account.UserID,
+	)
+}
+
+func newInvitationToken() (token, hash string, err error) {
+	raw := make([]byte, 32)
+
+	if _, err = rand.Read(raw); err != nil {
+		return "", "", fmt.Errorf("generate invitation token: %w", err)
+	}
+
+	token = base64.RawURLEncoding.EncodeToString(raw)
+
+	return token, HashInvitationToken(token), nil
+}
+
+// HashInvitationToken is the only form of the token that is stored.
+func HashInvitationToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+
+	return hex.EncodeToString(sum[:])
+}

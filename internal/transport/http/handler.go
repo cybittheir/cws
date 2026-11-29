@@ -34,7 +34,10 @@ type Handler struct {
 	store         repository.Store
 	dir           *service.DirectoryService
 	accounts      *service.AccountService
+	hosts         *service.HostService
 	organizations *service.OrganizationService
+	imports       *service.ImportService
+	settings      *service.SettingsService
 }
 
 type Page struct {
@@ -49,6 +52,7 @@ type Page struct {
 	Account              *domain.Account
 	Companies            []domain.Company
 	Company              *domain.Company
+	OrgSettings          *organizationSettingsView
 	AvailableRoles       []domain.Role
 	CanManageDepartments bool
 	Department           *domain.Department
@@ -71,6 +75,10 @@ type Page struct {
 	RoleOptions          []RoleOption
 	CanManage            bool
 	Found                int
+	ImportBatch          *service.ImportBatch
+	ImportBatchID        string
+	ImportReport         *service.ImportReport
+	ImportReportID       string
 	MattermostEnabled    bool
 	MattermostBaseURL    string
 }
@@ -95,6 +103,20 @@ func NewHandler(
 		return nil, err
 	}
 
+	box, err := service.NewSecretBox(c.Security.SecretKey)
+	if err != nil {
+		l.Printf("secret key is not usable, SMTP passwords cannot be saved: %v", err)
+	}
+
+	settings := service.NewSettingsService(s, box)
+	hosts := service.NewHostService(s, c.PublicBaseURL, c.IsAdminHost)
+
+	invitations := service.NewInvitationService(
+		s,
+		service.NewSMTPInvitationSender(settings),
+		hosts,
+	)
+
 	h := &Handler{
 		cfg:           c,
 		logger:        l,
@@ -102,7 +124,10 @@ func NewHandler(
 		store:         s,
 		dir:           d,
 		accounts:      service.NewAccountService(s),
+		hosts:         hosts,
 		organizations: service.NewOrganizationService(s),
+		imports:       service.NewImportService(s, invitations),
+		settings:      settings,
 	}
 
 	mux := http.NewServeMux()
@@ -126,6 +151,10 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/admins/create", h.authManagement(h.csrf(h.organizationAdminCreate)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/remove", h.authManagement(h.csrf(h.organizationAdminRemove)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/reset-password", h.authManagement(h.csrf(h.organizationAdminResetPassword)))
+	mux.HandleFunc("GET /management/organizations/{id}/settings", h.authManagement(h.organizationSettings))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/host", h.authManagement(h.csrf(h.organizationHostSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/mail", h.authManagement(h.csrf(h.organizationMailSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
 
 	mux.HandleFunc("GET /management/departments", h.auth(h.departmentsList))
 	mux.HandleFunc("GET /management/departments/new", h.auth(h.departmentNew))
@@ -157,6 +186,12 @@ func NewHandler(
 	mux.HandleFunc("POST /accounts/{id}/reset-password", h.auth(h.csrf(h.accountResetPassword)))
 	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
 	mux.HandleFunc("GET /accounts/export.csv", h.auth(h.accountsExport))
+	mux.HandleFunc("GET /accounts/import", h.auth(h.accountImportPage))
+	mux.HandleFunc("POST /accounts/import", h.auth(limitBody(importUploadLimit, h.csrf(h.accountImportUpload))))
+	mux.HandleFunc("GET /accounts/import/preview/{batch}", h.auth(h.accountImportPreview))
+	mux.HandleFunc("POST /accounts/import/apply/{batch}", h.auth(h.csrf(h.accountImportApply)))
+	mux.HandleFunc("GET /accounts/import/report/{id}", h.auth(h.accountImportReport))
+	mux.HandleFunc("GET /accounts/import/report/{id}/csv", h.auth(h.accountImportReportCSV))
 
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("GET /management", h.auth(h.management))
@@ -169,7 +204,7 @@ func NewHandler(
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
 
-	return h.log(mux), nil
+	return h.log(h.hostScope(mux)), nil
 }
 
 func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +236,11 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	activeCompanyID := firstActiveCompanyID(u)
+	activeCompanyID := 0
+	if hostCompanyID, ok := companyHostID(r); ok {
+		activeCompanyID = activeMembershipCompanyID(u, hostCompanyID)
+	}
+
 	if activeCompanyID == 0 {
 		h.render(w, http.StatusUnauthorized, "login.html", Page{
 			Title: "Вход",
@@ -281,6 +320,13 @@ func (h *Handler) auth(next http.HandlerFunc) http.HandlerFunc {
 
 		session, err := h.store.Session(r.Context(), c.Value)
 		if err != nil {
+			h.clearSessionCookie(w)
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+
+		companyID, onCompanyHost := companyHostID(r)
+		if !onCompanyHost || session.ActiveCompanyID != companyID {
 			h.clearSessionCookie(w)
 			http.Redirect(w, r, "/login", http.StatusFound)
 			return
@@ -562,31 +608,29 @@ func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.SetActiveCompany(
-		r.Context(),
-		session.User.ID,
-		id,
-	); err != nil {
+	if id == session.ActiveCompanyID {
+		http.Redirect(w, r, "/directory", http.StatusSeeOther)
+		return
+	}
+
+	if activeMembershipCompanyID(session.User, id) == 0 {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
-	cookie, err := r.Cookie("cw_session")
+	baseURL, err := h.hosts.AppBaseURL(r.Context(), id)
+	if errors.Is(err, service.ErrNoAppHost) {
+		http.Error(w, "У организации не задан адрес сайта", http.StatusConflict)
+		return
+	}
+
 	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusFound)
+		h.logger.Printf("switch company: %v", err)
+		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
 
-	if err := h.store.UpdateSessionCompany(
-		r.Context(),
-		cookie.Value,
-		id,
-	); err != nil {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	http.Redirect(w, r, "/directory", http.StatusSeeOther)
+	http.Redirect(w, r, baseURL+"/login", http.StatusSeeOther)
 }
 
 func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
@@ -597,7 +641,7 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		notice = msgAccountLinked
 	}
 
-	accounts, err := h.accounts.List(r.Context(), session)
+	accounts, departments, selectedDepartment, err := h.filteredAccounts(r, session)
 	if err != nil {
 		h.accountError(w, err)
 		return
@@ -609,6 +653,8 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Accounts:          accounts,
+		Departments:       departments,
+		DepartmentFilter:  selectedDepartment,
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
@@ -1344,6 +1390,11 @@ func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
+
+	if !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 
 	id, err := organizationIDFromPath(r)
 	if err != nil {

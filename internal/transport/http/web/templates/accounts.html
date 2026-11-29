@@ -20,12 +20,28 @@
 <div class="page-actions">
   <a class="primary" href="/accounts/new">+ Создать учётную запись</a>
   <a class="secondary" href="/accounts/link">Связать существующий аккаунт</a>
-    <a class="secondary" href="/accounts/export.csv">Экспорт CSV</a>
+  <a class="secondary" href="/accounts/import">Импорт CSV</a>
+  <a class="secondary" href="/accounts/export.csv{{if .DepartmentFilter}}?department={{.DepartmentFilter}}{{end}}">Экспорт CSV</a>
 </div>
       </header>
 
       {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="filters" method="get" action="/accounts">
+        <select name="department" aria-label="Подразделение">
+          <option value="0">Все подразделения</option>
+          {{range .Departments}}
+          <option value="{{.ID}}" {{if eq .ID $.DepartmentFilter}}selected{{end}}>{{.Path}}</option>
+          {{end}}
+        </select>
+        <button class="secondary" type="submit">Показать</button>
+        {{if .DepartmentFilter}}<a class="secondary" href="/accounts">Сбросить</a>{{end}}
+      </form>
+
+      {{if .DepartmentFilter}}
+      <p class="hint" role="status">Найдено: <b>{{len .Accounts}}</b></p>
+      {{end}}
 
       <section class="card">
         <table>

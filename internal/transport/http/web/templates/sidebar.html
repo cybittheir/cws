@@ -39,8 +39,6 @@
   <nav>
     <a href="/directory" {{if eq .ActivePage "directory"}}class="active"{{end}}>♧ Справочник</a>
 
-    <a href="/profile" {{if eq .ActivePage "profile"}}class="active"{{end}}>◉ Мой профиль</a>
-
     {{if .CanManageAccounts}}
     <a href="/accounts" {{if eq .ActivePage "accounts"}}class="active"{{end}}>Аккаунты</a>
     {{end}}
@@ -50,8 +48,12 @@
     {{end}}
   </nav>
 
-  <form class="logout" method="post" action="/logout">
-    <button type="submit">Выйти</button>
-  </form>
+  <div class="sidebar-footer">
+    <a class="user-link {{if eq .ActivePage "profile"}}active{{end}}" href="/profile" title="{{.User.ShortName}}">◉ <span class="user-name">{{.User.ShortName}}</span></a>
+
+    <form class="logout" method="post" action="/logout">
+      <button type="submit">Выйти</button>
+    </form>
+  </div>
 </aside>
 {{end}}

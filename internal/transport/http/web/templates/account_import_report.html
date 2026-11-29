@@ -1,0 +1,70 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/accounts">← Учётные записи</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+
+      {{with .ImportReport}}
+      <p class="hint">
+        Создано: <b>{{.Created}}</b> ·
+        Приглашений отправлено: <b>{{.Invited}}</b> ·
+        Не отправлено: <b>{{.InviteFailed}}</b> ·
+        Обновлено: <b>{{.Updated}}</b> ·
+        Связано: <b>{{.Linked}}</b> ·
+        Пропущено: <b>{{.Skipped}}</b> ·
+        Ошибок: <b>{{.Failed}}</b>
+      </p>
+
+      {{if .InviteFailed}}
+      <div class="error" role="alert">
+        У {{.InviteFailed}} сотрудников приглашение не отправлено. Учётные записи созданы, но остаются неактивными.
+      </div>
+      {{end}}
+      {{end}}
+
+      {{if .ImportReportID}}
+      <p><a class="button secondary" href="/accounts/import/report/{{.ImportReportID}}/csv">Скачать отчёт CSV</a></p>
+      {{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Строка</th>
+              <th scope="col">Сотрудник</th>
+              <th scope="col">Рабочий email</th>
+              <th scope="col">Результат</th>
+              <th scope="col">Комментарий</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .ImportReport.Outcomes}}
+            <tr>
+              <td>{{.Line}}</td>
+              <td>{{.Name}}</td>
+              <td>{{.Email}}</td>
+              <td>
+                <span class="status {{if .ProblemRow}}status-inactive{{else}}status-active{{end}}">{{.ResultLabel}}</span>
+              </td>
+              <td>{{.Message}}</td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="5" class="empty">Нет данных.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

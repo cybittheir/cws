@@ -1,0 +1,110 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/management/organizations">← Организации</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      {{with .OrgSettings}}
+      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/host">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <h2>Адрес сайта</h2>
+
+        <label>Доменное имя
+          <input type="text" name="app_host" value="{{.AppHost}}" placeholder="cs.alpha.example" autocomplete="off">
+        </label>
+        <p class="hint">
+          Только имя без http://, порта и пути. Сотрудники входят и получают приглашения по этому адресу.
+          {{if .PublicURL}}Сейчас: {{.PublicURL}}{{else}}Пока не задан: приглашения отправляться не будут.{{end}}
+          Схема и порт берутся из конфигурации сервера. Пустое значение снимает привязку.
+        </p>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Сохранить адрес</button>
+        </div>
+      </form>
+
+      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/mail">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <h2>Почта и импорт</h2>
+
+        <label class="checkbox">
+          <input type="checkbox" name="smtp_enabled" value="1" {{if .Settings.SMTPEnabled}}checked{{end}}>
+          Отправлять приглашения по SMTP
+        </label>
+
+        <label>SMTP-сервер
+          <input type="text" name="smtp_host" value="{{.Settings.SMTPHost}}" placeholder="smtp.alpha.example" autocomplete="off">
+        </label>
+
+        <label>Порт
+          <input type="number" name="smtp_port" value="{{.Settings.SMTPPort}}" min="1" max="65535">
+        </label>
+
+        <label>Шифрование
+          <select name="smtp_security">
+            <option value="starttls" {{if eq .Settings.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (обычно порт 587)</option>
+            <option value="tls" {{if eq .Settings.SMTPSecurity "tls"}}selected{{end}}>TLS/SSL (обычно порт 465)</option>
+            <option value="none" {{if eq .Settings.SMTPSecurity "none"}}selected{{end}}>Без шифрования (только для разработки)</option>
+          </select>
+        </label>
+
+        <label>Имя пользователя
+          <input type="text" name="smtp_username" value="{{.Settings.SMTPUsername}}" autocomplete="off">
+        </label>
+
+        <label>Пароль
+          <input type="password" name="smtp_password" autocomplete="new-password"
+                 placeholder="{{if .Settings.SMTPPasswordSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
+        </label>
+
+        {{if .Settings.SMTPPasswordSet}}
+        <label class="checkbox">
+          <input type="checkbox" name="clear_password" value="1">
+          Удалить сохранённый пароль
+        </label>
+        {{end}}
+
+        <label>Адрес отправителя
+          <input type="email" name="smtp_from_address" value="{{.Settings.SMTPFromAddress}}" placeholder="noreply@alpha.example">
+        </label>
+
+        <label>Имя отправителя
+          <input type="text" name="smtp_from_name" value="{{.Settings.SMTPFromName}}" placeholder="Альфа Workspace">
+        </label>
+
+        <label>Новых сотрудников за один импорт (не более)
+          <input type="number" name="import_max_new" value="{{.Settings.ImportMaxNew}}" min="1" max="2000" required>
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Сохранить почту</button>
+        </div>
+      </form>
+
+      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mail">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <h2>Проверка</h2>
+
+        <label>Отправить тестовое письмо на
+          <input type="email" name="to" required>
+        </label>
+        <p class="hint">Используются сохранённые настройки: сначала сохраните форму выше.</p>
+
+        <div class="form-actions">
+          <button class="secondary" type="submit">Отправить</button>
+        </div>
+      </form>
+      {{end}}
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

@@ -162,6 +162,7 @@ func TestAuthLoadsCSRFToken(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+	request = withCompanyHost(request, 1)
 	request.AddCookie(&http.Cookie{Name: "cw_session", Value: "valid-session"})
 	recorder := httptest.NewRecorder()
 
@@ -300,6 +301,7 @@ func TestAuthAndCSRFTogether(t *testing.T) {
 		"/switch-company",
 		strings.NewReader("company_id=1&csrf_token=valid-csrf"),
 	)
+	request = withCompanyHost(request, 1)
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(&http.Cookie{Name: "cw_session", Value: "valid-session"})
 

@@ -1,0 +1,87 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/accounts/import">← Загрузить другой файл</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <div class="notice" role="status">Файл «{{.ImportBatch.FileName}}». Это предпросмотр: данные пока не изменены.</div>
+
+      {{with .ImportBatch.Plan}}
+      <p class="hint">
+        Создать: <b>{{.Creates}}</b> ·
+        Обновить: <b>{{.Updates}}</b> ·
+        Связать: <b>{{.Links}}</b> ·
+        Без изменений: <b>{{.Skips}}</b> ·
+        Ошибок: <b>{{.Failures}}</b>
+      </p>
+      {{end}}
+
+      {{if .ImportBatch.Ignored}}
+      <p class="hint">Колонки, которые не импортируются: {{range $i, $name := .ImportBatch.Ignored}}{{if $i}}, {{end}}{{$name}}{{end}}</p>
+      {{end}}
+
+      <form method="post" action="/accounts/import/apply/{{.ImportBatchID}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <section class="card">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Применить</th>
+                <th scope="col">Строка</th>
+                <th scope="col">Сотрудник</th>
+                <th scope="col">Рабочий email</th>
+                <th scope="col">Действие</th>
+                <th scope="col">Подробности</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .ImportBatch.Plan.Rows}}
+              <tr>
+                <td>
+                  {{if .NeedsConfirmation}}
+                  <input type="checkbox" name="confirm" value="{{.Line}}" aria-label="Подтвердить строку {{.Line}}">
+                  {{end}}
+                </td>
+                <td>{{.Line}}</td>
+                <td>{{.LastName}} {{.FirstName}} {{.MiddleName}}</td>
+                <td>{{.WorkEmail}}</td>
+                <td>
+                  <span class="status {{if .Errors}}status-inactive{{else}}status-active{{end}}">{{.Action.Label}}</span>
+                </td>
+                <td>
+                  {{range .Changes}}<div>{{.Field}}: {{if .Old}}{{.Old}}{{else}}—{{end}} → {{.New}}</div>{{end}}
+                  {{if .Note}}<div class="hint">{{.Note}}</div>{{end}}
+                  {{range .Errors}}<div class="error">{{.}}</div>{{end}}
+                </td>
+              </tr>
+              {{else}}
+              <tr>
+                <td colspan="6" class="empty">В файле нет строк с данными.</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </section>
+
+        {{if or .ImportBatch.Plan.Creates .ImportBatch.Plan.Updates .ImportBatch.Plan.Links}}
+        <p class="hint">Новые сотрудники создаются автоматически и получают приглашение. Обновления и связывания применяются только для отмеченных строк.</p>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Применить выбранное</button>
+          <a class="secondary" href="/accounts/import">Отмена</a>
+        </div>
+        {{end}}
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

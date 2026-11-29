@@ -1,0 +1,200 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/mailer"
+	"corporate-workspace/internal/repository"
+)
+
+var ErrSMTPNotConfigured = errors.New("отправка почты не настроена")
+
+// SettingsError carries a message that is safe to show to the administrator.
+type SettingsError struct {
+	Message string
+}
+
+func (e *SettingsError) Error() string { return e.Message }
+
+func settingsError(message string) error {
+	return &SettingsError{Message: message}
+}
+
+type SettingsInput struct {
+	SMTPEnabled     bool
+	SMTPHost        string
+	SMTPPort        int
+	SMTPSecurity    string
+	SMTPUsername    string
+	SMTPPassword    string // empty keeps the stored password
+	ClearPassword   bool
+	SMTPFromAddress string
+	SMTPFromName    string
+	ImportMaxNew    int
+}
+
+type SettingsService struct {
+	store repository.Store
+	box   *SecretBox
+	send  func(context.Context, mailer.Config, mailer.Message) error
+}
+
+func NewSettingsService(store repository.Store, box *SecretBox) *SettingsService {
+	return &SettingsService{store: store, box: box, send: mailer.Send}
+}
+
+func (s *SettingsService) Get(ctx context.Context, companyID int) (domain.CompanySettings, error) {
+	return s.store.CompanySettings(ctx, companyID)
+}
+
+func (s *SettingsService) Update(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input SettingsInput,
+) error {
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	settings := domain.CompanySettings{
+		CompanyID:       companyID,
+		SMTPEnabled:     input.SMTPEnabled,
+		SMTPHost:        strings.TrimSpace(input.SMTPHost),
+		SMTPPort:        input.SMTPPort,
+		SMTPSecurity:    strings.TrimSpace(input.SMTPSecurity),
+		SMTPUsername:    strings.TrimSpace(input.SMTPUsername),
+		SMTPPasswordEnc: current.SMTPPasswordEnc,
+		SMTPFromAddress: strings.TrimSpace(input.SMTPFromAddress),
+		SMTPFromName:    strings.TrimSpace(input.SMTPFromName),
+		ImportMaxNew:    input.ImportMaxNew,
+	}
+
+	if settings.SMTPPort == 0 {
+		settings.SMTPPort = 587
+	}
+
+	if err := validateSettings(settings); err != nil {
+		return err
+	}
+
+	switch {
+	case input.ClearPassword:
+		settings.SMTPPasswordEnc = ""
+	case input.SMTPPassword != "":
+		encrypted, err := s.box.Encrypt(input.SMTPPassword)
+		if errors.Is(err, ErrSecretKeyMissing) {
+			return settingsError("в конфигурации не задан ключ шифрования (security.secret_key): пароль сохранить нельзя")
+		}
+		if err != nil {
+			return err
+		}
+
+		settings.SMTPPasswordEnc = encrypted
+	}
+
+	if settings.SMTPEnabled && settings.SMTPUsername != "" && settings.SMTPPasswordEnc == "" {
+		return settingsError("укажите пароль SMTP или очистите имя пользователя")
+	}
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
+}
+
+func validateSettings(settings domain.CompanySettings) error {
+	if settings.ImportMaxNew < 1 || settings.ImportMaxNew > 2000 {
+		return settingsError("лимит новых сотрудников за один импорт: от 1 до 2000")
+	}
+
+	switch settings.SMTPSecurity {
+	case domain.SMTPSecurityStartTLS, domain.SMTPSecurityTLS, domain.SMTPSecurityNone:
+	default:
+		return settingsError("выберите режим шифрования SMTP")
+	}
+
+	if settings.SMTPPort < 1 || settings.SMTPPort > 65535 {
+		return settingsError("порт SMTP: от 1 до 65535")
+	}
+
+	for _, value := range []string{
+		settings.SMTPHost, settings.SMTPUsername, settings.SMTPFromAddress, settings.SMTPFromName,
+	} {
+		if strings.ContainsAny(value, "\r\n") {
+			return settingsError("поля не могут содержать переводы строк")
+		}
+	}
+
+	if !settings.SMTPEnabled {
+		return nil
+	}
+
+	if settings.SMTPHost == "" || strings.ContainsAny(settings.SMTPHost, " /") {
+		return settingsError("укажите адрес SMTP-сервера (только имя хоста)")
+	}
+
+	addr, err := mail.ParseAddress(settings.SMTPFromAddress)
+	if err != nil || addr.Address != settings.SMTPFromAddress {
+		return settingsError("укажите корректный адрес отправителя")
+	}
+
+	return nil
+}
+
+// SMTPConfig returns the decrypted mail settings of a company; the bool is
+// false when sending is disabled.
+func (s *SettingsService) SMTPConfig(ctx context.Context, companyID int) (mailer.Config, bool, error) {
+	settings, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return mailer.Config{}, false, err
+	}
+
+	if !settings.SMTPEnabled {
+		return mailer.Config{}, false, nil
+	}
+
+	password := ""
+
+	if settings.SMTPPasswordEnc != "" {
+		password, err = s.box.Decrypt(settings.SMTPPasswordEnc)
+		if err != nil {
+			return mailer.Config{}, false, fmt.Errorf("decrypt smtp password: %w", err)
+		}
+	}
+
+	return mailer.Config{
+		Host:        settings.SMTPHost,
+		Port:        settings.SMTPPort,
+		Security:    settings.SMTPSecurity,
+		Username:    settings.SMTPUsername,
+		Password:    password,
+		FromAddress: settings.SMTPFromAddress,
+		FromName:    settings.SMTPFromName,
+	}, true, nil
+}
+
+func (s *SettingsService) Send(ctx context.Context, companyID int, message mailer.Message) error {
+	config, enabled, err := s.SMTPConfig(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	if !enabled {
+		return ErrSMTPNotConfigured
+	}
+
+	return s.send(ctx, config, message)
+}
+
+func (s *SettingsService) SendTest(ctx context.Context, companyID int, to string) error {
+	return s.Send(ctx, companyID, mailer.Message{
+		To:      strings.TrimSpace(to),
+		Subject: "Тестовое письмо Corporate Workspace",
+		Text:    "Если вы читаете это письмо, настройки SMTP работают.\n",
+		HTML:    "<p>Если вы читаете это письмо, настройки SMTP работают.</p>",
+	})
+}

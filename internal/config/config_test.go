@@ -55,3 +55,49 @@ func TestDefaultsMattermostDisabled(t *testing.T) {
 		)
 	}
 }
+
+func TestPublicBaseURL(t *testing.T) {
+	cases := []struct {
+		secure bool
+		port   int
+		want   string
+	}{
+		{false, 8080, "http://cs.alpha.example:8080"},
+		{false, 80, "http://cs.alpha.example"},
+		{true, 443, "https://cs.alpha.example"},
+		{true, 0, "https://cs.alpha.example"},
+		{true, 8443, "https://cs.alpha.example:8443"},
+	}
+
+	for _, tc := range cases {
+		c := Defaults()
+		c.Security.CookieSecure = tc.secure
+		c.Server.PublicPort = tc.port
+
+		if got := c.PublicBaseURL("cs.alpha.example"); got != tc.want {
+			t.Errorf("secure=%v port=%d: got %q, want %q", tc.secure, tc.port, got, tc.want)
+		}
+	}
+}
+
+func TestIsAdminHost(t *testing.T) {
+	c := Defaults()
+	c.Server.AdminHosts = []string{"Admin.Workspace.Example", "10.0.0.5"}
+
+	for host, want := range map[string]bool{
+		"admin.workspace.example": true,
+		"10.0.0.5":                true,
+		"127.0.0.1":               false,
+		"cs.alpha.example":        false,
+	} {
+		if got := c.IsAdminHost(host); got != want {
+			t.Errorf("IsAdminHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+
+	c.Server.AdminHosts = nil
+
+	if !c.IsAdminHost("127.0.0.1") || !c.IsAdminHost("localhost") || c.IsAdminHost("cs.alpha.example") {
+		t.Error("an empty list must fall back to loopback names only")
+	}
+}

@@ -98,7 +98,13 @@ func (h *Handler) clearSuperCookie(w http.ResponseWriter) {
 // to the regular user session. Used for /management/organizations routes.
 func (h *Handler) authManagement(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(superCookieName); err == nil {
+		if !onAdminHost(r) {
+			h.auth(next)(w, r)
+			return
+		}
+
+		c, err := r.Cookie(superCookieName)
+		if err == nil {
 			ss, err := h.store.SuperAdminSession(r.Context(), c.Value)
 			if err == nil {
 				session := domain.SessionContext{
@@ -112,12 +118,13 @@ func (h *Handler) authManagement(next http.HandlerFunc) http.HandlerFunc {
 				ctx := context.WithValue(r.Context(), userKey{}, session)
 				ctx = context.WithValue(ctx, csrfKey{}, ss.CSRFToken)
 				next(w, r.WithContext(ctx))
+
 				return
 			}
 
 			h.clearSuperCookie(w)
 		}
 
-		h.auth(next)(w, r)
+		http.Redirect(w, r, "/super/login", http.StatusFound)
 	}
 }

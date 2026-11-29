@@ -1,0 +1,43 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/accounts">← Учётные записи</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        <p>Загрузите CSV-файл в кодировке UTF-8 (до 2 МБ, не более 2000 строк). Разделитель: <code>;</code>, запятая или табуляция.
+        Проще всего взять за основу <a href="/accounts/export.csv">выгрузку сотрудников</a>.</p>
+
+        <ul>
+          <li>Обязательная колонка: «Рабочий email». По ней сотрудник ищется в компании.</li>
+          <li>Остальные колонки: «Фамилия», «Имя», «Отчество», «Должность», «Подразделение», «Внутренний телефон», «Мобильный телефон», «Город». Для нового сотрудника нужны фамилия, имя и должность.</li>
+          <li>Должность и подразделение берутся из справочников. Подразделение указывается полным путём, например «Дирекция → ИТ-служба».</li>
+          <li>Пустая ячейка у существующего сотрудника означает «не менять».</li>
+          <li>Колонки «Email для входа», «Роль» и «Статус» игнорируются: новые сотрудники получают роль «Сотрудник», у существующих роль не меняется.</li>
+        </ul>
+      </section>
+
+      <form class="form-card" method="post" action="/accounts/import" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Файл CSV
+          <input type="file" name="file" accept=".csv,text/csv" required>
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Загрузить и проверить</button>
+          <a class="secondary" href="/accounts">Отмена</a>
+        </div>
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

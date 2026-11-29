@@ -50,20 +50,13 @@ func exportCell(value string) string {
 func (h *Handler) accountsExport(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
-	accounts, err := h.accounts.List(r.Context(), session)
+	accounts, departments, _, err := h.filteredAccounts(r, session)
 	if errors.Is(err, service.ErrAccountForbidden) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	if err != nil {
 		h.logger.Printf("export accounts: %v", err)
-		http.Error(w, "export error", http.StatusInternalServerError)
-		return
-	}
-
-	departments, err := h.store.Departments(r.Context(), session.ActiveCompanyID)
-	if err != nil {
-		h.logger.Printf("export departments: %v", err)
 		http.Error(w, "export error", http.StatusInternalServerError)
 		return
 	}

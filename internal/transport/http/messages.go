@@ -73,4 +73,13 @@ const (
 	msgPositionInUse             = "Нельзя удалить должность, назначенную сотрудникам."
 	msgPositionSaveFailed        = "Не удалось выполнить операцию."
 	msgPositionNotInDirectory    = "Выберите должность из справочника компании."
+	msgImportTitle               = "Импорт сотрудников"
+	msgImportPreviewTitle        = "Предпросмотр импорта"
+	msgImportNoFile              = "Выберите файл CSV."
+	msgImportTooLarge            = "Файл слишком большой: максимум 2 МБ."
+	msgImportExpired             = "Предпросмотр устарел или не найден. Загрузите файл заново."
+	msgImportFailed              = "Не удалось обработать файл."
+	msgImportReportTitle         = "Результат импорта"
+	msgImportNothingSelected     = "Ничего не выбрано: отметьте обновления или связывания либо загрузите файл с новыми сотрудниками."
+	msgImportApplyFailed         = "Импорт не применён, данные не изменены."
 )

@@ -22,6 +22,8 @@ var (
 	ErrPositionNameInvalid     = errors.New("invalid position name")
 	ErrPositionNameTaken       = errors.New("position name taken")
 	ErrPositionInUse           = errors.New("position in use")
+	ErrLoginEmailTaken         = errors.New("login email already in use")
+	ErrAccountNotInvited       = errors.New("account is not waiting for activation")
 )
 
 type Store interface {
@@ -137,6 +139,39 @@ type Store interface {
 		int,
 		string,
 	) error
+
+	// CreateInvitedAccount creates a passwordless user (status "invited") with an
+	// inactive employee membership and a hashed invitation token. The role is
+	// always "employee", whatever the input says.
+	CreateInvitedAccount(
+		ctx context.Context,
+		actorUserID, companyID int,
+		input domain.AccountInput,
+		tokenHash string,
+		expiresAt time.Time,
+	) (domain.Account, error)
+
+	// ActivateInvitedAccount activates the membership and employee card after
+	// the invitation was delivered.
+	ActivateInvitedAccount(ctx context.Context, actorUserID, companyID, userID int) error
+
+	ImportLookup(ctx context.Context, companyID int, emails []string) (ImportLookup, error)
+	SaveImportBatch(ctx context.Context, id string, companyID, actorUserID int, payload []byte, expiresAt time.Time) error
+	ImportBatch(ctx context.Context, id string, companyID, actorUserID int) ([]byte, error)
+	// ApplyImport claims the batch and applies all operations in one transaction.
+	ApplyImport(
+		ctx context.Context,
+		actorUserID, companyID int,
+		batchID string,
+		ops []ImportOp,
+	) ([]ImportApplied, error)
+
+	CompanySettings(ctx context.Context, companyID int) (domain.CompanySettings, error)
+	SaveCompanySettings(ctx context.Context, updatedBy string, settings domain.CompanySettings) error
+	CompanyHostByName(ctx context.Context, host string) (domain.CompanyHost, bool, error)
+	CompanyHosts(ctx context.Context, companyID int) ([]domain.CompanyHost, error)
+	// SetCompanyHost replaces the host of the given kind; an empty host removes it.
+	SetCompanyHost(ctx context.Context, companyID int, kind, host string) error
 
 	// IsInitialized reports whether the database already contains at least one
 	// user or company. It is used to prevent repeated first-run initialization.

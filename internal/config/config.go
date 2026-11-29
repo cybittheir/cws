@@ -1,10 +1,13 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -24,8 +27,9 @@ type AppConfig struct {
 }
 
 type ServerConfig struct {
-	Address string `json:"address"`
-	BaseURL string `json:"base_url"`
+	Address    string   `json:"address"`
+	PublicPort int      `json:"public_port"`
+	AdminHosts []string `json:"admin_hosts"`
 }
 
 type DatabaseConfig struct {
@@ -49,8 +53,9 @@ type PathsConfig struct {
 }
 
 type SecurityConfig struct {
-	CookieSecure      bool `json:"cookie_secure"`
-	SessionTTLSeconds int  `json:"session_ttl_seconds"`
+	CookieSecure      bool   `json:"cookie_secure"`
+	SessionTTLSeconds int    `json:"session_ttl_seconds"`
+	SecretKey         string `json:"secret_key"`
 }
 
 type BootstrapConfig struct {
@@ -64,7 +69,7 @@ type IntegrationsConfig struct {
 func Defaults() Config {
 	var c Config
 	c.App = AppConfig{Name: "Corporate Workspace", Version: "0.2.2.1"}
-	c.Server = ServerConfig{Address: ":8080", BaseURL: "http://localhost:8080"}
+	c.Server = ServerConfig{Address: "", PublicPort: 8080, AdminHosts: []string{"localhost", "127.0.0.1", "::1"}}
 	c.Database.Driver = "sqlite"
 	c.Database.SQLite.Path = "data/corporate-workspace.db"
 	c.Paths = PathsConfig{Data: "data", Logs: "logs", Backups: "backups", Uploads: "uploads"}
@@ -72,6 +77,17 @@ func Defaults() Config {
 	c.Bootstrap.SeedDemoData = false
 	c.Integrations = IntegrationsConfig{MattermostBaseURL: ""}
 	return c
+}
+
+// GenerateSecretKey returns 32 random bytes as 64 hex characters.
+func GenerateSecretKey() (string, error) {
+	raw := make([]byte, 32)
+
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+
+	return hex.EncodeToString(raw), nil
 }
 
 func LoadOrCreate(p string) (Config, bool, error) {
@@ -82,6 +98,12 @@ func LoadOrCreate(p string) (Config, bool, error) {
 	b, err := os.ReadFile(p)
 	if os.IsNotExist(err) {
 		c := Defaults()
+		key, keyErr := GenerateSecretKey()
+		if keyErr != nil {
+			return Config{}, false, keyErr
+		}
+
+		c.Security.SecretKey = key
 		b, _ = json.MarshalIndent(c, "", "  ")
 		if err = os.WriteFile(p, b, 0600); err != nil {
 			return Config{}, false, err
@@ -107,9 +129,6 @@ func LoadOrCreate(p string) (Config, bool, error) {
 	if c.Server.Address == "" {
 		c.Server.Address = d.Server.Address
 	}
-	if c.Server.BaseURL == "" {
-		c.Server.BaseURL = d.Server.BaseURL
-	}
 	if c.Database.Driver == "" {
 		c.Database.Driver = d.Database.Driver
 	}
@@ -132,6 +151,24 @@ func LoadOrCreate(p string) (Config, bool, error) {
 		c.Security.SessionTTLSeconds = d.Security.SessionTTLSeconds
 	}
 
+	if c.Security.SecretKey == "" {
+		key, err := GenerateSecretKey()
+		if err != nil {
+			return Config{}, false, err
+		}
+
+		c.Security.SecretKey = key
+
+		out, err := json.MarshalIndent(c, "", "  ")
+		if err != nil {
+			return Config{}, false, err
+		}
+
+		if err := os.WriteFile(p, out, 0600); err != nil {
+			return Config{}, false, fmt.Errorf("save generated secret key: %w", err)
+		}
+	}
+
 	return c, false, nil
 }
 
@@ -146,4 +183,38 @@ func EnsureRuntimeDirectories(c Config) error {
 
 func (c Config) MattermostEnabled() bool {
 	return strings.TrimSpace(c.Integrations.MattermostBaseURL) != ""
+}
+
+// PublicBaseURL builds the externally visible address of a company host.
+// The scheme follows cookie_secure; default ports are omitted.
+func (c Config) PublicBaseURL(host string) string {
+	scheme, defaultPort := "http", 80
+	if c.Security.CookieSecure {
+		scheme, defaultPort = "https", 443
+	}
+
+	if c.Server.PublicPort <= 0 || c.Server.PublicPort == defaultPort {
+		return scheme + "://" + host
+	}
+
+	return scheme + "://" + host + ":" + strconv.Itoa(c.Server.PublicPort)
+}
+
+// IsAdminHost reports whether the hostname (without port) may serve the
+// super admin panel. An empty list falls back to the loopback names.
+func (c Config) IsAdminHost(hostname string) bool {
+	hosts := c.Server.AdminHosts
+	if len(hosts) == 0 {
+		hosts = []string{"localhost", "127.0.0.1", "::1"}
+	}
+
+	hostname = strings.ToLower(strings.TrimSpace(hostname))
+
+	for _, host := range hosts {
+		if strings.ToLower(strings.TrimSpace(host)) == hostname {
+			return true
+		}
+	}
+
+	return false
 }

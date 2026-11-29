@@ -11,6 +11,10 @@ nav a{color:#dbe7ff;text-decoration:none;padding:10px;border-radius:6px}
 .active,nav a:hover{background:#ffffff18}
 .logout{margin-top:auto}
 .logout button{background:transparent;color:#dbe7ff;border:1px solid #ffffff35;padding:8px;border-radius:5px;cursor:pointer}
+.sidebar-footer{margin-top:auto;display:grid;gap:8px}
+.sidebar-footer .logout{margin-top:0}
+.user-link{display:block;color:#dbe7ff;text-decoration:none;padding:10px;border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-link:hover{background:#ffffff18}
 main{margin-left:235px;padding:34px 40px;width:calc(100% - 235px);max-width:1500px}
 header p{font-size:11px;letter-spacing:.08em;color:#6c7b91}
 h1{margin:5px 0 23px}
@@ -53,6 +57,8 @@ th{background:#f8fafc;color:#6c7b91;font-size:11px;text-transform:uppercase}
   .selection{display:block}
   .selection>*{display:block;margin:8px 0}
   table{min-width:700px}
+    .user-name{display:none}
+  .user-link{text-align:center;padding:10px 0}
 }
 .page-header {
   display: flex;
@@ -741,3 +747,6 @@ button.danger {
 .card:not(:has(table)) {
   padding: 24px;
 }
+
+.checkbox{display:flex;align-items:center;gap:8px}
+.form-card + .form-card{margin-top:16px}

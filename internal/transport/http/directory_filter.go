@@ -6,15 +6,14 @@ import (
 	"corporate-workspace/internal/domain"
 )
 
-// filterEntriesByDepartment keeps employees whose primary department is the
-// selected one or any of its descendants. An unknown id disables the filter.
-func filterEntriesByDepartment(
-	entries []domain.DirectoryEntry,
+// departmentSubtree returns the ids of the selected department and all of its
+// descendants. A nil map means "no filter" (unknown or empty selection).
+func departmentSubtree(
 	departments []domain.Department,
 	selectedID int,
-) ([]domain.DirectoryEntry, int) {
+) (map[int]bool, int) {
 	if selectedID <= 0 {
-		return entries, 0
+		return nil, 0
 	}
 
 	var selected *domain.Department
@@ -27,7 +26,7 @@ func filterEntriesByDepartment(
 	}
 
 	if selected == nil {
-		return entries, 0
+		return nil, 0
 	}
 
 	prefix := selected.Path + " → "
@@ -39,6 +38,19 @@ func filterEntriesByDepartment(
 		}
 	}
 
+	return allowed, selected.ID
+}
+
+func filterEntriesByDepartment(
+	entries []domain.DirectoryEntry,
+	departments []domain.Department,
+	selectedID int,
+) ([]domain.DirectoryEntry, int) {
+	allowed, id := departmentSubtree(departments, selectedID)
+	if allowed == nil {
+		return entries, 0
+	}
+
 	filtered := make([]domain.DirectoryEntry, 0, len(entries))
 
 	for _, entry := range entries {
@@ -47,5 +59,5 @@ func filterEntriesByDepartment(
 		}
 	}
 
-	return filtered, selected.ID
+	return filtered, id
 }
