@@ -99,7 +99,7 @@ func (s *ImportService) Apply(
 	}
 
 	report := ImportReport{Kind: importKindReport, FileName: batch.FileName}
-	expiresAt := s.now().Add(defaultInvitationTTL)
+	expiresAt := s.now().Add(defaultInvitationTTL).UTC()
 	tokens := make(map[int]string)
 	outcomeIndex := make(map[int]int)
 
