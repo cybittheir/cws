@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -207,7 +208,7 @@ WHERE e.user_id = ? AND e.company_id = ? AND e.status = 'active'
 
 func (s *Store) UpdateOwnContacts(
 	ctx context.Context,
-	userID, companyID, employeeID int,
+	userID, companyID, _ int,
 	update repository.ContactUpdate,
 ) (domain.DirectoryEntry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -235,6 +236,19 @@ WHERE id = ?
 
 	if changed != 1 {
 		return domain.DirectoryEntry{}, errors.New("user not found")
+	}
+
+	var employeeID int
+
+	err = tx.QueryRowContext(ctx, `
+SELECT id FROM employees WHERE user_id = ? AND company_id = ?
+`, userID, companyID).Scan(&employeeID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.DirectoryEntry{}, errors.New("version conflict or forbidden")
+	}
+
+	if err != nil {
+		return domain.DirectoryEntry{}, err
 	}
 
 	result, err = tx.ExecContext(ctx, `
