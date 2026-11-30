@@ -53,6 +53,25 @@
               placeholder="ivanpetrov">
           </label>
 
+                    <label>День рождения
+            <input
+              type="text"
+              name="birthday"
+              value="{{.User.BirthdayText}}"
+              placeholder="05.12.1990"
+              inputmode="numeric"
+              maxlength="10"
+              pattern="[0-3][0-9]\.[0-1][0-9]\.[0-9]{4}">
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              name="show_birthday"
+              {{if .User.ShowBirthday}}checked{{end}}>
+            Показывать коллегам, что у меня сегодня день рождения
+          </label>
+          
           {{if .MattermostEnabled}}
           <label>Mattermost
             <input

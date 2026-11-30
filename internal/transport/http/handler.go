@@ -571,12 +571,25 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	birthday, err := parseBirthday(r.FormValue("birthday"), time.Now())
+	if err != nil {
+		h.profileTemplate(
+			w, r,
+			"profile_edit.html",
+			msgProfileEditTitle,
+			msgInvalidBirthday,
+		)
+		return
+	}
+
 	update := repository.ContactUpdate{
 		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
 		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
 		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
 		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
 		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
+		Birthday:           birthday,
+		ShowBirthday:       r.FormValue("show_birthday") != "",
 		Version:            version,
 	}
 
@@ -608,6 +621,9 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		update,
 	)
 	if err != nil {
+		h.logger.Printf("update own contacts: user=%d company=%d: %v",
+			session.User.ID, session.ActiveCompanyID, err)
+
 		h.profileTemplate(
 			w, r,
 			"profile_edit.html",

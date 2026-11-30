@@ -220,11 +220,20 @@ func (s *Store) UpdateOwnContacts(
 	result, err := tx.ExecContext(ctx, `
 UPDATE users
 SET
-	mobile_phone = ?,
-	personal_email = ?,
-	telegram_username = ?
+    mobile_phone = ?,
+    personal_email = ?,
+    telegram_username = ?,
+    birthday = NULLIF(?, ''),
+    show_birthday = ?
 WHERE id = ?
-`, update.MobilePhone, update.PersonalEmail, update.TelegramUsername, userID)
+`,
+		update.MobilePhone,
+		update.PersonalEmail,
+		update.TelegramUsername,
+		update.Birthday,
+		update.ShowBirthday,
+		userID,
+	)
 	if err != nil {
 		return domain.DirectoryEntry{}, err
 	}

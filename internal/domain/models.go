@@ -27,6 +27,7 @@ type User struct {
 	PersonalEmail    string
 	TelegramUsername string
 	Birthday         string
+	ShowBirthday     bool
 	Memberships      []Membership
 }
 
@@ -66,6 +67,17 @@ type Employee struct {
 	DateHired           time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+// BirthdayText returns the birthday as ДД.ММ.ГГГГ for forms and pages.
+// It never includes anything but the stored date; empty when no date is set.
+func (u User) BirthdayText() string {
+	date, err := time.Parse("2006-01-02", u.Birthday)
+	if err != nil {
+		return ""
+	}
+
+	return date.Format("02.01.2006")
 }
 
 // FullName builds a display name from the user's personal profile.

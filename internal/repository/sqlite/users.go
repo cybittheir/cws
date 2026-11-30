@@ -53,7 +53,8 @@ SELECT
 	mobile_phone,
 	personal_email,
 	telegram_username,
-	coalesce(birthday, '') AS birthday
+	coalesce(birthday, '') AS birthday,
+	show_birthday
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -70,6 +71,7 @@ WHERE id = ? AND status = 'active'
 		&user.PersonalEmail,
 		&user.TelegramUsername,
 		&user.Birthday,
+		&user.ShowBirthday,
 	)
 	if err != nil {
 		return domain.User{}, err

@@ -44,6 +44,23 @@ type InvitationInfo struct {
 	FullName  string
 }
 
+// BirthdayRecord is a birthday that the person agreed to show to colleagues.
+type BirthdayRecord struct {
+	UserID    int
+	LastName  string
+	FirstName string
+	Month     int
+	Day       int
+}
+
+type ContactUpdate struct {
+	MobilePhone, PersonalEmail, TelegramUsername, MattermostUsername string
+	Birthday                                                         string // YYYY-MM-DD, пустая строка стирает дату
+	ShowPersonalEmail                                                bool
+	ShowBirthday                                                     bool
+	Version                                                          int
+}
+
 type Store interface {
 	Authenticate(context.Context, string, string) (domain.User, error)
 	UserByID(context.Context, int) (domain.User, error)
@@ -119,6 +136,8 @@ type Store interface {
 	CreatePosition(ctx context.Context, actorUserID, companyID int, name string) (int, error)
 	RenamePosition(ctx context.Context, actorUserID, companyID, positionID int, name string) error
 	DeletePosition(ctx context.Context, actorUserID, companyID, positionID int) error
+
+	Birthdays(ctx context.Context, companyID int) ([]BirthdayRecord, error)
 
 	CSRFToken(context.Context, string) (string, error)
 	Session(context.Context, string) (domain.SessionContext, error)
@@ -215,10 +234,4 @@ type Store interface {
 	) (int, error)
 
 	Close() error
-}
-
-type ContactUpdate struct {
-	MobilePhone, PersonalEmail, TelegramUsername, MattermostUsername string
-	ShowPersonalEmail                                                bool
-	Version                                                          int
 }
