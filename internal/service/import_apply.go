@@ -133,6 +133,11 @@ func (s *ImportService) Apply(
 			finish(importResultSkipped, "без изменений")
 
 			continue
+		case ImportActionDeferred:
+			report.Skipped++
+			finish(importResultSkipped, planned.Note)
+
+			continue
 		case ImportActionUpdate, ImportActionLink:
 			if !confirmed[planned.Line] {
 				report.Skipped++
@@ -140,6 +145,13 @@ func (s *ImportService) Apply(
 
 				continue
 			}
+		}
+
+		if current.Action == ImportActionDeferred {
+			report.Skipped++
+			finish(importResultSkipped, current.Note)
+
+			continue
 		}
 
 		if !sameImportRow(planned, current) {

@@ -18,8 +18,24 @@
         Обновить: <b>{{.Updates}}</b> ·
         Связать: <b>{{.Links}}</b> ·
         Без изменений: <b>{{.Skips}}</b> ·
+        Отложено: <b>{{.Deferred}}</b> ·
         Ошибок: <b>{{.Failures}}</b>
       </p>
+      {{end}}
+
+      {{if .ImportBatch.Plan.Deferred}}
+      <div class="notice error" role="alert">
+        В файле {{.ImportBatch.Plan.NewTotal}} новых сотрудников, но за один импорт создаётся не более {{.ImportBatch.Plan.MaxNew}}.
+        Будет создано {{.ImportBatch.Plan.Creates}}, остальные {{.ImportBatch.Plan.Deferred}} будут пропущены.
+        После применения загрузите тот же файл ещё раз: созданные сотрудники уже будут в системе, и лимит применится к оставшимся.
+      </div>
+      {{end}}
+
+      {{if .ImportBatch.Plan.NoSite}}
+      <div class="notice error" role="alert">
+        У организации не задан адрес сайта: новые сотрудники будут созданы, но приглашения не отправятся.
+        Попросите суперадминистратора указать адрес в разделе «Адрес и почта».
+      </div>
       {{end}}
 
       {{if .ImportBatch.Ignored}}

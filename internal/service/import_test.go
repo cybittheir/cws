@@ -64,6 +64,28 @@ type fakeImportStore struct {
 	positions   []domain.Position
 	departments []domain.Department
 	lookup      repository.ImportLookup
+	maxNew      int
+	noSite      bool
+}
+
+func (f *fakeImportStore) CompanySettings(_ context.Context, companyID int) (domain.CompanySettings, error) {
+	settings := domain.DefaultCompanySettings(companyID)
+
+	if f.maxNew > 0 {
+		settings.ImportMaxNew = f.maxNew
+	}
+
+	return settings, nil
+}
+
+func (f *fakeImportStore) CompanyHosts(_ context.Context, companyID int) ([]domain.CompanyHost, error) {
+	if f.noSite {
+		return nil, nil
+	}
+
+	return []domain.CompanyHost{
+		{Host: "cs.alpha.example", CompanyID: companyID, Kind: domain.HostKindApp},
+	}, nil
 }
 
 func (f *fakeImportStore) Accounts(context.Context, int) ([]domain.Account, error) {
@@ -384,5 +406,114 @@ func TestApplyImportNothingSelected(t *testing.T) {
 	}
 	if store.appliedBatch != "" {
 		t.Error("nothing must be written when nothing is selected")
+	}
+}
+
+func newLimitRecords() []ImportRecord {
+	return []ImportRecord{
+		{Line: 2, LastName: "Первый", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n1@alpha.example"},
+		{Line: 3, LastName: "Второй", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n2@alpha.example"},
+		{Line: 4, LastName: "Третий", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n3@alpha.example"},
+	}
+}
+
+func TestBuildImportPlanNewLimit(t *testing.T) {
+	store := &fakeImportStore{
+		positions: []domain.Position{{ID: 2, Name: "Аналитик"}},
+		maxNew:    2,
+	}
+
+	plan, err := NewImportService(store, nil).BuildPlan(
+		context.Background(), sessionWithRole(domain.RoleHR), newLimitRecords(),
+	)
+	if err != nil {
+		t.Fatalf("BuildPlan() = %v", err)
+	}
+
+	want := []ImportAction{ImportActionCreate, ImportActionCreate, ImportActionDeferred}
+	for i, action := range want {
+		if plan.Rows[i].Action != action {
+			t.Errorf("row %d: action = %s, want %s (%v)", i+1, plan.Rows[i].Action, action, plan.Rows[i].Errors)
+		}
+	}
+
+	if plan.Creates != 2 || plan.Deferred != 1 || plan.MaxNew != 2 || plan.NewTotal() != 3 || plan.Failures != 0 {
+		t.Errorf("counters: %+v", plan)
+	}
+
+	if !strings.Contains(plan.Rows[2].Note, "лимит") {
+		t.Errorf("deferred note = %q", plan.Rows[2].Note)
+	}
+}
+
+func TestBuildImportPlanNoSite(t *testing.T) {
+	ctx := context.Background()
+	actor := sessionWithRole(domain.RoleHR)
+	positions := []domain.Position{{ID: 2, Name: "Аналитик"}}
+
+	noSite := NewImportService(&fakeImportStore{positions: positions, noSite: true}, nil)
+
+	plan, err := noSite.BuildPlan(ctx, actor, newLimitRecords()[:1])
+	if err != nil || !plan.NoSite {
+		t.Fatalf("new employee without a site address must warn: %+v, %v", plan, err)
+	}
+
+	plan, err = noSite.BuildPlan(ctx, actor, nil)
+	if err != nil || plan.NoSite {
+		t.Fatalf("no new employees means no warning: %+v, %v", plan, err)
+	}
+
+	withSite := NewImportService(&fakeImportStore{positions: positions}, nil)
+
+	plan, err = withSite.BuildPlan(ctx, actor, newLimitRecords()[:1])
+	if err != nil || plan.NoSite {
+		t.Fatalf("site address is set, no warning expected: %+v, %v", plan, err)
+	}
+}
+
+func TestApplyImportRespectsLimitLoweredAfterPreview(t *testing.T) {
+	ctx := context.Background()
+	store, sender, svc := newApplyFixture()
+	actor := sessionWithRole(domain.RoleHR)
+
+	plan, err := svc.BuildPlan(ctx, actor, newLimitRecords()[:2])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if plan.Creates != 2 || plan.Deferred != 0 {
+		t.Fatalf("both rows must be creates at the default limit: %+v", plan)
+	}
+
+	id, err := svc.SaveBatch(ctx, actor, ImportBatch{Plan: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.maxNew = 1
+
+	report, _, err := svc.Apply(ctx, actor, id, nil)
+	if err != nil {
+		t.Fatalf("Apply() = %v", err)
+	}
+
+	if len(store.ops) != 1 || store.ops[0].WorkEmail != "n1@alpha.example" {
+		t.Fatalf("only the first new employee must be created: %+v", store.ops)
+	}
+
+	if len(sender.sent) != 1 || report.Created != 1 || report.Skipped != 1 {
+		t.Errorf("report: %+v invitations=%d", report, len(sender.sent))
+	}
+
+	var second ImportOutcome
+
+	for _, outcome := range report.Outcomes {
+		if outcome.Line == 3 {
+			second = outcome
+		}
+	}
+
+	if second.Result != importResultSkipped || !strings.Contains(second.Message, "лимит") {
+		t.Errorf("second row must be skipped by the limit: %+v", second)
 	}
 }

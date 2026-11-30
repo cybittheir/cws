@@ -20,14 +20,17 @@ const importBatchTTL = 30 * time.Minute
 type ImportAction string
 
 const (
-	ImportActionCreate ImportAction = "create"
-	ImportActionUpdate ImportAction = "update"
-	ImportActionLink   ImportAction = "link"
-	ImportActionSkip   ImportAction = "skip"
-	ImportActionError  ImportAction = "error"
-	importKindPlan                  = "plan"
-	importKindReport                = "report"
+	ImportActionCreate   ImportAction = "create"
+	ImportActionUpdate   ImportAction = "update"
+	ImportActionLink     ImportAction = "link"
+	ImportActionSkip     ImportAction = "skip"
+	ImportActionError    ImportAction = "error"
+	ImportActionDeferred ImportAction = "deferred"
+	importKindPlan                    = "plan"
+	importKindReport                  = "report"
 )
+
+const defaultImportMaxNew = 100
 
 func (a ImportAction) Label() string {
 	switch a {
@@ -39,6 +42,8 @@ func (a ImportAction) Label() string {
 		return "Связать с компанией"
 	case ImportActionSkip:
 		return "Без изменений"
+	case ImportActionDeferred:
+		return "Отложено (лимит)"
 	default:
 		return "Ошибка"
 	}
@@ -67,6 +72,9 @@ type ImportPlan struct {
 	Links    int
 	Skips    int
 	Failures int
+	Deferred int
+	MaxNew   int
+	NoSite   bool
 }
 
 type ImportBatch struct {
@@ -80,6 +88,12 @@ type ImportService struct {
 	store       repository.Store
 	invitations *InvitationService
 	now         func() time.Time
+}
+
+// NewTotal is the number of new employees in the file, including the ones
+// postponed because of the per-import limit.
+func (p ImportPlan) NewTotal() int {
+	return p.Creates + p.Deferred
 }
 
 func NewImportService(store repository.Store, invitations *InvitationService) *ImportService {
@@ -172,12 +186,29 @@ func (s *ImportService) BuildPlan(
 		return ImportPlan{}, err
 	}
 
-	plan := ImportPlan{Rows: make([]ImportRow, 0, len(records))}
+	settings, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return ImportPlan{}, err
+	}
+
+	maxNew := settings.ImportMaxNew
+	if maxNew < 1 {
+		maxNew = defaultImportMaxNew
+	}
+
+	plan := ImportPlan{Rows: make([]ImportRow, 0, len(records)), MaxNew: maxNew}
+
 	firstLine := make(map[string]int)
 
 	for _, record := range records {
 		row := planImportRow(env, role, record, firstLine)
-
+		if row.Action == ImportActionCreate && plan.Creates >= plan.MaxNew {
+			row.Action = ImportActionDeferred
+			row.Note = fmt.Sprintf(
+				"превышен лимит: за один импорт создаётся не более %d новых сотрудников",
+				plan.MaxNew,
+			)
+		}
 		switch row.Action {
 		case ImportActionCreate:
 			plan.Creates++
@@ -187,11 +218,28 @@ func (s *ImportService) BuildPlan(
 			plan.Links++
 		case ImportActionSkip:
 			plan.Skips++
+		case ImportActionDeferred:
+			plan.Deferred++
 		default:
 			plan.Failures++
 		}
 
 		plan.Rows = append(plan.Rows, row)
+	}
+
+	if plan.Creates > 0 {
+		hosts, err := s.store.CompanyHosts(ctx, companyID)
+		if err != nil {
+			return ImportPlan{}, err
+		}
+
+		plan.NoSite = true
+
+		for _, host := range hosts {
+			if host.Kind == domain.HostKindApp {
+				plan.NoSite = false
+			}
+		}
 	}
 
 	return plan, nil
