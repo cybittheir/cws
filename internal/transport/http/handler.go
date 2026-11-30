@@ -38,6 +38,9 @@ type Handler struct {
 	organizations *service.OrganizationService
 	imports       *service.ImportService
 	settings      *service.SettingsService
+	invitations   *service.InvitationService
+	loginLinks    *service.LoginLinkService
+	linkLimiter   *rateLimiter
 }
 
 type Page struct {
@@ -79,6 +82,10 @@ type Page struct {
 	ImportBatchID        string
 	ImportReport         *service.ImportReport
 	ImportReportID       string
+	LinkToken            string
+	LinkInvalid          bool
+	InviteName           string
+	InviteEmail          string
 	MattermostEnabled    bool
 	MattermostBaseURL    string
 }
@@ -117,6 +124,8 @@ func NewHandler(
 		hosts,
 	)
 
+	loginLinks := service.NewLoginLinkService(s, settings, hosts)
+
 	h := &Handler{
 		cfg:           c,
 		logger:        l,
@@ -128,6 +137,9 @@ func NewHandler(
 		organizations: service.NewOrganizationService(s),
 		imports:       service.NewImportService(s, invitations),
 		settings:      settings,
+		invitations:   invitations,
+		loginLinks:    loginLinks,
+		linkLimiter:   newRateLimiter(5, 10*time.Minute),
 	}
 
 	mux := http.NewServeMux()
@@ -135,6 +147,13 @@ func NewHandler(
 	mux.HandleFunc("GET /", h.home)
 	mux.HandleFunc("GET /login", h.loginPage)
 	mux.HandleFunc("POST /login", h.login)
+	mux.HandleFunc("POST /login/link", h.loginLinkRequest)
+	mux.HandleFunc("GET /login/link/{token}", h.loginLinkPage)
+	mux.HandleFunc("POST /login/link/{token}", h.loginLinkSubmit)
+	mux.HandleFunc("GET /invite/{token}", h.invitePage)
+	mux.HandleFunc("POST /invite/{token}", h.inviteSubmit)
+	mux.HandleFunc("GET /profile/password", h.auth(h.ownPasswordPage))
+	mux.HandleFunc("POST /profile/password", h.auth(h.csrf(h.ownPasswordSave)))
 	mux.HandleFunc("POST /logout", h.logout)
 
 	mux.HandleFunc("GET /super/login", h.superLoginPage)

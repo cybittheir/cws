@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="/static/styles.css">
+  <title>{{.Title}}</title>
+</head>
+<body class="login">
+  <main class="login-card">
+    <h1>Corporate Workspace</h1>
+    {{if .LinkInvalid}}
+    <div class="error" role="alert">Приглашение недействительно: оно уже использовано или срок его действия истёк. Запросите ссылку на странице входа.</div>
+    <p><a href="/login">Перейти ко входу</a></p>
+    {{else}}
+    <p>{{if .InviteName}}{{.InviteName}}, задайте{{else}}Задайте{{end}} пароль для входа. Логин: <b>{{.InviteEmail}}</b></p>
+    {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+    <form method="post" action="/invite/{{.LinkToken}}">
+      <label>Пароль
+        <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+      </label>
+      <label>Повторите пароль
+        <input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required>
+      </label>
+      <button class="primary" type="submit">Задать пароль и войти</button>
+    </form>
+    {{end}}
+  </main>
+</body>
+</html>

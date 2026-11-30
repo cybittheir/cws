@@ -24,7 +24,25 @@ var (
 	ErrPositionInUse           = errors.New("position in use")
 	ErrLoginEmailTaken         = errors.New("login email already in use")
 	ErrAccountNotInvited       = errors.New("account is not waiting for activation")
+	ErrLinkInvalid             = errors.New("link is invalid, expired or already used")
+	ErrLinkTooSoon             = errors.New("link was requested too recently")
+	ErrLoginTargetNotFound     = errors.New("login target not found")
 )
+
+type LoginTarget struct {
+	UserID           int
+	Email            string
+	FullName         string
+	UserStatus       string
+	MembershipActive bool
+}
+
+type InvitationInfo struct {
+	UserID    int
+	CompanyID int
+	Email     string
+	FullName  string
+}
 
 type Store interface {
 	Authenticate(context.Context, string, string) (domain.User, error)
@@ -172,6 +190,17 @@ type Store interface {
 	CompanyHosts(ctx context.Context, companyID int) ([]domain.CompanyHost, error)
 	// SetCompanyHost replaces the host of the given kind; an empty host removes it.
 	SetCompanyHost(ctx context.Context, companyID int, kind, host string) error
+
+	LoginTarget(ctx context.Context, email string, companyID int) (LoginTarget, error)
+	CreateLoginLink(ctx context.Context, userID, companyID int, tokenHash string, now, expiresAt time.Time, cooldown time.Duration) error
+	LoginLinkValid(ctx context.Context, tokenHash string, now time.Time) error
+	ConsumeLoginLink(ctx context.Context, tokenHash string, now time.Time) (userID, companyID int, err error)
+	ReissueInvitation(ctx context.Context, companyID, userID int, tokenHash string, now, expiresAt time.Time, cooldown time.Duration) error
+	PeekInvitation(ctx context.Context, tokenHash string, now time.Time) (InvitationInfo, error)
+	AcceptInvitation(ctx context.Context, tokenHash, passwordHash string, now time.Time) (userID, companyID int, err error)
+	MarkSessionViaLink(ctx context.Context, sessionToken string) error
+	SessionViaLink(ctx context.Context, sessionToken string) (bool, error)
+	SetOwnPassword(ctx context.Context, userID int, sessionToken, passwordHash string) error
 
 	// IsInitialized reports whether the database already contains at least one
 	// user or company. It is used to prevent repeated first-run initialization.

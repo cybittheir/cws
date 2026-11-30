@@ -11,6 +11,7 @@
     <h1>Corporate Workspace</h1>
     <p>Вход в корпоративное пространство</p>
     {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+    {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
     <form method="post" action="/login">
       <label>Email
         <input type="email" name="email" autocomplete="username" required>
@@ -19,6 +20,7 @@
         <input type="password" name="password" autocomplete="current-password" required>
       </label>
       <button class="primary" type="submit">Войти</button>
+      <button class="secondary" type="submit" formaction="/login/link" formnovalidate>Войти по ссылке на почту</button>
     </form>
     <p class="demo">Демо-доступ: admin@alpha.example / demo — две компании<br>ivan@alpha.example / demo — одна компания</p>
   </main>

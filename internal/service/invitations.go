@@ -132,7 +132,7 @@ func (s *InvitationService) CreateAndInvite(
 		return InviteResult{}, err
 	}
 
-	expiresAt := s.now().Add(s.ttl)
+	expiresAt := s.now().Add(s.ttl).UTC()
 
 	account, err := s.store.CreateInvitedAccount(
 		ctx,
