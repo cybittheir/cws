@@ -78,7 +78,7 @@ func (h *Handler) renderDepartmentList(
 	page.Notice = notice
 	page.Error = message
 
-	h.render(w, status, "departments.html", page)
+	h.render(w, r, status, "departments.html", page)
 }
 
 func (h *Handler) departmentNew(w http.ResponseWriter, r *http.Request) {
@@ -304,7 +304,7 @@ func (h *Handler) renderDepartmentForm(
 	page.SubmitLabel = submit
 	page.Error = message
 
-	h.render(w, status, "department_form.html", page)
+	h.render(w, r, status, "department_form.html", page)
 }
 
 func (h *Handler) findDepartment(

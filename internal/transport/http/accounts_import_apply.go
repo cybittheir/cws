@@ -76,7 +76,7 @@ func (h *Handler) accountImportApply(w http.ResponseWriter, r *http.Request) {
 	page.ImportReport = &report
 	page.Notice = "Отчёт не удалось сохранить для скачивания, сохраните эту страницу."
 
-	h.render(w, http.StatusOK, "account_import_report.html", page)
+	h.render(w, r, http.StatusOK, "account_import_report.html", page)
 }
 
 func importApplyMessage(err error) string {
@@ -128,7 +128,7 @@ func (h *Handler) accountImportReport(w http.ResponseWriter, r *http.Request) {
 	page.ImportReport = &report
 	page.ImportReportID = id
 
-	h.render(w, http.StatusOK, "account_import_report.html", page)
+	h.render(w, r, http.StatusOK, "account_import_report.html", page)
 }
 
 func (h *Handler) accountImportReportCSV(w http.ResponseWriter, r *http.Request) {

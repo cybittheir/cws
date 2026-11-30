@@ -58,7 +58,7 @@ func (h *Handler) startSession(w http.ResponseWriter, r *http.Request, userID, c
 func (h *Handler) loginLinkRequest(w http.ResponseWriter, r *http.Request) {
 	companyID, onCompanyHost := companyHostID(r)
 	if !onCompanyHost {
-		h.render(w, http.StatusBadRequest, "login.html", Page{
+		h.render(w, r, http.StatusBadRequest, "login.html", Page{
 			Title: "Вход",
 			Error: "Войти по ссылке можно только на адресе вашей организации.",
 		})
@@ -67,7 +67,7 @@ func (h *Handler) loginLinkRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !h.linkLimiter.Allow(clientIP(r), time.Now()) {
-		h.render(w, http.StatusTooManyRequests, "login.html", Page{
+		h.render(w, r, http.StatusTooManyRequests, "login.html", Page{
 			Title: "Вход",
 			Error: "Слишком много запросов. Попробуйте позже.",
 		})
@@ -88,7 +88,7 @@ func (h *Handler) loginLinkRequest(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	h.render(w, http.StatusOK, "login.html", Page{Title: "Вход", Notice: linkRequestNotice})
+	h.render(w, r, http.StatusOK, "login.html", Page{Title: "Вход", Notice: linkRequestNotice})
 }
 
 func (h *Handler) loginLinkPage(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +98,7 @@ func (h *Handler) loginLinkPage(w http.ResponseWriter, r *http.Request) {
 
 	err := h.loginLinks.Check(r.Context(), token)
 	if errors.Is(err, repository.ErrLinkInvalid) {
-		h.render(w, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
+		h.render(w, r, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
 
 		return
 	}
@@ -110,7 +110,7 @@ func (h *Handler) loginLinkPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "login_link.html", Page{Title: "Вход по ссылке", LinkToken: token})
+	h.render(w, r, http.StatusOK, "login_link.html", Page{Title: "Вход по ссылке", LinkToken: token})
 }
 
 func (h *Handler) loginLinkSubmit(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +118,7 @@ func (h *Handler) loginLinkSubmit(w http.ResponseWriter, r *http.Request) {
 
 	userID, companyID, err := h.loginLinks.Consume(r.Context(), r.PathValue("token"))
 	if errors.Is(err, repository.ErrLinkInvalid) {
-		h.render(w, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
+		h.render(w, r, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
 
 		return
 	}
@@ -131,7 +131,7 @@ func (h *Handler) loginLinkSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if hostCompanyID, ok := companyHostID(r); !ok || hostCompanyID != companyID {
-		h.render(w, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
+		h.render(w, r, http.StatusGone, "login_link.html", Page{Title: "Вход по ссылке", LinkInvalid: true})
 
 		return
 	}
@@ -161,7 +161,7 @@ func (h *Handler) invitePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "invite.html", Page{
+	h.render(w, r, http.StatusOK, "invite.html", Page{
 		Title:       "Приглашение",
 		LinkToken:   token,
 		InviteName:  info.FullName,
@@ -178,7 +178,7 @@ func (h *Handler) previewInvite(
 
 	hostCompanyID, onCompanyHost := companyHostID(r)
 	if errors.Is(err, repository.ErrLinkInvalid) || (err == nil && (!onCompanyHost || hostCompanyID != info.CompanyID)) {
-		h.render(w, http.StatusGone, "invite.html", Page{Title: "Приглашение", LinkInvalid: true})
+		h.render(w, r, http.StatusGone, "invite.html", Page{Title: "Приглашение", LinkInvalid: true})
 
 		return repository.InvitationInfo{}, false
 	}
@@ -208,7 +208,7 @@ func (h *Handler) inviteSubmit(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 	if password != r.FormValue("password_confirm") {
 		page.Error = "Пароли не совпадают."
-		h.render(w, http.StatusBadRequest, "invite.html", page)
+		h.render(w, r, http.StatusBadRequest, "invite.html", page)
 
 		return
 	}
@@ -218,11 +218,11 @@ func (h *Handler) inviteSubmit(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, service.ErrSelfPasswordInvalid):
 		page.Error = "Пароль должен быть не короче 8 символов и не длиннее 72 байт."
-		h.render(w, http.StatusBadRequest, "invite.html", page)
+		h.render(w, r, http.StatusBadRequest, "invite.html", page)
 
 		return
 	case errors.Is(err, repository.ErrLinkInvalid):
-		h.render(w, http.StatusGone, "invite.html", Page{Title: "Приглашение", LinkInvalid: true})
+		h.render(w, r, http.StatusGone, "invite.html", Page{Title: "Приглашение", LinkInvalid: true})
 
 		return
 	case err != nil:
@@ -257,7 +257,7 @@ func (h *Handler) ownPasswordPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.render(w, http.StatusOK, "own_password.html", page)
+	h.render(w, r, http.StatusOK, "own_password.html", page)
 }
 
 func (h *Handler) ownPasswordSave(w http.ResponseWriter, r *http.Request) {
@@ -279,7 +279,7 @@ func (h *Handler) ownPasswordSave(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 	if password != r.FormValue("password_confirm") {
 		page.Error = "Пароли не совпадают."
-		h.render(w, http.StatusBadRequest, "own_password.html", page)
+		h.render(w, r, http.StatusBadRequest, "own_password.html", page)
 
 		return
 	}
@@ -289,7 +289,7 @@ func (h *Handler) ownPasswordSave(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, service.ErrSelfPasswordInvalid):
 		page.Error = "Пароль должен быть не короче 8 символов и не длиннее 72 байт."
-		h.render(w, http.StatusBadRequest, "own_password.html", page)
+		h.render(w, r, http.StatusBadRequest, "own_password.html", page)
 
 		return
 	case err != nil:

@@ -314,7 +314,7 @@ func (h *Handler) renderOrganizationAdmins(
 		w.Header().Set("Cache-Control", "no-store")
 	}
 
-	h.render(w, status, "organization_admins.html", Page{
+	h.render(w, r, status, "organization_admins.html", Page{
 		Title:             "Администратор организации",
 		ActivePage:        "management",
 		User:              session.User,

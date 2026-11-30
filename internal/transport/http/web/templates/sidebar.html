@@ -30,10 +30,16 @@
       <noscript><button class="secondary" type="submit">Выбрать</button></noscript>
     </form>
   </div>
-  {{else}}
+    {{else}}
   {{range .User.Memberships}}
   {{if .Active}}<div class="company-name">{{.CompanyName}}</div>{{end}}
   {{end}}
+  {{end}}
+
+  {{if .LinkLogin}}
+  <div class="sidebar-note">
+    Вы вошли по ссылке. <a href="/profile/password">Задайте пароль</a>
+  </div>
   {{end}}
 
   <nav>
@@ -47,7 +53,14 @@
     <a href="/management" {{if eq .ActivePage "management"}}class="active"{{end}}>Управление</a>
     {{end}}
   </nav>
-
+  {{range .Widgets}}
+  <section class="widget">
+    <small>{{.Title}}</small>
+    <ul>
+      {{range .Items}}<li>{{.}}</li>{{end}}
+    </ul>
+  </section>
+  {{end}}
   <div class="sidebar-footer">
     <a class="user-link {{if eq .ActivePage "profile"}}active{{end}}" href="/profile" title="{{.User.ShortName}}">◉ <span class="user-name">{{.User.ShortName}}</span></a>
 

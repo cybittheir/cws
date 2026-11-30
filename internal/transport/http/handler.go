@@ -86,6 +86,8 @@ type Page struct {
 	LinkInvalid          bool
 	InviteName           string
 	InviteEmail          string
+	LinkLogin            bool
+	Widgets              []SidebarWidget
 	MattermostEnabled    bool
 	MattermostBaseURL    string
 }
@@ -238,8 +240,8 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (h *Handler) loginPage(w http.ResponseWriter, _ *http.Request) {
-	h.render(w, http.StatusOK, "login.html", Page{Title: "Вход"})
+func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, http.StatusOK, "login.html", Page{Title: "Вход"})
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +250,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	u, err := h.store.Authenticate(r.Context(), email, password)
 	if err != nil {
-		h.render(w, http.StatusUnauthorized, "login.html", Page{
+		h.render(w, r, http.StatusUnauthorized, "login.html", Page{
 			Title: "Вход",
 			Error: "Неверный email или пароль.",
 		})
@@ -261,7 +263,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if activeCompanyID == 0 {
-		h.render(w, http.StatusUnauthorized, "login.html", Page{
+		h.render(w, r, http.StatusUnauthorized, "login.html", Page{
 			Title: "Вход",
 			Error: "Неверный email или пароль.",
 		})
@@ -424,7 +426,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 
 	groups := groupDirectoryEntries(entries, departments)
 
-	h.render(w, http.StatusOK, "directory.html", Page{
+	h.render(w, r, http.StatusOK, "directory.html", Page{
 		Title:             msgDirectoryTitle,
 		ActivePage:        "directory",
 		User:              session.User,
@@ -506,7 +508,7 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 		notice = msgContactsSaved
 	}
 
-	h.render(w, http.StatusOK, "profile.html", Page{
+	h.render(w, r, http.StatusOK, "profile.html", Page{
 		Title:             msgProfileTitle,
 		ActivePage:        "profile",
 		User:              session.User,
@@ -541,7 +543,7 @@ func (h *Handler) profileTemplate(
 		return
 	}
 
-	h.render(w, http.StatusOK, name, Page{
+	h.render(w, r, http.StatusOK, name, Page{
 		Title:             title,
 		ActivePage:        "profile",
 		User:              session.User,
@@ -666,7 +668,7 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "accounts.html", Page{
+	h.render(w, r, http.StatusOK, "accounts.html", Page{
 		Title:             msgAccountsTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -689,7 +691,7 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "management.html", Page{
+	h.render(w, r, http.StatusOK, "management.html", Page{
 		Title:                msgManagementTitle,
 		ActivePage:           "management",
 		User:                 session.User,
@@ -721,7 +723,7 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 
 	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
 
-	h.render(w, http.StatusOK, "account_form.html", Page{
+	h.render(w, r, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountNewTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -755,7 +757,7 @@ func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
 
 	account := &domain.Account{Active: true, Role: domain.RoleEmployee}
 
-	h.render(w, http.StatusOK, "account_link.html", Page{
+	h.render(w, r, http.StatusOK, "account_link.html", Page{
 		Title:             msgAccountLinkTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -836,7 +838,7 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		notice = msgAccountUpdated
 	}
 
-	h.render(w, http.StatusOK, "account_form.html", Page{
+	h.render(w, r, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountEditTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -889,7 +891,7 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "account_password.html", Page{
+	h.render(w, r, http.StatusOK, "account_password.html", Page{
 		Title:             msgAccountCreatedTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -980,7 +982,7 @@ func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "account_password.html", Page{
+	h.render(w, r, http.StatusOK, "account_password.html", Page{
 		Title:             msgPasswordResetTitle,
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -1135,7 +1137,7 @@ func (h *Handler) accountFormError(
 		account = &domain.Account{Active: true, Role: domain.RoleEmployee}
 	}
 
-	h.render(w, http.StatusBadRequest, "account_form.html", Page{
+	h.render(w, r, http.StatusBadRequest, "account_form.html", Page{
 		Title:             "Учётная запись",
 		ActivePage:        "accounts",
 		User:              session.User,
@@ -1172,9 +1174,11 @@ func (h *Handler) currentUser(r *http.Request) domain.SessionContext {
 	return r.Context().Value(userKey{}).(domain.SessionContext)
 }
 
-func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page) {
+func (h *Handler) render(w http.ResponseWriter, r *http.Request, status int, name string, p Page) {
+	h.fillChrome(r, &p)
+
 	if (name == "account_form.html" || name == "account_link.html") && p.Positions == nil {
-		positions, err := h.store.Positions(context.Background(), p.ActiveCompanyID)
+		positions, err := h.store.Positions(r.Context(), p.ActiveCompanyID)
 		if err != nil {
 			h.logger.Printf("load positions for %s: %v", name, err)
 		} else {
@@ -1187,6 +1191,33 @@ func (h *Handler) render(w http.ResponseWriter, status int, name string, p Page)
 
 	if err := h.t.ExecuteTemplate(w, name, p); err != nil {
 		h.logger.Printf("template: %v", err)
+	}
+}
+
+// fillChrome adds what the sidebar needs on every signed-in page: the user,
+// permissions, CSRF token, the "signed in by link" note and the widgets.
+// Pages outside a user session (login, super admin) are left untouched.
+func (h *Handler) fillChrome(r *http.Request, p *Page) {
+	session, ok := r.Context().Value(userKey{}).(domain.SessionContext)
+	if !ok {
+		return
+	}
+
+	if p.User.ID == 0 {
+		p.User = session.User
+		p.ActiveCompanyID = session.ActiveCompanyID
+	}
+
+	if p.CSRFToken == "" {
+		p.CSRFToken = h.csrfToken(r)
+	}
+
+	p.CanManage = p.CanManage || h.canManage(session)
+	p.CanManageAccounts = p.CanManageAccounts || h.canManageAccounts(session)
+	p.Widgets = h.sidebarWidgets(r.Context(), session)
+
+	if c, err := r.Cookie("cw_session"); err == nil {
+		p.LinkLogin, _ = h.store.SessionViaLink(r.Context(), c.Value)
 	}
 }
 
@@ -1306,7 +1337,7 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "organizations.html", Page{
+	h.render(w, r, http.StatusOK, "organizations.html", Page{
 		Title:             msgOrganizationsTitle,
 		ActivePage:        "management",
 		User:              session.User,
@@ -1329,7 +1360,7 @@ func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "organization_form.html", Page{
+	h.render(w, r, http.StatusOK, "organization_form.html", Page{
 		Title:             msgOrganizationNewTitle,
 		ActivePage:        "management",
 		User:              session.User,
@@ -1427,7 +1458,7 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, http.StatusOK, "organization_form.html", Page{
+	h.render(w, r, http.StatusOK, "organization_form.html", Page{
 		Title:             msgOrganizationEditTitle,
 		ActivePage:        "management",
 		User:              session.User,
@@ -1505,7 +1536,7 @@ func (h *Handler) organizationFormError(
 		c = &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"}
 	}
 
-	h.render(w, http.StatusBadRequest, "organization_form.html", Page{
+	h.render(w, r, http.StatusBadRequest, "organization_form.html", Page{
 		Title:             "Организация",
 		ActivePage:        "management",
 		User:              session.User,

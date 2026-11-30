@@ -750,3 +750,7 @@ button.danger {
 
 .checkbox{display:flex;align-items:center;gap:8px}
 .form-card + .form-card{margin-top:16px}
+.sidebar-note { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: rgba(255, 193, 7, 0.15); }
+.widget { margin: 12px 0; font-size: 13px; }
+.widget small { display: block; opacity: 0.7; margin-bottom: 4px; }
+.widget ul { margin: 0; padding-left: 16px; }

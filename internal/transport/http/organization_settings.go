@@ -73,7 +73,7 @@ func (h *Handler) renderOrganizationSettings(
 	view *organizationSettingsView,
 	message, notice string,
 ) {
-	h.render(w, status, "organization_settings.html", Page{
+	h.render(w, r, status, "organization_settings.html", Page{
 		Title:         "Адрес и почта: " + view.Company.Name,
 		ActivePage:    "management",
 		User:          session.User,

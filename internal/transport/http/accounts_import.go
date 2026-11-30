@@ -52,7 +52,7 @@ func (h *Handler) renderImportUpload(
 	page := h.importPage(r, session, msgImportTitle)
 	page.Error = message
 
-	h.render(w, status, "account_import.html", page)
+	h.render(w, r, status, "account_import.html", page)
 }
 
 func (h *Handler) accountImportPage(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +172,7 @@ func (h *Handler) renderImportPreview(
 	page.ImportBatchID = id
 	page.Error = message
 
-	h.render(w, status, "account_import_preview.html", page)
+	h.render(w, r, status, "account_import_preview.html", page)
 }
 
 func (h *Handler) accountImportPreview(w http.ResponseWriter, r *http.Request) {

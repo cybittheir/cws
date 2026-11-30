@@ -18,7 +18,7 @@ func (p Page) IsSuperAdmin() bool {
 }
 
 func (h *Handler) superLoginPage(w http.ResponseWriter, r *http.Request) {
-	h.render(w, http.StatusOK, "super_login.html", Page{
+	h.render(w, r, http.StatusOK, "super_login.html", Page{
 		Title: "Вход суперадминистратора",
 	})
 }
@@ -29,7 +29,7 @@ func (h *Handler) superLogin(w http.ResponseWriter, r *http.Request) {
 
 	admin, err := h.store.AuthenticateSuperAdmin(r.Context(), username, password)
 	if err != nil {
-		h.render(w, http.StatusUnauthorized, "super_login.html", Page{
+		h.render(w, r, http.StatusUnauthorized, "super_login.html", Page{
 			Title: "Вход суперадминистратора",
 			Error: "Неверное имя пользователя или пароль.",
 		})

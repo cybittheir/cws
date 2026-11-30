@@ -80,7 +80,7 @@ func (h *Handler) renderPositionList(
 	page.Notice = notice
 	page.Error = message
 
-	h.render(w, status, "positions.html", page)
+	h.render(w, r, status, "positions.html", page)
 }
 
 func (h *Handler) renderPositionForm(
@@ -98,7 +98,7 @@ func (h *Handler) renderPositionForm(
 	page.SubmitLabel = submit
 	page.Error = message
 
-	h.render(w, status, "position_form.html", page)
+	h.render(w, r, status, "position_form.html", page)
 }
 
 func (h *Handler) positionNew(w http.ResponseWriter, r *http.Request) {
