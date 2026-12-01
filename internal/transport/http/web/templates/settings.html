@@ -1,0 +1,56 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+  {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>МОИ НАСТРОЙКИ</p>
+          <h1>Настройки</h1>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <form class="form-card" method="post" action="/settings">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <fieldset class="theme-picker">
+            <legend>Тема оформления</legend>
+            {{range .Themes}}
+            <label class="theme-option">
+              <input type="radio" name="theme" value="{{.Code}}" required
+                {{if eq .Code $.User.Theme}}checked{{end}}>
+              <span class="theme-swatch" data-theme="{{.Code}}"><i></i><i></i></span>
+              <span>{{.Title}}</span>
+            </label>
+            {{end}}
+          </fieldset>
+
+          <label>
+            <input type="checkbox" name="calendar_digest"
+              {{if .User.CalendarDigest}}checked{{end}}>
+            Получать рассылку календаря
+          </label>
+
+          <div class="management-actions">
+            <button class="button" type="submit">Сохранить</button>
+            <a class="button secondary" href="/profile">Отмена</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

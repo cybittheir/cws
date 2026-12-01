@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -300,4 +301,38 @@ func (h *Handler) ownPasswordSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/directory", http.StatusSeeOther)
+}
+
+func (h *Handler) accountInvite(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	targetUserID, err := accountIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	result, err := h.invitations.Resend(r.Context(), session, targetUserID)
+
+	outcome := "sent"
+
+	switch {
+	case errors.Is(err, repository.ErrLinkTooSoon):
+		outcome = "toosoon"
+	case err != nil:
+		h.accountError(w, err)
+		return
+	case result.SendError != nil:
+		h.logger.Printf("resend invitation: user=%d: %v", targetUserID, result.SendError)
+
+		outcome = "failed"
+	case result.Reactivated:
+		outcome = "reactivated"
+	}
+
+	http.Redirect(
+		w, r,
+		"/accounts/"+strconv.Itoa(targetUserID)+"/edit?invite="+outcome,
+		http.StatusSeeOther,
+	)
 }

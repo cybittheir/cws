@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS company_phonebook (
+	company_id INTEGER PRIMARY KEY REFERENCES companies(id),
+	token TEXT NOT NULL,
+	updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

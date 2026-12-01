@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -16,7 +17,7 @@ import (
 	"corporate-workspace/internal/repository"
 )
 
-const defaultInvitationTTL = 7 * 24 * time.Hour
+const defaultInvitationTTL = 1 * 24 * time.Hour
 
 // Invitation is what a sender needs to deliver an invitation message.
 type Invitation struct {
@@ -34,6 +35,15 @@ type Invitation struct {
 // real e-mail or messenger implementation in a later stage.
 type InvitationSender interface {
 	Send(context.Context, Invitation) error
+}
+
+// loginLinkRequester is what Resend needs from LoginLinkService.
+type loginLinkRequester interface {
+	Request(ctx context.Context, companyID int, email string) error
+}
+
+func (s *InvitationService) UseLoginLinks(links loginLinkRequester) {
+	s.links = links
 }
 
 // LogInvitationSender is an emulation: it only writes to the log. The link
@@ -77,6 +87,7 @@ type InvitationService struct {
 	urls     BaseURLResolver
 	ttl      time.Duration
 	now      func() time.Time
+	links    loginLinkRequester
 }
 
 func NewInvitationService(
@@ -95,18 +106,29 @@ func NewInvitationService(
 }
 
 type InviteResult struct {
-	Account   domain.Account
-	Sent      bool
-	SendError error
+	Account     domain.Account
+	Sent        bool
+	SendError   error
+	Reactivated bool
 }
 
-// CreateAndInvite creates one passwordless employee (role "employee", inactive
-// until the invitation is delivered) and sends the invitation. A delivery
-// failure is reported in the result; the account stays inactive.
+// CreateAndInvite creates an invited account and sends the invitation at once.
 func (s *InvitationService) CreateAndInvite(
 	ctx context.Context,
 	actor domain.SessionContext,
 	input domain.AccountInput,
+) (InviteResult, error) {
+	return s.Create(ctx, actor, input, true)
+}
+
+// Create creates one passwordless employee (role "employee", inactive until
+// the invitation is delivered). With sendNow=false nothing is sent and the
+// account stays inactive; send the invitation later with Resend.
+func (s *InvitationService) Create(
+	ctx context.Context,
+	actor domain.SessionContext,
+	input domain.AccountInput,
+	sendNow bool,
 ) (InviteResult, error) {
 	role, ok := effectiveRole(actor)
 	if !ok || !access.CanCreateAccounts(role) || !access.CanAssignRole(role, domain.RoleEmployee) {
@@ -118,6 +140,10 @@ func (s *InvitationService) CreateAndInvite(
 	input.Password = ""
 	input.WorkEmail = strings.ToLower(strings.TrimSpace(input.WorkEmail))
 	input.Email = input.WorkEmail
+
+	if input.Email == "" {
+		input.Email = input.WorkEmail
+	}
 
 	if err := validateAccountInput(&input, true); err != nil {
 		return InviteResult{}, err
@@ -144,6 +170,10 @@ func (s *InvitationService) CreateAndInvite(
 	)
 	if err != nil {
 		return InviteResult{}, err
+	}
+
+	if !sendNow {
+		return InviteResult{Account: account}, nil
 	}
 
 	sendErr := s.Deliver(ctx, actor, account, token, expiresAt)
@@ -189,6 +219,76 @@ func (s *InvitationService) Deliver(
 		actor.ActiveCompanyID,
 		account.UserID,
 	)
+}
+
+// Resend issues a fresh invitation for an account that has not accepted one
+// yet and delivers it. Successful delivery activates the account.
+func (s *InvitationService) Resend(
+	ctx context.Context,
+	actor domain.SessionContext,
+	userID int,
+) (InviteResult, error) {
+	role, ok := effectiveRole(actor)
+	if !ok || !access.CanCreateAccounts(role) {
+		return InviteResult{}, ErrAccountForbidden
+	}
+
+	account, err := s.store.Account(ctx, actor.ActiveCompanyID, userID)
+	if err != nil {
+		return InviteResult{}, err
+	}
+
+	if !access.CanAssignRole(role, account.Role) {
+		return InviteResult{}, ErrAccountForbidden
+	}
+
+	token, hash, err := newInvitationToken()
+	if err != nil {
+		return InviteResult{}, err
+	}
+
+	now := s.now().UTC()
+	expiresAt := now.Add(s.ttl)
+
+	err = s.store.ReissueInvitation(
+		ctx, actor.ActiveCompanyID, userID, hash, now, expiresAt, loginLinkCooldown,
+	)
+	if errors.Is(err, repository.ErrAccountNotInvited) {
+		return s.reactivate(ctx, actor, account)
+	}
+
+	if err != nil {
+		return InviteResult{}, err
+	}
+
+	sendErr := s.Deliver(ctx, actor, account, token, expiresAt)
+
+	return InviteResult{Account: account, Sent: sendErr == nil, SendError: sendErr}, nil
+}
+
+// reactivate handles accounts that already have a password: it turns the
+// membership back on and mails a login link. The password is not touched.
+func (s *InvitationService) reactivate(
+	ctx context.Context,
+	actor domain.SessionContext,
+	account domain.Account,
+) (InviteResult, error) {
+	if s.links == nil {
+		return InviteResult{}, errors.New("login links are not configured")
+	}
+
+	if err := s.store.ReactivateAccount(ctx, actor.User.ID, actor.ActiveCompanyID, account.UserID); err != nil {
+		return InviteResult{}, err
+	}
+
+	sendErr := s.links.Request(ctx, actor.ActiveCompanyID, account.Email)
+
+	return InviteResult{
+		Account:     account,
+		Sent:        sendErr == nil,
+		SendError:   sendErr,
+		Reactivated: true,
+	}, nil
 }
 
 func newInvitationToken() (token, hash string, err error) {

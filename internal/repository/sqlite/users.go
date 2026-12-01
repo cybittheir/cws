@@ -54,7 +54,8 @@ SELECT
 	personal_email,
 	telegram_username,
 	coalesce(birthday, '') AS birthday,
-	show_birthday
+	show_birthday,
+    calendar_digest
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -72,6 +73,7 @@ WHERE id = ? AND status = 'active'
 		&user.TelegramUsername,
 		&user.Birthday,
 		&user.ShowBirthday,
+		&user.CalendarDigest,
 	)
 	if err != nil {
 		return domain.User{}, err
@@ -289,4 +291,18 @@ AND work_email <> ''
 	}
 
 	return result, rows.Err()
+}
+
+func (s *Store) UpdateUserSettings(
+	ctx context.Context,
+	userID int,
+	theme string,
+	calendarDigest bool,
+) error {
+	_, err := s.db.ExecContext(ctx, `
+UPDATE users SET theme = ?, calendar_digest = ?
+WHERE id = ?
+`, theme, calendarDigest, userID)
+
+	return err
 }

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -194,6 +195,60 @@ INSERT INTO audit_logs (
 	actor_user_id, company_id, action, entity_type, entity_id, details
 )
 VALUES (?, ?, 'account.invitation_delivered', 'user', ?, 'activated after invitation delivery')
+`, actor, companyID, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func (s *Store) ReactivateAccount(
+	ctx context.Context,
+	actorUserID, companyID, userID int,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `
+UPDATE company_memberships
+SET status = 'active'
+WHERE company_id = ? AND user_id = ? AND status = 'inactive'
+  AND EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')
+`, companyID, userID, userID)
+	if err != nil {
+		return err
+	}
+
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if changed != 1 {
+		return errors.New("account is not an inactive existing user")
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+UPDATE employees
+SET status = 'active', updated_at = CURRENT_TIMESTAMP, version = version + 1
+WHERE company_id = ? AND user_id = ?
+`, companyID, userID); err != nil {
+		return err
+	}
+
+	var actor any
+	if actorUserID > 0 {
+		actor = actorUserID
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+INSERT INTO audit_logs (
+	actor_user_id, company_id, action, entity_type, entity_id, details
+)
+VALUES (?, ?, 'account.reactivated', 'user', ?, 'reactivated with a login link')
 `, actor, companyID, userID); err != nil {
 		return err
 	}

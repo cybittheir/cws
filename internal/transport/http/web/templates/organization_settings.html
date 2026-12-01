@@ -101,6 +101,40 @@
           <button class="secondary" type="submit">Отправить</button>
         </div>
       </form>
+
+            <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <h2>Телефонный справочник</h2>
+
+        {{if .YealinkURL}}
+        <label>Yealink
+          <input type="text" readonly value="{{.YealinkURL}}">
+        </label>
+
+        <label>Fanvil
+          <input type="text" readonly value="{{.FanvilURL}}">
+        </label>
+
+        <p class="hint">
+          В справочник попадают активные сотрудники из справочника с внутренним номером
+          (фамилия и инициалы). Ссылку укажите в разделе удалённого справочника телефона.
+          Ссылка работает без входа, поэтому не публикуйте её.
+        </p>
+        {{else if .PhonebookToken}}
+        <p class="hint">Справочник включён, но не задан адрес сайта: ссылки собрать нельзя.</p>
+        {{else}}
+        <p class="hint">Справочник выключен: ссылки не работают.</p>
+        {{end}}
+
+        <div class="form-actions">
+          <button class="primary" type="submit" name="action" value="generate">
+            {{if .PhonebookToken}}Перевыпустить ссылки{{else}}Включить справочник{{end}}
+          </button>
+          {{if .PhonebookToken}}
+          <button class="secondary" type="submit" name="action" value="disable">Выключить</button>
+          {{end}}
+        </div>
+      </form>
       {{end}}
     </main>
   </div>

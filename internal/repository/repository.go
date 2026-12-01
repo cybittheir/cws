@@ -73,12 +73,20 @@ type Store interface {
 	UpdateSessionCompany(context.Context, string, int) error
 	//	DeleteExpiredSessions(context.Context, ...any) error
 	DeleteExpiredSessions(context.Context) error
+	// UpdateUserSettings saves personal UI settings of a user.
+	UpdateUserSettings(ctx context.Context, userID int, theme string, calendarDigest bool) error
 
 	Directory(
 		context.Context,
 		int,
 		string,
 	) ([]domain.DirectoryEntry, []domain.Department, int, int, error)
+
+	// PhonebookToken returns the remote phonebook token of a company,
+	// or "" when the phonebook is disabled.
+	PhonebookToken(ctx context.Context, companyID int) (string, error)
+	// SetPhonebookToken stores a token; an empty token disables the phonebook.
+	SetPhonebookToken(ctx context.Context, companyID int, token string) error
 
 	Employee(context.Context, int, int) (domain.DirectoryEntry, error)
 	EmployeeByUser(context.Context, int, int) (domain.DirectoryEntry, error)
@@ -191,6 +199,9 @@ type Store interface {
 	// ActivateInvitedAccount activates the membership and employee card after
 	// the invitation was delivered.
 	ActivateInvitedAccount(ctx context.Context, actorUserID, companyID, userID int) error
+	// ReactivateAccount turns an inactive membership of an existing user
+	// (one who already has a password) back on.
+	ReactivateAccount(ctx context.Context, actorUserID, companyID, userID int) error
 
 	ImportLookup(ctx context.Context, companyID int, emails []string) (ImportLookup, error)
 	SaveImportBatch(ctx context.Context, id string, companyID, actorUserID int, payload []byte, expiresAt time.Time) error

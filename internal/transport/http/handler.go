@@ -87,6 +87,7 @@ type Page struct {
 	InviteName           string
 	InviteEmail          string
 	LinkLogin            bool
+	Themes               []domain.Theme
 	Widgets              []SidebarWidget
 	MattermostEnabled    bool
 	MattermostBaseURL    string
@@ -128,6 +129,8 @@ func NewHandler(
 
 	loginLinks := service.NewLoginLinkService(s, settings, hosts)
 
+	invitations.UseLoginLinks(loginLinks)
+
 	h := &Handler{
 		cfg:           c,
 		logger:        l,
@@ -157,6 +160,8 @@ func NewHandler(
 	mux.HandleFunc("GET /profile/password", h.auth(h.ownPasswordPage))
 	mux.HandleFunc("POST /profile/password", h.auth(h.csrf(h.ownPasswordSave)))
 	mux.HandleFunc("POST /logout", h.logout)
+	mux.HandleFunc("GET /phonebook/yealink.xml", h.phonebookFile("yealink"))
+	mux.HandleFunc("GET /phonebook/fanvil.xml", h.phonebookFile("fanvil"))
 
 	mux.HandleFunc("GET /super/login", h.superLoginPage)
 	mux.HandleFunc("POST /super/login", h.superLogin)
@@ -176,6 +181,7 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/settings/host", h.authManagement(h.csrf(h.organizationHostSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/mail", h.authManagement(h.csrf(h.organizationMailSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/phonebook", h.authManagement(h.csrf(h.organizationPhonebook)))
 
 	mux.HandleFunc("GET /management/departments", h.auth(h.departmentsList))
 	mux.HandleFunc("GET /management/departments/new", h.auth(h.departmentNew))
@@ -196,6 +202,8 @@ func NewHandler(
 	mux.HandleFunc("GET /profile", h.auth(h.profile))
 	mux.HandleFunc("GET /profile/edit", h.auth(h.edit))
 	mux.HandleFunc("POST /profile/edit", h.auth(h.csrf(h.update)))
+	mux.HandleFunc("GET /settings", h.auth(h.settingsPage))
+	mux.HandleFunc("POST /settings", h.auth(h.csrf(h.settingsSave)))
 
 	mux.HandleFunc("GET /accounts", h.auth(h.accountsList))
 	mux.HandleFunc("GET /accounts/new", h.auth(h.accountNew))
@@ -206,6 +214,7 @@ func NewHandler(
 	mux.HandleFunc("POST /accounts/{id}/edit", h.auth(h.csrf(h.accountUpdate)))
 	mux.HandleFunc("POST /accounts/{id}/reset-password", h.auth(h.csrf(h.accountResetPassword)))
 	mux.HandleFunc("POST /accounts/{id}/deactivate", h.auth(h.csrf(h.accountDeactivate)))
+	mux.HandleFunc("POST /accounts/{id}/invite", h.auth(h.csrf(h.accountInvite)))
 	mux.HandleFunc("GET /accounts/export.csv", h.auth(h.accountsExport))
 	mux.HandleFunc("GET /accounts/import", h.auth(h.accountImportPage))
 	mux.HandleFunc("POST /accounts/import", h.auth(limitBody(importUploadLimit, h.csrf(h.accountImportUpload))))
@@ -849,9 +858,29 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	notice := ""
+	notice, problem := "", ""
 	if r.URL.Query().Get("updated") == "1" {
 		notice = msgAccountUpdated
+	}
+
+	switch r.URL.Query().Get("created") {
+	case "sent":
+		notice = msgInvitationSent
+	case "saved":
+		notice = msgAccountCreatedNoInvite
+	case "failed":
+		problem = msgInvitationSendFailed
+	}
+
+	switch r.URL.Query().Get("invite") {
+	case "sent":
+		notice = msgInvitationResent
+	case "reactivated":
+		notice = msgInvitationReactivated
+	case "toosoon":
+		problem = msgInvitationTooSoon
+	case "failed":
+		problem = msgInvitationResendFailed
 	}
 
 	h.render(w, r, http.StatusOK, "account_form.html", Page{
@@ -865,6 +894,7 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		FormAction:        "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
 		SubmitLabel:       msgAccountUpdateSubmit,
 		Notice:            notice,
+		Error:             problem,
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
@@ -896,7 +926,12 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	account, temporaryPassword, err := h.accounts.Create(r.Context(), session, input)
+	result, err := h.invitations.Create(
+		r.Context(),
+		session,
+		input,
+		r.FormValue("send_invitation") != "",
+	)
 	if err != nil {
 		h.accountFormError(
 			w, r, session, nil,
@@ -907,18 +942,22 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, r, http.StatusOK, "account_password.html", Page{
-		Title:             msgAccountCreatedTitle,
-		ActivePage:        "accounts",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		Account:           &account,
-		Notice:            msgAccountCreated,
-		TemporaryPassword: temporaryPassword,
-		CSRFToken:         h.csrfToken(r),
-		CanManageAccounts: h.canManageAccounts(session),
-		CanManage:         h.canManage(session),
-	})
+	outcome := "saved"
+
+	switch {
+	case result.SendError != nil:
+		h.logger.Printf("send invitation: user=%d: %v", result.Account.UserID, result.SendError)
+
+		outcome = "failed"
+	case result.Sent:
+		outcome = "sent"
+	}
+
+	http.Redirect(
+		w, r,
+		"/accounts/"+strconv.Itoa(result.Account.UserID)+"/edit?created="+outcome,
+		http.StatusSeeOther,
+	)
 }
 
 func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
@@ -1192,6 +1231,7 @@ func (h *Handler) currentUser(r *http.Request) domain.SessionContext {
 
 func (h *Handler) render(w http.ResponseWriter, r *http.Request, status int, name string, p Page) {
 	h.fillChrome(r, &p)
+	h.syncThemeCookie(w, r, p.User.Theme)
 
 	if (name == "account_form.html" || name == "account_link.html") && p.Positions == nil {
 		positions, err := h.store.Positions(r.Context(), p.ActiveCompanyID)

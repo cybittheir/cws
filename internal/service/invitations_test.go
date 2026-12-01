@@ -18,6 +18,10 @@ type fakeInviteStore struct {
 	createdInput domain.AccountInput
 	tokenHash    string
 	activated    bool
+	account      domain.Account
+	reissueErr   error
+	reissued     bool
+	reactivated  bool
 }
 
 func (f *fakeInviteStore) Positions(_ context.Context, companyID int) ([]domain.Position, error) {
@@ -50,6 +54,28 @@ func (f *fakeInviteStore) CreateInvitedAccount(
 
 func (f *fakeInviteStore) ActivateInvitedAccount(_ context.Context, _, _, _ int) error {
 	f.activated = true
+
+	return nil
+}
+
+func (f *fakeInviteStore) Account(_ context.Context, _, _ int) (domain.Account, error) {
+	return f.account, nil
+}
+
+func (f *fakeInviteStore) ReissueInvitation(
+	_ context.Context, _, _ int, _ string, _, _ time.Time, _ time.Duration,
+) error {
+	if f.reissueErr != nil {
+		return f.reissueErr
+	}
+
+	f.reissued = true
+
+	return nil
+}
+
+func (f *fakeInviteStore) ReactivateAccount(_ context.Context, _, _, _ int) error {
+	f.reactivated = true
 
 	return nil
 }

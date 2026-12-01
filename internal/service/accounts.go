@@ -140,6 +140,10 @@ func (s *AccountService) Update(
 	if !access.CanAssignRole(role, target.Role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
+	if !target.Active && input.Role != target.Role {
+		return domain.Account{}, ErrAccountForbidden
+	}
+
 	if targetUserID == actor.User.ID && !input.Active {
 		return domain.Account{}, ErrAccountForbidden
 	}

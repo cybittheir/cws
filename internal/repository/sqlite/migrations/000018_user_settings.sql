@@ -1,0 +1,6 @@
+CREATE TABLE user_settings (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id),
+	theme TEXT NOT NULL DEFAULT 'light',
+	calendar_digest INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

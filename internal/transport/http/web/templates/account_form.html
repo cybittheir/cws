@@ -16,20 +16,22 @@
       </header>
 
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
 
       <section class="card form-panel">
         <form class="account-form" method="post" action="{{.FormAction}}">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
+          {{if .Account.UserID}}
           <label>Email для входа
             <input
               type="email"
               name="email"
               value="{{.Account.Email}}"
               autocomplete="username"
-              required
-              {{if .Account.UserID}}readonly{{end}}>
+              readonly>
           </label>
+          {{end}}
 
           <div class="form-grid">
             <label>Фамилия
@@ -56,8 +58,8 @@
               <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">
             </label>
 
-            <label>Рабочий email
-              <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email">
+            <label>{{if .Account.UserID}}Рабочий email{{else}}Рабочий email (он же логин){{end}}
+              <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email" {{if not .Account.UserID}}required{{end}}>
             </label>
 
             <label>Внутренний телефон
@@ -91,14 +93,22 @@
               </select>
             </label>
 
-            <label>Роль
+                      <label>Роль
+              {{if not .Account.UserID}}
+              <input type="hidden" name="role" value="employee">
+              <input type="text" value="Сотрудник" disabled>
+              {{else if .Account.Active}}
               <select name="role" required>
                 {{range .AvailableRoles}}
-                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
+                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.Label}}</option>
                 {{end}}
               </select>
+              {{else}}
+              <input type="hidden" name="role" value="{{.Account.Role}}">
+              <input type="text" value="{{.Account.Role.Label}}" disabled>
+              <small>Роль можно менять только у активных пользователей.</small>
+              {{end}}
             </label>
-          </div>
 
           <div class="checkbox-group">
             <label class="checkbox-label">
@@ -111,10 +121,17 @@
               Показывать в справочнике
             </label>
 
+                        {{if .Account.UserID}}
             <label class="checkbox-label">
               <input type="checkbox" name="active" {{if .Account.Active}}checked{{end}}>
               Активировать учётную запись в этой компании
             </label>
+            {{else}}
+            <label class="checkbox-label">
+              <input type="checkbox" name="send_invitation" checked>
+              Отправить приглашение сразу (иначе учётная запись останется неактивной)
+            </label>
+            {{end}}
           </div>
 
           <div class="form-actions">
@@ -130,6 +147,12 @@
         <p class="hint">Сброс пароля завершит все активные серверные сессии пользователя.</p>
 
         <div class="form-actions">
+          {{if not .Account.Active}}
+          <form method="post" action="/accounts/{{.Account.UserID}}/invite">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button class="primary" type="submit">Отправить приглашение</button>
+          </form>
+          {{end}}
           <form method="post" action="/accounts/{{.Account.UserID}}/reset-password">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <button class="secondary" type="submit">Сбросить пароль</button>

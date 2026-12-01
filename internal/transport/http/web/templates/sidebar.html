@@ -62,7 +62,10 @@
   </section>
   {{end}}
   <div class="sidebar-footer">
-    <a class="user-link {{if eq .ActivePage "profile"}}active{{end}}" href="/profile" title="{{.User.ShortName}}">◉ <span class="user-name">{{.User.ShortName}}</span></a>
+    <div class="user-row">
+      <a class="user-link {{if eq .ActivePage "profile"}}active{{end}}" href="/profile" title="{{.User.ShortName}}">◉ <span class="user-name">{{.User.ShortName}}</span></a>
+      <a class="gear {{if eq .ActivePage "settings"}}active{{end}}" href="/settings" title="Настройки" aria-label="Настройки">⚙</a>
+    </div>
 
     <form class="logout" method="post" action="/logout">
       <button type="submit">Выйти</button>

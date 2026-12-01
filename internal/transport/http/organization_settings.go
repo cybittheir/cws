@@ -12,10 +12,13 @@ import (
 )
 
 type organizationSettingsView struct {
-	Company   domain.Company
-	AppHost   string
-	PublicURL string
-	Settings  domain.CompanySettings
+	Company        domain.Company
+	AppHost        string
+	PublicURL      string
+	Settings       domain.CompanySettings
+	PhonebookToken string
+	YealinkURL     string
+	FanvilURL      string
 }
 
 // requireSuperAdmin allows only the super admin panel host with a super admin
@@ -60,6 +63,19 @@ func (h *Handler) loadOrganizationSettings(
 			view.AppHost = host.Host
 			view.PublicURL = h.cfg.PublicBaseURL(host.Host)
 		}
+	}
+
+	token, err := h.store.PhonebookToken(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	view.PhonebookToken = token
+
+	if token != "" && view.PublicURL != "" {
+		base := strings.TrimRight(view.PublicURL, "/")
+		view.YealinkURL = base + "/phonebook/yealink.xml?token=" + token
+		view.FanvilURL = base + "/phonebook/fanvil.xml?token=" + token
 	}
 
 	return view, nil
@@ -153,6 +169,10 @@ func (h *Handler) organizationSettings(w http.ResponseWriter, r *http.Request) {
 		notice = "Настройки почты сохранены."
 	case "mail-sent":
 		notice = "Тестовое письмо отправлено."
+	case "phonebook-saved":
+		notice = "Ссылки справочника обновлены. Старые ссылки больше не работают."
+	case "phonebook-disabled":
+		notice = "Телефонный справочник выключен."
 	}
 
 	h.renderOrganizationSettings(w, r, session, http.StatusOK, view, "", notice)

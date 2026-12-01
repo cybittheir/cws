@@ -18,7 +18,6 @@ type User struct {
 	Email            string
 	PasswordHash     string
 	Name             string
-	Theme            string
 	FirstName        string
 	LastName         string
 	MiddleName       string
@@ -28,6 +27,8 @@ type User struct {
 	TelegramUsername string
 	Birthday         string
 	ShowBirthday     bool
+	Theme            string
+	CalendarDigest   bool
 	Memberships      []Membership
 }
 
@@ -189,4 +190,22 @@ type WorkspaceInitInput struct {
 	AdminFirstName string
 	AdminLastName  string
 	AdminPassword  string
+}
+
+// Label is the role name shown in the interface.
+func (r Role) Label() string {
+	switch r {
+	case RoleSystemAdmin:
+		return "Системный администратор"
+	case RoleCompanyAdmin:
+		return "Администратор организации"
+	case RoleHR:
+		return "HR"
+	case RoleDepartmentManager:
+		return "Руководитель подразделения"
+	case RoleEmployee:
+		return "Сотрудник"
+	default:
+		return string(r)
+	}
 }
