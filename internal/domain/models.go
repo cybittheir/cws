@@ -10,7 +10,63 @@ const (
 	RoleHR                Role = "hr"
 	RoleDepartmentManager Role = "department_manager"
 	RoleEmployee          Role = "employee"
+	ServiceKindExternal        = "external"
+	ServiceKindInternal        = "internal"
+
+	ServiceAccountActive = "active"
+	ServiceAccountClosed = "closed"
 )
+
+// Service is a system for which employees get separate accounts.
+type Service struct {
+	ID          int
+	CompanyID   int
+	Name        string
+	Description string
+	Kind        string
+	Active      bool
+	Signers     []ServiceSigner
+}
+
+// ServiceSigner links a service to a position; the lower Priority wins.
+type ServiceSigner struct {
+	ServiceID    int
+	PositionID   int
+	PositionName string
+	Priority     int
+}
+
+// ServiceAccount records one account of an employee in a service.
+type ServiceAccount struct {
+	ID              int
+	CompanyID       int
+	ServiceID       int
+	ServiceName     string
+	EmployeeID      int
+	Login           string
+	Note            string
+	EmployeeName    string
+	DepartmentID    int
+	DepartmentName  string
+	CreatedByName   string
+	Status          string
+	CreatedByUserID int
+	CreatedAt       string
+	ClosedAt        string
+}
+
+// DepartmentOption is a department entry for filter dropdowns.
+type DepartmentOption struct {
+	ID   int
+	Name string
+}
+
+// ServiceSummary holds the catalog figures shown next to a service.
+type ServiceSummary struct {
+	ActiveAccounts  int
+	PrimarySigner   string
+	PrimaryPosition string
+}
 
 // User is a global account and personal profile. It is not scoped to one company.
 type User struct {
@@ -93,13 +149,14 @@ func (e Employee) FullName(u User) string {
 // Department is a company-scoped organizational unit.
 // Department is a company-scoped organizational unit.
 type Department struct {
-	ID        int
-	CompanyID int
-	ParentID  int
-	Name      string
-	Path      string
-	Depth     int
-	SortOrder int
+	ID             int
+	CompanyID      int
+	ParentID       int
+	Name           string
+	Path           string
+	Depth          int
+	SortOrder      int
+	HeadEmployeeID int
 }
 
 // Account is the administrative representation of a user in one company.

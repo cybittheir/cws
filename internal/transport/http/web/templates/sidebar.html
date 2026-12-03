@@ -49,6 +49,10 @@
     <a href="/accounts" {{if eq .ActivePage "accounts"}}class="active"{{end}}>Аккаунты</a>
     {{end}}
 
+        {{if .CanManage}}
+    <a href="/services" {{if eq .ActivePage "services"}}class="active"{{end}}>Сервисы</a>
+    {{end}}
+
     {{if .CanManage}}
     <a href="/management" {{if eq .ActivePage "management"}}class="active"{{end}}>Управление</a>
     {{end}}

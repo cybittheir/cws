@@ -51,8 +51,15 @@ type Page struct {
 	Employees            []domain.DirectoryEntry
 	DirectoryGroups      []DirectoryGroup
 	Departments          []domain.Department
+	HeadCandidates       []domain.Account
+	HeadEmployeeID       int
 	Accounts             []domain.Account
 	Account              *domain.Account
+	AccountQuery         string
+	AccountDepartmentID  int
+	AccountState         string
+	AccountDepartments   []domain.DepartmentOption
+	AccountsTotal        int
 	Companies            []domain.Company
 	Company              *domain.Company
 	OrgSettings          *organizationSettingsView
@@ -63,6 +70,10 @@ type Page struct {
 	Positions            []domain.Position
 	Position             *domain.Position
 	CanManagePositions   bool
+	Services             []domain.Service
+	Service              *domain.Service
+	SignerSlots          []SignerSlot
+	CanManageServices    bool
 	Total, Cities        int
 	Employee             *domain.DirectoryEntry
 	Error                string
@@ -77,6 +88,9 @@ type Page struct {
 	CompanyAdmins        []domain.User
 	RoleOptions          []RoleOption
 	CanManage            bool
+	ServiceAccounts      []domain.ServiceAccount
+	ServiceSummaries     map[int]domain.ServiceSummary
+	AccountCandidates    []domain.Account
 	Found                int
 	ImportBatch          *service.ImportBatch
 	ImportBatchID        string
@@ -186,6 +200,7 @@ func NewHandler(
 	mux.HandleFunc("GET /management/departments", h.auth(h.departmentsList))
 	mux.HandleFunc("GET /management/departments/new", h.auth(h.departmentNew))
 	mux.HandleFunc("POST /management/departments/new", h.auth(h.csrf(h.departmentCreate)))
+	mux.HandleFunc("POST /management/departments/{id}/head", h.auth(h.csrf(h.departmentHeadSet)))
 	mux.HandleFunc("GET /management/departments/{id}/edit", h.auth(h.departmentEdit))
 	mux.HandleFunc("POST /management/departments/{id}/edit", h.auth(h.csrf(h.departmentUpdate)))
 	mux.HandleFunc("POST /management/departments/{id}/delete", h.auth(h.csrf(h.departmentDelete)))
@@ -196,6 +211,18 @@ func NewHandler(
 	mux.HandleFunc("GET /management/positions/{id}/edit", h.auth(h.positionEdit))
 	mux.HandleFunc("POST /management/positions/{id}/edit", h.auth(h.csrf(h.positionUpdate)))
 	mux.HandleFunc("POST /management/positions/{id}/delete", h.auth(h.csrf(h.positionDelete)))
+
+	mux.HandleFunc("GET /management/services", h.auth(h.servicesList))
+	mux.HandleFunc("GET /management/services/new", h.auth(h.serviceNew))
+	mux.HandleFunc("POST /management/services/new", h.auth(h.csrf(h.serviceCreate)))
+	mux.HandleFunc("GET /management/services/{id}/edit", h.auth(h.serviceEdit))
+	mux.HandleFunc("POST /management/services/{id}/edit", h.auth(h.csrf(h.serviceUpdate)))
+	mux.HandleFunc("POST /management/services/{id}/signers", h.auth(h.csrf(h.serviceSignersSet)))
+
+	mux.HandleFunc("GET /services", h.auth(h.serviceCatalog))
+	mux.HandleFunc("GET /services/{id}/accounts", h.auth(h.serviceAccountsPage))
+	mux.HandleFunc("POST /services/{id}/accounts", h.auth(h.csrf(h.serviceAccountAdd)))
+	mux.HandleFunc("POST /services/{id}/accounts/{accountId}/close", h.auth(h.csrf(h.serviceAccountClose)))
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
@@ -427,13 +454,18 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, selectedDepartment = filterEntriesByDepartment(
-		entries,
-		departments,
-		selectedDepartment,
-	)
+	var groups []DirectoryGroup
 
-	groups := groupDirectoryEntries(entries, departments)
+	if selectedDepartment == departmentFilterHeads {
+		groups, entries = headGroups(entries, departments)
+	} else {
+		entries, selectedDepartment = filterEntriesByDepartment(
+			entries,
+			departments,
+			selectedDepartment,
+		)
+		groups = groupDirectoryEntries(entries, departments)
+	}
 
 	h.render(w, r, http.StatusOK, "directory.html", Page{
 		Title:             msgDirectoryTitle,
@@ -485,7 +517,7 @@ func groupDirectoryEntries(
 		department := department
 		groups = append(groups, DirectoryGroup{
 			Department: &department,
-			Entries:    entriesForDepartment,
+			Entries:    headFirst(entriesForDepartment, department.HeadEmployeeID),
 		})
 	}
 
@@ -497,6 +529,34 @@ func groupDirectoryEntries(
 	}
 
 	return groups
+}
+
+// headFirst moves the department head to the front, keeping the order of the rest.
+func headFirst(
+	entries []domain.DirectoryEntry,
+	headID int,
+) []domain.DirectoryEntry {
+	if headID == 0 {
+		return entries
+	}
+
+	for i, entry := range entries {
+		if entry.Employee.ID != headID {
+			continue
+		}
+		if i == 0 {
+			return entries
+		}
+
+		result := make([]domain.DirectoryEntry, 0, len(entries))
+		result = append(result, entry)
+		result = append(result, entries[:i]...)
+		result = append(result, entries[i+1:]...)
+
+		return result
+	}
+
+	return entries
 }
 
 func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
@@ -726,6 +786,7 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 		CanManageAccounts:    h.canManageAccounts(session),
 		CanManageDepartments: h.canManageDepartments(session),
 		CanManagePositions:   h.canManagePositions(session),
+		CanManageServices:    h.canManageServices(session),
 		IsSystemAdmin:        session.IsSystemAdmin,
 		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	})

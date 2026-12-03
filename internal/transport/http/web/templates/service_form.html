@@ -1,0 +1,74 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/management/services">← Сервисы</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card" method="post" action="{{.FormAction}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Название
+          <input type="text" name="name" value="{{.Service.Name}}" maxlength="120" required>
+        </label>
+
+        <label>Описание
+          <textarea name="description" rows="3">{{.Service.Description}}</textarea>
+        </label>
+
+        <label>Тип
+          <select name="kind">
+            <option value="external" {{if ne .Service.Kind "internal"}}selected{{end}}>Внешний</option>
+            <option value="internal" {{if eq .Service.Kind "internal"}}selected{{end}}>Внутренний</option>
+          </select>
+        </label>
+
+        {{if .Service.ID}}
+        <label>
+          <input type="checkbox" name="active" value="1" {{if .Service.Active}}checked{{end}}>
+          Активен
+        </label>
+        {{end}}
+
+        <div class="form-actions">
+          <button class="primary" type="submit">{{.SubmitLabel}}</button>
+          <a class="secondary" href="/management/services">Отмена</a>
+        </div>
+      </form>
+
+      {{if .Service.ID}}
+      <form class="form-card" method="post" action="/management/services/{{.Service.ID}}/signers">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <h2>Ответственные</h2>
+        <p class="hint">Порядок задаёт приоритет: подписывает первый доступный сотрудник с должностью из списка сверху вниз. Если доступных нет, подписанта назначает HR вручную.</p>
+
+        {{range .SignerSlots}}
+        {{$slot := .}}
+        <label>Должность {{.Number}}{{if eq .Number 1}} (высший приоритет){{end}}
+          <select name="position_{{.Number}}">
+            <option value="0">— Не назначена —</option>
+            {{range $.Positions}}
+            <option value="{{.ID}}" {{if eq .ID $slot.PositionID}}selected{{end}}>{{.Name}}</option>
+            {{end}}
+          </select>
+        </label>
+        {{end}}
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Сохранить ответственных</button>
+        </div>
+      </form>
+      {{end}}
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

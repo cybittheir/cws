@@ -61,3 +61,43 @@ func filterEntriesByDepartment(
 
 	return filtered, id
 }
+
+// departmentFilterHeads is the special department filter value that lists
+// department heads, each under the department they head.
+const departmentFilterHeads = -1
+
+func headGroups(
+	entries []domain.DirectoryEntry,
+	departments []domain.Department,
+) ([]DirectoryGroup, []domain.DirectoryEntry) {
+	byEmployee := make(map[int]domain.DirectoryEntry, len(entries))
+	for _, entry := range entries {
+		byEmployee[entry.Employee.ID] = entry
+	}
+
+	var (
+		groups []DirectoryGroup
+		heads  []domain.DirectoryEntry
+	)
+	seen := make(map[int]bool)
+
+	for _, department := range departments {
+		entry, ok := byEmployee[department.HeadEmployeeID]
+		if !ok {
+			continue
+		}
+
+		department := department
+		groups = append(groups, DirectoryGroup{
+			Department: &department,
+			Entries:    []domain.DirectoryEntry{entry},
+		})
+
+		if !seen[entry.Employee.ID] {
+			seen[entry.Employee.ID] = true
+			heads = append(heads, entry)
+		}
+	}
+
+	return groups, heads
+}

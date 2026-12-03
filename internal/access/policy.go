@@ -106,3 +106,8 @@ func isKnownRole(role domain.Role) bool {
 func CanManagePositions(role domain.Role) bool {
 	return role == domain.RoleCompanyAdmin || role == domain.RoleHR
 }
+
+// CanManageServices permits administrators to maintain the service registry.
+func CanManageServices(role domain.Role) bool {
+	return role == domain.RoleSystemAdmin || role == domain.RoleCompanyAdmin
+}

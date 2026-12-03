@@ -35,6 +35,25 @@
           <a class="secondary" href="/management/departments">Отмена</a>
         </div>
       </form>
+      {{if .Department.ID}}
+      <form class="form-card" method="post" action="/management/departments/{{.Department.ID}}/head">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Руководитель подразделения
+          <select name="employee_id">
+            <option value="0">— Не назначен —</option>
+            {{range .HeadCandidates}}
+            <option value="{{.EmployeeID}}" {{if eq .EmployeeID $.HeadEmployeeID}}selected{{end}}>{{.FullName}}{{if .Position}} — {{.Position}}{{end}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Сохранить руководителя</button>
+        </div>
+      </form>
+      {{end}}
+
     </main>
   </div>
   {{template "footer.html" .}}

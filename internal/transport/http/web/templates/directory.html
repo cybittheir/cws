@@ -14,6 +14,7 @@
 
         <select name="department" aria-label="Подразделение">
           <option value="0">Все подразделения</option>
+          <option value="-1" {{if eq $.DepartmentFilter -1}}selected{{end}}>Руководители подразделений</option>
           {{range .Departments}}
           <option value="{{.ID}}" {{if eq .ID $.DepartmentFilter}}selected{{end}}>{{.Path}}</option>
           {{end}}
@@ -90,6 +91,7 @@
               </td>
               <td>
                 <b>{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</b>
+                {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
               </td>
               <td>{{.Employee.Position}}</td>
               <td>

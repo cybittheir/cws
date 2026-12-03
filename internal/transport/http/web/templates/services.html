@@ -1,0 +1,62 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Сервисы</h1>
+        </div>
+
+        <div class="header-actions">
+          <a class="button" href="/management/services/new">+ Новый сервис</a>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Сервис</th>
+              <th scope="col">Тип</th>
+              <th scope="col">Ответственные по приоритету</th>
+              <th scope="col">Статус</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Services}}
+            <tr>
+              <td><b>{{.Name}}</b>{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
+              <td>{{if eq .Kind "internal"}}Внутренний{{else}}Внешний{{end}}</td>
+              <td>{{range $i, $s := .Signers}}{{if $i}} → {{end}}{{$s.PositionName}}{{else}}не назначены{{end}}</td>
+              <td>{{if .Active}}Активен{{else}}Отключён{{end}}</td>
+              <td>
+                <a class="button secondary compact" href="/management/services/{{.ID}}/edit">Изменить</a>
+              </td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="5" class="empty">Сервисов пока нет.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

@@ -43,6 +43,16 @@
         </section>
         {{end}}
 
+        {{if .CanManageServices}}
+        <section class="management-card">
+          <h2>Сервисы</h2>
+          <p>Реестр сервисов, для которых сотрудникам создаются отдельные учётные записи, и ответственные за них.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/services">Сервисы</a>
+          </div>
+        </section>
+        {{end}}
+
         <section class="management-card">
           <h2>Сотрудники</h2>
           <p>Просматривайте сотрудников компании и работайте со справочником.</p>

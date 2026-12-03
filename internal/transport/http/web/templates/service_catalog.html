@@ -1,0 +1,58 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УЧЁТ</p>
+          <h1>Сервисы</h1>
+        </div>
+      </header>
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Сервис</th>
+              <th scope="col">Тип</th>
+              <th scope="col">Основной ответственный</th>
+              <th scope="col">Активных записей</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Services}}
+            {{$summary := index $.ServiceSummaries .ID}}
+            <tr>
+              <td><b>{{.Name}}</b>{{if .Description}}<br><small>{{.Description}}</small>{{end}}{{if not .Active}}<br><small>Отключён</small>{{end}}</td>
+              <td>{{if eq .Kind "internal"}}Внутренний{{else}}Внешний{{end}}</td>
+                            <td>
+                {{if $summary.PrimarySigner}}
+                  {{$summary.PrimarySigner}}
+                {{else if $summary.PrimaryPosition}}
+                  <small>{{$summary.PrimaryPosition}}: нет активного сотрудника</small>
+                {{else}}
+                  <small>не назначен</small>
+                {{end}}
+              </td>
+              <td>{{$summary.ActiveAccounts}}</td>
+              <td><a class="button secondary compact" href="/services/{{.ID}}/accounts">Учётные записи</a></td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="5" class="empty">Нет доступных сервисов.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

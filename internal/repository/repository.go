@@ -27,6 +27,15 @@ var (
 	ErrLinkInvalid             = errors.New("link is invalid, expired or already used")
 	ErrLinkTooSoon             = errors.New("link was requested too recently")
 	ErrLoginTargetNotFound     = errors.New("login target not found")
+	ErrDepartmentHeadInvalid   = errors.New("department head must be an active employee of the same company")
+	ErrServiceNotFound         = errors.New("service not found")
+	ErrServiceNameInvalid      = errors.New("invalid service name")
+	ErrServiceNameTaken        = errors.New("service name taken")
+	ErrServiceKindInvalid      = errors.New("invalid service kind")
+	ErrServiceSignersInvalid   = errors.New("invalid service signers")
+	ErrServiceAccountInvalid   = errors.New("invalid service account")
+	ErrServiceAccountNotFound  = errors.New("service account not found")
+	ErrServiceAccountDuplicate = errors.New("service account already exists")
 )
 
 type LoginTarget struct {
@@ -98,6 +107,17 @@ type Store interface {
 		ContactUpdate,
 	) (domain.DirectoryEntry, error)
 
+	Services(ctx context.Context, companyID int) ([]domain.Service, error)
+	CreateService(ctx context.Context, actorUserID, companyID int, name, description, kind string) (int, error)
+	UpdateService(ctx context.Context, actorUserID, companyID, serviceID int, name, description, kind string, active bool) error
+	SetServiceSigners(ctx context.Context, actorUserID, companyID, serviceID int, signers []domain.ServiceSigner) error
+	AddServiceAccount(ctx context.Context, actorUserID, companyID, serviceID, employeeID int, login, note string) (int, error)
+	CloseServiceAccount(ctx context.Context, actorUserID, companyID, serviceID, accountID int) error
+	ResponsibleServiceIDs(ctx context.Context, companyID, userID int) ([]int, error)
+	ServiceAccounts(ctx context.Context, companyID, serviceID int) ([]domain.ServiceAccount, error)
+	ServiceAccountsByEmployee(ctx context.Context, companyID, employeeID int) ([]domain.ServiceAccount, error)
+	ServiceSummaries(ctx context.Context, companyID int) (map[int]domain.ServiceSummary, error)
+
 	// Accounts returns user, employee and membership data scoped to one company.
 	Accounts(context.Context, int) ([]domain.Account, error)
 	Account(context.Context, int, int) (domain.Account, error)
@@ -168,6 +188,9 @@ type Store interface {
 	CreateDepartment(ctx context.Context, actorUserID, companyID, parentID int, name string, sortOrder int) (int, error)
 	UpdateDepartment(ctx context.Context, actorUserID, companyID, departmentID, parentID int, name string, sortOrder int) error
 	DeleteDepartment(ctx context.Context, actorUserID, companyID, departmentID int) error
+	SetDepartmentHead(ctx context.Context, actorUserID, companyID, departmentID, employeeID int) error
+	IsSupervisorOf(ctx context.Context, companyID, viewerID, targetID int) (bool, error)
+	DepartmentHeadID(ctx context.Context, companyID, departmentID int) (int, error)
 
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)

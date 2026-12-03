@@ -304,6 +304,31 @@ func (h *Handler) renderDepartmentForm(
 	page.SubmitLabel = submit
 	page.Error = message
 
+	if department != nil && department.ID > 0 {
+		headID, err := h.store.DepartmentHeadID(
+			r.Context(), session.ActiveCompanyID, department.ID,
+		)
+		if err != nil {
+			h.logger.Printf("department head: %v", err)
+			http.Error(w, "departments error", http.StatusInternalServerError)
+			return
+		}
+
+		accounts, err := h.store.Accounts(r.Context(), session.ActiveCompanyID)
+		if err != nil {
+			h.logger.Printf("list accounts: %v", err)
+			http.Error(w, "departments error", http.StatusInternalServerError)
+			return
+		}
+
+		for _, account := range accounts {
+			if account.Active && account.EmployeeID > 0 {
+				page.HeadCandidates = append(page.HeadCandidates, account)
+			}
+		}
+		page.HeadEmployeeID = headID
+	}
+
 	h.render(w, r, status, "department_form.html", page)
 }
 
@@ -396,6 +421,8 @@ func departmentNotice(status string) string {
 		return msgDepartmentUpdated
 	case "deleted":
 		return msgDepartmentDeleted
+	case "head_set":
+		return msgDepartmentHeadSet
 	default:
 		return ""
 	}
@@ -417,7 +444,60 @@ func departmentUserMessage(err error) (string, bool) {
 		return msgDepartmentHasChildren, true
 	case errors.Is(err, repository.ErrDepartmentHasEmployees):
 		return msgDepartmentHasEmployees, true
+	case errors.Is(err, repository.ErrDepartmentHeadInvalid):
+		return msgDepartmentHeadInvalid, true
 	default:
 		return msgDepartmentSaveFailed, false
 	}
+}
+
+func (h *Handler) departmentHeadSet(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.requireDepartmentAdmin(w, r)
+	if !ok {
+		return
+	}
+
+	id, err := departmentIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+
+	employeeID, _ := strconv.Atoi(strings.TrimSpace(r.PostFormValue("employee_id")))
+
+	err = h.store.SetDepartmentHead(
+		r.Context(), session.User.ID, session.ActiveCompanyID, id, employeeID,
+	)
+	if err != nil {
+		message, known := departmentUserMessage(err)
+		status := http.StatusConflict
+
+		if !known {
+			h.logger.Printf("set department head: %v", err)
+			status = http.StatusInternalServerError
+		}
+
+		department, found, findErr := h.findDepartment(r, session.ActiveCompanyID, id)
+		if findErr != nil || !found {
+			http.NotFound(w, r)
+			return
+		}
+
+		h.renderDepartmentForm(
+			w, r, session, status,
+			msgDepartmentEditTitle,
+			departmentEditAction(id),
+			msgDepartmentUpdateSubmit,
+			&department,
+			message,
+		)
+		return
+	}
+
+	http.Redirect(w, r, "/management/departments?status=head_set", http.StatusSeeOther)
 }
