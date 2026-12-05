@@ -20,42 +20,43 @@ func (s *Store) Directory(
 
 	rows, err := s.db.QueryContext(ctx, `
 SELECT
-	e.id,
-	coalesce(e.user_id, 0) AS user_id,
-	e.company_id,
-	e.position,
-	coalesce(e.work_email, '') AS work_email,
-	coalesce(e.internal_phone, '') AS internal_phone,
-	coalesce(e.mattermost_username, '') AS mattermost_username,
-	e.show_personal_email,
-	e.show_in_directory,
-	coalesce(e.primary_department_id, 0) AS primary_department_id,
-	e.role,
-	e.version,
-	e.date_hired,
-	coalesce(u.id, 0) AS joined_user_id,
-	coalesce(u.email, '') AS email,
-	coalesce(u.first_name, '') AS first_name,
-	coalesce(u.last_name, '') AS last_name,
-	coalesce(u.middle_name, '') AS middle_name,
-	coalesce(u.city, '') AS city,
-	coalesce(u.mobile_phone, '') AS mobile_phone,
-	CASE
-		WHEN e.show_personal_email = 1 THEN coalesce(u.personal_email, '')
-		ELSE ''
-	END AS personal_email,
-	coalesce(u.telegram_username, '') AS telegram_username
+e.id,
+coalesce(e.user_id, 0) AS user_id,
+e.company_id,
+coalesce(p.name, '') AS position,
+coalesce(e.work_email, '') AS work_email,
+coalesce(e.internal_phone, '') AS internal_phone,
+coalesce(e.mattermost_username, '') AS mattermost_username,
+e.show_personal_email,
+e.show_in_directory,
+coalesce(e.primary_department_id, 0) AS primary_department_id,
+e.role,
+e.version,
+e.date_hired,
+coalesce(u.id, 0) AS joined_user_id,
+coalesce(u.email, '') AS email,
+coalesce(u.first_name, '') AS first_name,
+coalesce(u.last_name, '') AS last_name,
+coalesce(u.middle_name, '') AS middle_name,
+coalesce(u.city, '') AS city,
+coalesce(u.mobile_phone, '') AS mobile_phone,
+CASE
+WHEN e.show_personal_email = 1 THEN coalesce(u.personal_email, '')
+ELSE ''
+END AS personal_email,
+coalesce(u.telegram_username, '') AS telegram_username
 FROM employees AS e
 LEFT JOIN users AS u ON u.id = e.user_id
+LEFT JOIN positions AS p ON p.id = e.position_id
 WHERE e.company_id = ?
-	AND e.status = 'active'
-	AND e.show_in_directory = 1
-	AND lower(
-		coalesce(u.last_name, '') || ' ' ||
-		coalesce(u.first_name, '') || ' ' ||
-		coalesce(u.middle_name, '') || ' ' ||
-		e.position
-	) LIKE ?
+AND e.status = 'active'
+AND e.show_in_directory = 1
+AND lower(
+coalesce(u.last_name, '') || ' ' ||
+coalesce(u.first_name, '') || ' ' ||
+coalesce(u.middle_name, '') || ' ' ||
+coalesce(p.name, '')
+) LIKE ?
 ORDER BY coalesce(u.last_name, ''), coalesce(u.first_name, ''), e.id
 `, companyID, like)
 	if err != nil {
@@ -140,36 +141,36 @@ func (s *Store) Employee(
 ) (domain.DirectoryEntry, error) {
 	row := s.db.QueryRowContext(ctx, `
 SELECT
-	e.id,
-	coalesce(e.user_id, 0) AS user_id,
-	e.company_id,
-	e.position,
-	coalesce(e.work_email, '') AS work_email,
-	coalesce(e.internal_phone, '') AS internal_phone,
-	coalesce(e.mattermost_username, '') AS mattermost_username,
-	e.show_personal_email,
-	e.show_in_directory,
-	coalesce(e.primary_department_id, 0) AS primary_department_id,
-	e.role,
-	e.version,
-	e.date_hired,
-	coalesce(u.id, 0) AS joined_user_id,
-	coalesce(u.email, '') AS email,
-	coalesce(u.first_name, '') AS first_name,
-	coalesce(u.last_name, '') AS last_name,
-	coalesce(u.middle_name, '') AS middle_name,
-	coalesce(u.city, '') AS city,
-	coalesce(u.mobile_phone, '') AS mobile_phone,
-	CASE
-		WHEN e.show_personal_email = 1 THEN coalesce(u.personal_email, '')
-		ELSE ''
-	END AS personal_email,
-	coalesce(u.telegram_username, '') AS telegram_username
+e.id,
+coalesce(e.user_id, 0) AS user_id,
+e.company_id,
+coalesce(p.name, '') AS position,
+coalesce(e.work_email, '') AS work_email,
+coalesce(e.internal_phone, '') AS internal_phone,
+coalesce(e.mattermost_username, '') AS mattermost_username,
+e.show_personal_email,
+e.show_in_directory,
+coalesce(e.primary_department_id, 0) AS primary_department_id,
+e.role,
+e.version,
+e.date_hired,
+coalesce(u.id, 0) AS joined_user_id,
+coalesce(u.email, '') AS email,
+coalesce(u.first_name, '') AS first_name,
+coalesce(u.last_name, '') AS last_name,
+coalesce(u.middle_name, '') AS middle_name,
+coalesce(u.city, '') AS city,
+coalesce(u.mobile_phone, '') AS mobile_phone,
+CASE
+WHEN e.show_personal_email = 1 THEN coalesce(u.personal_email, '')
+ELSE ''
+END AS personal_email,
+coalesce(u.telegram_username, '') AS telegram_username
 FROM employees AS e
 LEFT JOIN users AS u ON u.id = e.user_id
+LEFT JOIN positions AS p ON p.id = e.position_id
 WHERE e.id = ? AND e.company_id = ? AND e.status = 'active'
 `, employeeID, companyID)
-
 	return scanDirectoryEntry(row)
 }
 
@@ -179,30 +180,31 @@ func (s *Store) EmployeeByUser(
 ) (domain.DirectoryEntry, error) {
 	row := s.db.QueryRowContext(ctx, `
 SELECT
-	e.id,
-	e.user_id,
-	e.company_id,
-	e.position,
-	coalesce(e.work_email, '') AS work_email,
-	coalesce(e.internal_phone, '') AS internal_phone,
-	coalesce(e.mattermost_username, '') AS mattermost_username,
-	e.show_personal_email,
-	e.show_in_directory,
-	coalesce(e.primary_department_id, 0) AS primary_department_id,
-	e.role,
-	e.version,
-	e.date_hired,
-	u.id,
-	u.email,
-	coalesce(u.first_name, ''),
-	coalesce(u.last_name, ''),
-	coalesce(u.middle_name, ''),
-	coalesce(u.city, ''),
-	coalesce(u.mobile_phone, ''),
-	coalesce(u.personal_email, '') AS personal_email,
-	coalesce(u.telegram_username, '')
+e.id,
+e.user_id,
+e.company_id,
+coalesce(p.name, '') AS position,
+coalesce(e.work_email, '') AS work_email,
+coalesce(e.internal_phone, '') AS internal_phone,
+coalesce(e.mattermost_username, '') AS mattermost_username,
+e.show_personal_email,
+e.show_in_directory,
+coalesce(e.primary_department_id, 0) AS primary_department_id,
+e.role,
+e.version,
+e.date_hired,
+u.id,
+u.email,
+coalesce(u.first_name, ''),
+coalesce(u.last_name, ''),
+coalesce(u.middle_name, ''),
+coalesce(u.city, ''),
+coalesce(u.mobile_phone, ''),
+coalesce(u.personal_email, '') AS personal_email,
+coalesce(u.telegram_username, '')
 FROM employees AS e
 JOIN users AS u ON u.id = e.user_id
+LEFT JOIN positions AS p ON p.id = e.position_id
 WHERE e.user_id = ? AND e.company_id = ? AND e.status = 'active'
 `, userID, companyID)
 

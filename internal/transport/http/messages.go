@@ -12,6 +12,7 @@ const (
 	msgLoginEmailAlreadyUsed     = "Пользователь с таким email для входа уже существует."
 	msgDepartmentForeignCompany  = "Выбранное подразделение не принадлежит текущей компании."
 	msgInvalidDepartment         = "Некорректное подразделение."
+	msgInvalidPosition           = "Выберите должность"
 	msgContactsSaved             = "Контакты сохранены."
 	msgContactsSaveFailed        = "Данные не сохранены: запись изменилась в другой вкладке или доступ запрещён."
 	msgInvalidContactVersion     = "Данные не сохранены: некорректная версия записи."

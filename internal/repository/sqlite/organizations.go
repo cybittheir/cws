@@ -279,7 +279,6 @@ VALUES (?, ?, ?, 'active')
 INSERT INTO employees (
 	user_id,
 	company_id,
-	position,
 	work_email,
 	internal_phone,
 	mattermost_username,
@@ -294,7 +293,6 @@ INSERT INTO employees (
 VALUES (
 	?,
 	?,
-	'Администратор',
 	?,
 	'',
 	'',
@@ -413,7 +411,6 @@ WHERE company_id = ? AND user_id = ?
 INSERT INTO employees (
 	user_id,
 	company_id,
-	position,
 	work_email,
 	internal_phone,
 	mattermost_username,
@@ -428,7 +425,6 @@ INSERT INTO employees (
 VALUES (
 	?,
 	?,
-	'Администратор',
 	'',
 	'',
 	'',
@@ -553,7 +549,6 @@ WHERE company_id = ? AND user_id = ?
 INSERT INTO employees (
 user_id,
 company_id,
-position,
 work_email,
 internal_phone,
 mattermost_username,
@@ -568,7 +563,6 @@ version
 VALUES (
 ?,
 ?,
-'Администратор',
 ?,
 '',
 '',
@@ -790,11 +784,11 @@ VALUES (?, ?, ?, 'active')
 
 	if _, err = tx.ExecContext(ctx, `
 INSERT INTO employees (
-user_id, company_id, position, work_email, internal_phone,
+user_id, company_id, work_email, internal_phone,
 mattermost_username, show_personal_email, show_in_directory,
 primary_department_id, role, status, date_hired, version
 )
-VALUES (?, ?, 'Администратор', ?, '', '', 0, 1, 0, ?, 'active', date('now'), 1)
+VALUES (?, ?, ?, '', '', 0, 1, 0, ?, 'active', date('now'), 1)
 `, userID, companyID, email, string(domain.RoleCompanyAdmin)); err != nil {
 		return 0, err
 	}

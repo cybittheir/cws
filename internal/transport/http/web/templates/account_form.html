@@ -46,13 +46,15 @@
               <input type="text" name="middle_name" value="{{.Account.MiddleName}}" autocomplete="additional-name">
             </label>
 
-            <label>Должность
-              <input type="text" name="position" value="{{.Account.Position}}" list="position-options" autocomplete="off" placeholder="Начните вводить название" required>
-              <datalist id="position-options">
-                {{range .Positions}}<option value="{{.Name}}"></option>{{end}}
-              </datalist>
-              {{if not .Positions}}<small>Справочник должностей пуст. Добавьте должности в разделе «Управление».</small>{{end}}
-            </label>
+           <label>Должность
+  <select name="position_id" required>
+    <option value="">Выберите должность</option>
+    {{range .Positions}}
+    <option value="{{.ID}}" {{if eq .ID $.Account.PositionID}}selected{{end}}>{{.Name}}</option>
+    {{end}}
+  </select>
+  {{if not .Positions}}<small>Справочник должностей пуст. Добавьте должности в разделе «Управление».</small>{{end}}
+</label> 
 
             <label>Город
               <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">

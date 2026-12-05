@@ -24,10 +24,6 @@ type fakeInviteStore struct {
 	reactivated  bool
 }
 
-func (f *fakeInviteStore) Positions(_ context.Context, companyID int) ([]domain.Position, error) {
-	return []domain.Position{{ID: 1, CompanyID: companyID, Name: "Разработчик"}}, nil
-}
-
 func (f *fakeInviteStore) GetCompany(_ context.Context, id int) (domain.Company, error) {
 	return domain.Company{ID: id, Name: "Альфа"}, nil
 }
@@ -44,11 +40,12 @@ func (f *fakeInviteStore) CreateInvitedAccount(
 	f.tokenHash = tokenHash
 
 	return domain.Account{
-		UserID:    100,
-		CompanyID: companyID,
-		Email:     input.Email,
-		FullName:  "Тест Тестов",
-		Role:      input.Role,
+		UserID:     100,
+		CompanyID:  companyID,
+		Email:      input.Email,
+		FullName:   "Тест Тестов",
+		PositionID: input.PositionID,
+		Role:       input.Role,
 	}, nil
 }
 
@@ -93,8 +90,8 @@ func (f *fakeInviteSender) Send(_ context.Context, invitation Invitation) error 
 
 func inviteInput() domain.AccountInput {
 	input := validAccountInput()
-	input.WorkEmail = "  New@Example.com "
-	input.Position = "разработчик"
+	input.WorkEmail = "  New@Example.com  "
+	input.PositionID = 1
 	input.Role = domain.RoleCompanyAdmin
 	input.Active = true
 
@@ -124,8 +121,8 @@ func TestCreateAndInviteSuccess(t *testing.T) {
 	if got.Role != domain.RoleEmployee || got.Active {
 		t.Errorf("role/active must be forced: %s %v", got.Role, got.Active)
 	}
-	if got.Position != "Разработчик" {
-		t.Errorf("position = %q, want canonical spelling", got.Position)
+	if got.PositionID != 1 {
+		t.Errorf("position ID = %d, want 1", got.PositionID)
 	}
 
 	if len(sender.sent) != 1 {
@@ -166,7 +163,7 @@ func TestCreateAndInviteSendFailureLeavesAccountInactive(t *testing.T) {
 	}
 }
 
-func TestCreateAndInviteForbiddenAndUnknownPosition(t *testing.T) {
+func TestCreateAndInviteForbidden(t *testing.T) {
 	store := &fakeInviteStore{}
 	svc := NewInvitationService(store, &fakeInviteSender{}, StaticBaseURL("https://workspace.example"))
 
@@ -175,15 +172,5 @@ func TestCreateAndInviteForbiddenAndUnknownPosition(t *testing.T) {
 	)
 	if !errors.Is(err, ErrAccountForbidden) || store.created {
 		t.Fatalf("employee must not invite: err=%v created=%v", err, store.created)
-	}
-
-	input := inviteInput()
-	input.Position = "Космонавт"
-
-	_, err = svc.CreateAndInvite(
-		context.Background(), sessionWithRole(domain.RoleHR), input,
-	)
-	if !errors.Is(err, repository.ErrPositionNotFound) || store.created {
-		t.Fatalf("unknown position: err=%v created=%v", err, store.created)
 	}
 }

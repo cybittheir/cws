@@ -23,10 +23,15 @@ func TestPositionDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	analystID, err := s.CreatePosition(ctx, 0, company.ID, "Аналитик")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	if _, err = s.db.ExecContext(ctx, `
-INSERT INTO employees (company_id, position, work_email, role, status, date_hired)
-VALUES (?, 'Аналитик', 'pos@example.com', 'employee', 'active', '2024-01-01')
-`, company.ID); err != nil {
+INSERT INTO employees (company_id, position_id, work_email, role, status, date_hired)
+VALUES (?, ?, 'pos@example.com', 'employee', 'active', '2024-01-01')
+`, company.ID, analystID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,9 +40,8 @@ VALUES (?, 'Аналитик', 'pos@example.com', 'employee', 'active', '2024-01
 		t.Fatal(err)
 	}
 	if len(positions) != 1 || positions[0].Name != "Аналитик" || positions[0].Employees != 1 {
-		t.Fatalf("trigger must link employee text to the directory: %+v", positions)
+		t.Fatalf("employee must be linked to the directory position: %+v", positions)
 	}
-	analystID := positions[0].ID
 
 	accountantID, err := s.CreatePosition(ctx, 0, company.ID, "  Бухгалтер ")
 	if err != nil {
@@ -58,16 +62,33 @@ VALUES (?, 'Аналитик', 'pos@example.com', 'employee', 'active', '2024-01
 		t.Fatal(err)
 	}
 
-	var text string
 	var linked int
 
 	if err = s.db.QueryRowContext(ctx, `
-SELECT position, coalesce(position_id, 0) FROM employees WHERE work_email = 'pos@example.com'
-`).Scan(&text, &linked); err != nil {
+SELECT coalesce(position_id, 0) FROM employees WHERE work_email = 'pos@example.com'
+`).Scan(&linked); err != nil {
 		t.Fatal(err)
 	}
-	if text != "Старший аналитик" || linked != analystID {
-		t.Fatalf("rename must update employees: text=%q position_id=%d", text, linked)
+	if linked != analystID {
+		t.Fatalf("rename must preserve employee position link: position_id=%d, want %d", linked, analystID)
+	}
+
+	positions, err = s.Positions(ctx, company.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(positions) != 2 {
+		t.Fatalf("unexpected positions after rename: %+v", positions)
+	}
+
+	var renamed bool
+	for _, position := range positions {
+		if position.ID == analystID && position.Name == "Старший аналитик" && position.Employees == 1 {
+			renamed = true
+		}
+	}
+	if !renamed {
+		t.Fatalf("rename must update position name: %+v", positions)
 	}
 
 	if err = s.RenamePosition(ctx, 0, other.ID, analystID, "X"); !errors.Is(err, repository.ErrPositionNotFound) {

@@ -146,12 +146,6 @@ UPDATE positions SET name = ? WHERE id = ? AND company_id = ?
 		return err
 	}
 
-	if _, err = tx.ExecContext(ctx, `
-UPDATE employees SET position = ? WHERE position_id = ? AND company_id = ?
-`, name, positionID, companyID); err != nil {
-		return err
-	}
-
 	if err = positionAuditTx(ctx, tx, actorUserID, companyID, "position.renamed", positionID); err != nil {
 		return err
 	}

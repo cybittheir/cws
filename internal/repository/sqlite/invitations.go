@@ -106,7 +106,7 @@ VALUES (?, ?, 'employee', 'inactive')
 
 	if _, err = tx.ExecContext(ctx, `
 INSERT INTO employees (
-	user_id, company_id, position, work_email, internal_phone,
+	user_id, company_id, position_id, work_email, internal_phone,
 	mattermost_username, show_personal_email, show_in_directory,
 	primary_department_id, role, status, date_hired, version
 )
@@ -114,7 +114,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), 'employee', 'inactive', date('now'
 `,
 		userID,
 		companyID,
-		input.Position,
+		input.PositionID,
 		input.WorkEmail,
 		input.InternalPhone,
 		input.MattermostUsername,
@@ -254,4 +254,12 @@ VALUES (?, ?, 'account.reactivated', 'user', ?, 'reactivated with a login link')
 	}
 
 	return tx.Commit()
+}
+
+func nullInt(value int) any {
+	if value == 0 {
+		return nil
+	}
+
+	return value
 }

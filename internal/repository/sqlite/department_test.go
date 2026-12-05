@@ -77,10 +77,12 @@ func TestDepartmentHierarchy(t *testing.T) {
 		t.Fatalf("delete with children: got %v", err)
 	}
 
+	positionID := testPositionID(t, s, company.ID, "Тест")
+
 	if _, err = s.db.ExecContext(ctx, `
-INSERT INTO employees (company_id, position, work_email, primary_department_id, role, status, date_hired)
-VALUES (?, 'Тест', 'dept@example.com', ?, 'employee', 'active', '2024-01-01')
-`, company.ID, b); err != nil {
+INSERT INTO employees (company_id, position_id, work_email, primary_department_id, role, status, date_hired)
+VALUES (?, ?, 'dept@example.com', ?, 'employee', 'active', '2024-01-01')
+`, company.ID, positionID, b); err != nil {
 		t.Fatal(err)
 	}
 

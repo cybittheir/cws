@@ -37,10 +37,12 @@ func TestImportLookupAndBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	orphanPositionID := testPositionID(t, s, company.ID, "Аналитик")
+
 	if _, err = s.db.ExecContext(ctx, `
-INSERT INTO employees (company_id, position, work_email, role, status, date_hired)
-VALUES (?, 'Аналитик', 'Orphan@Example.com', 'employee', 'active', '2024-01-01')
-`, company.ID); err != nil {
+INSERT INTO employees (company_id, position_id, work_email, role, status, date_hired)
+VALUES (?, ?, 'Orphan@Example.com', 'employee', 'active', '2024-01-01')
+`, company.ID, orphanPositionID); err != nil {
 		t.Fatal(err)
 	}
 

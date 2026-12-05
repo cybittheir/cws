@@ -14,7 +14,7 @@ func validAccountInput() domain.AccountInput {
 		FirstName:    "Иван",
 		LastName:     "Петров",
 		MiddleName:   "Алексеевич",
-		Position:     "Разработчик",
+		PositionID:   1,
 		City:         "Владивосток",
 		WorkEmail:    "i.petrov@example.com",
 		DepartmentID: 1,
@@ -77,7 +77,7 @@ func TestValidateAccountInput(t *testing.T) {
 		{
 			name: "missing position",
 			mutate: func(input *domain.AccountInput) {
-				input.Position = ""
+				input.PositionID = 0
 			},
 			creating:  true,
 			wantError: true,
@@ -149,7 +149,6 @@ func TestValidateAccountInputTrimsValues(t *testing.T) {
 	input.Email = "  new.user@example.com  "
 	input.FirstName = "  Иван  "
 	input.LastName = "  Петров  "
-	input.Position = "  Разработчик  "
 	input.WorkEmail = "  i.petrov@example.com  "
 
 	if err := validateAccountInput(&input, true); err != nil {
@@ -164,9 +163,6 @@ func TestValidateAccountInputTrimsValues(t *testing.T) {
 	}
 	if input.LastName != "Петров" {
 		t.Errorf("LastName = %q, want %q", input.LastName, "Петров")
-	}
-	if input.Position != "Разработчик" {
-		t.Errorf("Position = %q, want %q", input.Position, "Разработчик")
 	}
 	if input.WorkEmail != "i.petrov@example.com" {
 		t.Errorf("WorkEmail = %q, want %q", input.WorkEmail, "i.petrov@example.com")

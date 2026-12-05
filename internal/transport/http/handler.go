@@ -1207,12 +1207,17 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 		return domain.AccountInput{}, errors.New(msgInvalidDepartment)
 	}
 
+	positionID, err := strconv.Atoi(r.FormValue("position_id"))
+	if err != nil || positionID < 0 {
+		return domain.AccountInput{}, errors.New(msgInvalidPosition)
+	}
+
 	return domain.AccountInput{
 		Email:              strings.TrimSpace(r.FormValue("email")),
 		FirstName:          strings.TrimSpace(r.FormValue("first_name")),
 		LastName:           strings.TrimSpace(r.FormValue("last_name")),
 		MiddleName:         strings.TrimSpace(r.FormValue("middle_name")),
-		Position:           strings.TrimSpace(r.FormValue("position")),
+		PositionID:         positionID,
 		City:               strings.TrimSpace(r.FormValue("city")),
 		WorkEmail:          strings.TrimSpace(r.FormValue("work_email")),
 		InternalPhone:      strings.TrimSpace(r.FormValue("internal_phone")),

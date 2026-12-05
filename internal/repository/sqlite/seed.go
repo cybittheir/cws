@@ -65,22 +65,30 @@ VALUES
 	}
 
 	_, err = tx.ExecContext(ctx, `
+INSERT INTO positions (id, company_id, name) VALUES
+(1, 1, 'HR-менеджер'),
+(2, 1, 'Senior Go-разработчик'),
+(3, 1, 'Аналитик'),
+(4, 1, 'Руководитель отдела продаж'),
+(5, 1, 'Менеджер по продажам');
+
 INSERT INTO company_memberships (user_id, company_id, role, status) VALUES
 (1, 1, 'company_admin', 'active'),
 (1, 2, 'department_manager', 'active'),
 (2, 1, 'employee', 'active');
 
 INSERT INTO employees (
-	id, user_id, company_id, position, internal_phone, work_email,
-	mattermost_username, primary_department_id, role, status,
-	date_hired, version
+        id, user_id, company_id, position_id, internal_phone, work_email,
+        mattermost_username, primary_department_id, role, status,
+        date_hired, version
 ) VALUES
-	(1, 1, 1, 'HR-менеджер', '101', 'admin@alpha.example', '', 1, 'company_admin', 'active', '2021-03-01', 1),
-	(2, 2, 1, 'Senior Go-разработчик', '205', 'ivan@alpha.example', '', 1, 'employee', 'active', '2021-03-01', 1),
-	(3, NULL, 1, 'Аналитик', '206', 'm.sokolova@alpha.example', '', 1, 'employee', 'active', '2021-03-01', 1),
-	(4, NULL, 1, 'Руководитель отдела продаж', '311', 'o.volkova@alpha.example', '', 2, 'department_manager', 'active', '2021-03-01', 1),
-	(5, NULL, 1, 'Менеджер по продажам', '312', 's.kim@alpha.example', '', 2, 'employee', 'active', '2021-03-01', 1);
+        (1, 1, 1, 1, '101', 'admin@alpha.example', '', 1, 'company_admin', 'active', '2021-03-01', 1),
+        (2, 2, 1, 2, '205', 'ivan@alpha.example', '', 1, 'employee', 'active', '2021-03-01', 1),
+        (3, NULL, 1, 3, '206', 'm.sokolova@alpha.example', '', 1, 'employee', 'active', '2021-03-01', 1),
+        (4, NULL, 1, 4, '311', 'o.volkova@alpha.example', '', 2, 'department_manager', 'active', '2021-03-01', 1),
+        (5, NULL, 1, 5, '312', 's.kim@alpha.example', '', 2, 'employee', 'active', '2021-03-01', 1);
 `)
+
 	if err != nil {
 		return err
 	}

@@ -51,9 +51,10 @@ type ImportOp struct {
 }
 
 type ImportApplied struct {
-	Line   int
-	Kind   ImportOpKind
-	UserID int
+	Line     int
+	Kind     ImportOpKind
+	UserID   int
+	Warnings []string
 }
 
 // ImportApplyError points to the import line that made the transaction fail.

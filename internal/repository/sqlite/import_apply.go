@@ -47,19 +47,20 @@ WHERE id = ? AND company_id = ? AND created_by = ? AND expires_at > CURRENT_TIME
 
 	for _, op := range ops {
 		var (
-			userID int
-			opErr  error
+			userID   int
+			warnings []string
+			opErr    error
 		)
 
 		switch op.Kind {
 		case repository.ImportOpCreate:
-			userID, opErr = createImportedTx(ctx, tx, actorUserID, companyID, op)
+			userID, warnings, opErr = createImportedTx(ctx, tx, actorUserID, companyID, op)
 			created++
 		case repository.ImportOpUpdate:
-			userID, opErr = updateImportedTx(ctx, tx, actorUserID, companyID, op)
+			userID, warnings, opErr = updateImportedTx(ctx, tx, actorUserID, companyID, op)
 			updated++
 		case repository.ImportOpLink:
-			userID, opErr = linkImportedTx(ctx, tx, actorUserID, companyID, op)
+			userID, warnings, opErr = linkImportedTx(ctx, tx, actorUserID, companyID, op)
 			linked++
 		default:
 			opErr = fmt.Errorf("unknown import operation %q", op.Kind)
@@ -70,9 +71,10 @@ WHERE id = ? AND company_id = ? AND created_by = ? AND expires_at > CURRENT_TIME
 		}
 
 		applied = append(applied, repository.ImportApplied{
-			Line:   op.Line,
-			Kind:   op.Kind,
-			UserID: userID,
+			Line:     op.Line,
+			Kind:     op.Kind,
+			UserID:   userID,
+			Warnings: warnings,
 		})
 	}
 
@@ -107,22 +109,43 @@ func createImportedTx(
 	tx *sql.Tx,
 	actorUserID, companyID int,
 	op repository.ImportOp,
-) (int, error) {
+) (int, []string, error) {
 	workEmail := strings.ToLower(strings.TrimSpace(op.WorkEmail))
 
-	return insertInvitedAccountTx(ctx, tx, actorUserID, companyID, domain.AccountInput{
+	positionID, positionFound, err := resolveImportPositionTx(
+		ctx,
+		tx,
+		companyID,
+		op.Position,
+	)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	var warnings []string
+
+	if !positionFound && strings.TrimSpace(op.Position) != "" {
+		warnings = append(warnings, importPositionWarning(op.Position))
+	}
+
+	userID, err := insertInvitedAccountTx(ctx, tx, actorUserID, companyID, domain.AccountInput{
 		Email:           workEmail,
 		WorkEmail:       workEmail,
 		FirstName:       op.FirstName,
 		LastName:        op.LastName,
 		MiddleName:      op.MiddleName,
-		Position:        op.Position,
+		PositionID:      positionID,
 		City:            op.City,
 		InternalPhone:   op.InternalPhone,
 		MobilePhone:     op.MobilePhone,
 		DepartmentID:    op.DepartmentID,
 		ShowInDirectory: true,
 	}, op.TokenHash, op.ExpiresAt)
+	if err != nil {
+		return 0, warnings, err
+	}
+
+	return userID, warnings, nil
 }
 
 func preferNonEmpty(value, current string) string {
@@ -138,10 +161,32 @@ func updateImportedTx(
 	tx *sql.Tx,
 	actorUserID, companyID int,
 	op repository.ImportOp,
-) (int, error) {
+) (int, []string, error) {
 	if op.SetDepartment {
 		if err := validateDepartmentTx(ctx, tx, companyID, op.DepartmentID); err != nil {
-			return 0, err
+			return 0, nil, err
+		}
+	}
+
+	var positionID int
+	var positionFound bool
+	var warnings []string
+
+	if strings.TrimSpace(op.Position) != "" {
+		var resolveErr error
+
+		positionID, positionFound, resolveErr = resolveImportPositionTx(
+			ctx,
+			tx,
+			companyID,
+			op.Position,
+		)
+		if resolveErr != nil {
+			return 0, nil, resolveErr
+		}
+
+		if !positionFound {
+			warnings = append(warnings, importPositionWarning(op.Position))
 		}
 	}
 
@@ -149,19 +194,19 @@ func updateImportedTx(
 
 	err := tx.QueryRowContext(ctx, `
 SELECT
-	coalesce(first_name, ''),
-	coalesce(last_name, ''),
-	coalesce(middle_name, ''),
-	coalesce(city, ''),
-	coalesce(mobile_phone, '')
+coalesce(first_name, ''),
+coalesce(last_name, ''),
+coalesce(middle_name, ''),
+coalesce(city, ''),
+coalesce(mobile_phone, '')
 FROM users
 WHERE id = ?
 `, op.UserID).Scan(&first, &last, &middle, &city, &mobile)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, repository.ErrUserNotFound
+		return 0, nil, repository.ErrUserNotFound
 	}
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	first = preferNonEmpty(op.FirstName, first)
@@ -175,21 +220,22 @@ UPDATE users
 SET first_name = ?, last_name = ?, middle_name = ?, full_name = ?, city = ?, mobile_phone = ?
 WHERE id = ?
 `, first, last, middle, joinName(last, first, middle), city, mobile, op.UserID); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	result, err := tx.ExecContext(ctx, `
 UPDATE employees
 SET
-	position = coalesce(NULLIF(?, ''), position),
-	work_email = coalesce(NULLIF(?, ''), work_email),
-	internal_phone = coalesce(NULLIF(?, ''), internal_phone),
-	primary_department_id = CASE WHEN ? THEN NULLIF(?, 0) ELSE primary_department_id END,
-	updated_at = CURRENT_TIMESTAMP,
-	version = version + 1
+position_id = CASE WHEN ? THEN ? ELSE position_id END,
+work_email = coalesce(NULLIF(?, ''), work_email),
+internal_phone = coalesce(NULLIF(?, ''), internal_phone),
+primary_department_id = CASE WHEN ? THEN NULLIF(?, 0) ELSE primary_department_id END,
+updated_at = CURRENT_TIMESTAMP,
+version = version + 1
 WHERE company_id = ? AND user_id = ?
 `,
-		op.Position,
+		strings.TrimSpace(op.Position) != "",
+		positionID,
 		strings.ToLower(strings.TrimSpace(op.WorkEmail)),
 		op.InternalPhone,
 		op.SetDepartment,
@@ -198,15 +244,15 @@ WHERE company_id = ? AND user_id = ?
 		op.UserID,
 	)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	changed, err := result.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if changed != 1 {
-		return 0, errors.New("employee card not found")
+		return 0, nil, errors.New("employee card not found")
 	}
 
 	if _, err = tx.ExecContext(ctx, `
@@ -215,10 +261,10 @@ INSERT INTO audit_logs (
 )
 VALUES (?, ?, 'account.imported_updated', 'user', ?, 'updated by import')
 `, importActor(actorUserID), companyID, op.UserID); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
-	return op.UserID, nil
+	return op.UserID, warnings, nil
 }
 
 func linkImportedTx(
@@ -226,34 +272,50 @@ func linkImportedTx(
 	tx *sql.Tx,
 	actorUserID, companyID int,
 	op repository.ImportOp,
-) (int, error) {
+) (int, []string, error) {
 	if err := validateDepartmentTx(ctx, tx, companyID, op.DepartmentID); err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+
+	positionID, positionFound, err := resolveImportPositionTx(
+		ctx,
+		tx,
+		companyID,
+		op.Position,
+	)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	var warnings []string
+
+	if !positionFound && strings.TrimSpace(op.Position) != "" {
+		warnings = append(warnings, importPositionWarning(op.Position))
 	}
 
 	var users, memberships, employees int
 
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, op.UserID).Scan(&users); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if users == 0 {
-		return 0, repository.ErrUserNotFound
+		return 0, nil, repository.ErrUserNotFound
 	}
 
 	if err := tx.QueryRowContext(ctx, `
 SELECT count(*) FROM company_memberships WHERE user_id = ? AND company_id = ?
 `, op.UserID, companyID).Scan(&memberships); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	if err := tx.QueryRowContext(ctx, `
 SELECT count(*) FROM employees WHERE user_id = ? AND company_id = ?
 `, op.UserID, companyID).Scan(&employees); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	if memberships > 0 && employees > 0 {
-		return 0, repository.ErrAccountAlreadyLinked
+		return 0, nil, repository.ErrAccountAlreadyLinked
 	}
 
 	if memberships == 0 {
@@ -261,27 +323,27 @@ SELECT count(*) FROM employees WHERE user_id = ? AND company_id = ?
 INSERT INTO company_memberships (user_id, company_id, role, status)
 VALUES (?, ?, 'employee', 'active')
 `, op.UserID, companyID); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 
 	if employees == 0 {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO employees (
-	user_id, company_id, position, work_email, internal_phone,
-	mattermost_username, show_personal_email, show_in_directory,
-	primary_department_id, role, status, date_hired, version
+user_id, company_id, position_id, work_email, internal_phone,
+mattermost_username, show_personal_email, show_in_directory,
+primary_department_id, role, status, date_hired, version
 )
 VALUES (?, ?, ?, ?, ?, '', 0, 1, NULLIF(?, 0), 'employee', 'active', date('now'), 1)
 `,
 			op.UserID,
 			companyID,
-			op.Position,
+			nullInt(positionID),
 			strings.ToLower(strings.TrimSpace(op.WorkEmail)),
 			op.InternalPhone,
 			op.DepartmentID,
 		); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 
@@ -291,8 +353,45 @@ INSERT INTO audit_logs (
 )
 VALUES (?, ?, 'account.imported_linked', 'user', ?, 'linked by import')
 `, importActor(actorUserID), companyID, op.UserID); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
-	return op.UserID, nil
+	return op.UserID, warnings, nil
+}
+
+func resolveImportPositionTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	companyID int,
+	positionName string,
+) (int, bool, error) {
+	positionName = strings.TrimSpace(positionName)
+	if positionName == "" {
+		return 0, false, nil
+	}
+
+	var positionID int
+
+	err := tx.QueryRowContext(ctx, `
+		SELECT id
+		FROM positions
+		WHERE company_id = ?
+		  AND lower(trim(name)) = lower(trim(?))
+	`, companyID, positionName).Scan(&positionID)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, false, nil
+	case err != nil:
+		return 0, false, err
+	default:
+		return positionID, true, nil
+	}
+}
+
+func importPositionWarning(positionName string) string {
+	return fmt.Sprintf(
+		"Должность %q не найдена. Создайте её или назначьте сотруднику существующую должность.",
+		positionName,
+	)
 }

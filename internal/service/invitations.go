@@ -149,10 +149,6 @@ func (s *InvitationService) Create(
 		return InviteResult{}, err
 	}
 
-	if err := s.accounts.resolvePosition(ctx, actor.ActiveCompanyID, &input); err != nil {
-		return InviteResult{}, err
-	}
-
 	token, tokenHash, err := newInvitationToken()
 	if err != nil {
 		return InviteResult{}, err
