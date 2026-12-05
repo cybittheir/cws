@@ -24,12 +24,14 @@ func TestImportLookupAndBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	analystID := testPositionID(t, s, other.ID, "Аналитик")
+
 	account, err := s.CreateInvitedAccount(ctx, 0, other.ID, domain.AccountInput{
-		Email:     "Shared@Example.com",
-		WorkEmail: "shared@example.com",
-		FirstName: "Общий",
-		LastName:  "Пользователь",
-		Position:  "Аналитик",
+		Email:      "Shared@Example.com",
+		WorkEmail:  "shared@example.com",
+		FirstName:  "Общий",
+		LastName:   "Пользователь",
+		PositionID: analystID,
 	}, "import-hash", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
@@ -107,9 +109,12 @@ func TestApplyImport(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	analystID := testPositionID(t, s, company.ID, "Аналитик")
+	otherAnalystID := testPositionID(t, s, other.ID, "Аналитик")
+
 	base, err := s.CreateInvitedAccount(ctx, 0, company.ID, domain.AccountInput{
 		Email: "base@example.com", WorkEmail: "base@example.com",
-		FirstName: "Базовый", LastName: "Сотрудник", Position: "Аналитик",
+		FirstName: "Базовый", LastName: "Сотрудник", PositionID: analystID,
 	}, "tb", future)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +122,7 @@ func TestApplyImport(t *testing.T) {
 
 	shared, err := s.CreateInvitedAccount(ctx, 0, other.ID, domain.AccountInput{
 		Email: "shared@example.com", WorkEmail: "shared@example.com",
-		FirstName: "Общий", LastName: "Пользователь", Position: "Аналитик",
+		FirstName: "Общий", LastName: "Пользователь", PositionID: otherAnalystID,
 	}, "ts", future)
 	if err != nil {
 		t.Fatal(err)

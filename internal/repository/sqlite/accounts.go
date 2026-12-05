@@ -24,7 +24,8 @@ SELECT
 		u.last_name || ' ' || u.first_name || ' ' || u.middle_name,
 		u.full_name
 	),
-	coalesce(e.position, ''),
+	coalesce(p.name, ''),
+	coalesce(e.position_id, 0),
 	coalesce(u.city, ''),
 	coalesce(e.work_email, ''),
 	coalesce(e.internal_phone, ''),
@@ -44,6 +45,8 @@ LEFT JOIN employees AS e
 	ON e.user_id = u.id AND e.company_id = m.company_id
 LEFT JOIN department_paths AS d
 	ON d.id = e.primary_department_id AND d.company_id = m.company_id
+LEFT JOIN positions AS p
+	ON p.id = e.position_id
 WHERE m.company_id = ?
 ORDER BY
 	lower(coalesce(u.last_name, u.full_name)),
@@ -85,7 +88,8 @@ SELECT
 		u.last_name || ' ' || u.first_name || ' ' || u.middle_name,
 		u.full_name
 	),
-	coalesce(e.position, ''),
+	coalesce(p.name, ''),
+	coalesce(e.position_id, 0),
 	coalesce(u.city, ''),
 	coalesce(e.work_email, ''),
 	coalesce(e.internal_phone, ''),
@@ -105,6 +109,8 @@ LEFT JOIN employees AS e
 	ON e.user_id = u.id AND e.company_id = m.company_id
 LEFT JOIN department_paths AS d
 	ON d.id = e.primary_department_id AND d.company_id = m.company_id
+LEFT JOIN positions AS p
+	ON p.id = e.position_id
 WHERE m.company_id = ? AND m.user_id = ?
 `, companyID, userID)
 
@@ -124,6 +130,10 @@ func (s *Store) CreateAccount(
 	defer func() { _ = tx.Rollback() }()
 
 	if err := validateDepartmentTx(ctx, tx, companyID, input.DepartmentID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err := validatePositionTx(ctx, tx, input.PositionID); err != nil {
 		return domain.Account{}, err
 	}
 
@@ -193,7 +203,7 @@ VALUES (?, ?, ?, ?)
 INSERT INTO employees (
 	user_id,
 	company_id,
-	position,
+	position_id,
 	work_email,
 	internal_phone,
 	mattermost_username,
@@ -223,7 +233,7 @@ VALUES (
 `,
 		userID,
 		companyID,
-		input.Position,
+		input.PositionID,
 		input.WorkEmail,
 		input.InternalPhone,
 		input.MattermostUsername,
@@ -268,6 +278,10 @@ func (s *Store) LinkAccount(
 	defer func() { _ = tx.Rollback() }()
 
 	if err := validateDepartmentTx(ctx, tx, companyID, input.DepartmentID); err != nil {
+		return domain.Account{}, err
+	}
+
+	if err := validatePositionTx(ctx, tx, input.PositionID); err != nil {
 		return domain.Account{}, err
 	}
 
@@ -340,7 +354,7 @@ WHERE user_id = ? AND company_id = ?
 INSERT INTO employees (
 	user_id,
 	company_id,
-	position,
+	position_id,
 	work_email,
 	internal_phone,
 	mattermost_username,
@@ -370,7 +384,7 @@ VALUES (
 `,
 			userID,
 			companyID,
-			input.Position,
+			input.PositionID,
 			input.WorkEmail,
 			input.InternalPhone,
 			input.MattermostUsername,
@@ -480,7 +494,7 @@ WHERE id = ?
 	result, err = tx.ExecContext(ctx, `
 UPDATE employees
 SET
-	position = ?,
+	position_id = ?,
 	work_email = ?,
 	internal_phone = ?,
 	mattermost_username = ?,
@@ -493,7 +507,7 @@ SET
 	version = version + 1
 WHERE company_id = ? AND user_id = ?
 `,
-		input.Position,
+		input.PositionID,
 		input.WorkEmail,
 		input.InternalPhone,
 		input.MattermostUsername,
@@ -672,4 +686,30 @@ VALUES (?, ?, 'account.deactivated', 'user', ?, 'membership deactivated')
 	}
 
 	return tx.Commit()
+}
+
+func validatePositionTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	positionID int,
+) error {
+	if positionID == 0 {
+		return errors.New("position is required")
+	}
+
+	var count int
+
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM positions
+		WHERE id = ?
+	`, positionID).Scan(&count); err != nil {
+		return err
+	}
+
+	if count != 1 {
+		return repository.ErrPositionNotFound
+	}
+
+	return nil
 }

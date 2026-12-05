@@ -13,14 +13,14 @@ func TestLinkAccountLinksExistingUser(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	created, err := store.CreateAccount(ctx, 1, 2, input, "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
 
-	linkInput := validStoreInput()
+	linkInput := validStoreInput(t, store)
 	linkInput.Email = input.Email
 
 	account, err := store.LinkAccount(ctx, 1, 1, linkInput)
@@ -49,14 +49,14 @@ func TestLinkAccountRejectsAlreadyLinkedUser(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	created, err := store.CreateAccount(ctx, 1, 1, input, "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
 
-	linkInput := validStoreInput()
+	linkInput := validStoreInput(t, store)
 	linkInput.Email = input.Email
 
 	_, err = store.LinkAccount(ctx, 1, 1, linkInput)
@@ -83,7 +83,7 @@ func TestLinkAccountRejectsUnknownUser(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 	input.Email = "missing.user@example.com"
 
 	_, err := store.LinkAccount(ctx, 1, 1, input)
@@ -96,7 +96,7 @@ func TestLinkAccountCreatesEmployeeWhenMissing(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	created, err := store.CreateAccount(ctx, 1, 2, input, "bcrypt-hash")
 	if err != nil {
@@ -116,7 +116,7 @@ WHERE user_id = ? AND company_id = 1
 		t.Fatalf("employee count before link = %d, want 0", employeeCount)
 	}
 
-	linkInput := validStoreInput()
+	linkInput := validStoreInput(t, store)
 	linkInput.Email = input.Email
 
 	account, err := store.LinkAccount(ctx, 1, 1, linkInput)
@@ -145,14 +145,14 @@ func TestLinkAccountPreservesPassword(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	created, err := store.CreateAccount(ctx, 1, 2, input, "original-bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
 
-	linkInput := validStoreInput()
+	linkInput := validStoreInput(t, store)
 	linkInput.Email = input.Email
 
 	if _, err := store.LinkAccount(ctx, 1, 1, linkInput); err != nil {

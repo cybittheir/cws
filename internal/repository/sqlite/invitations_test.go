@@ -19,12 +19,14 @@ func TestInvitedAccountLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	analystID := testPositionID(t, s, company.ID, "Аналитик")
+
 	input := domain.AccountInput{
 		Email:           "New.Person@example.com",
 		WorkEmail:       "new.person@example.com",
 		FirstName:       "Новый",
 		LastName:        "Сотрудник",
-		Position:        "Аналитик",
+		PositionID:      analystID,
 		Role:            domain.RoleCompanyAdmin,
 		Active:          true,
 		ShowInDirectory: true,
@@ -86,7 +88,8 @@ SELECT count(*) FROM invitations WHERE user_id = ? AND token_hash = 'hash-1'
 
 	if err = s.db.QueryRowContext(ctx, `
 SELECT m.status, e.status
-FROM company_memberships m JOIN employees e ON e.user_id = m.user_id AND e.company_id = m.company_id
+FROM company_memberships m
+JOIN employees e ON e.user_id = m.user_id AND e.company_id = m.company_id
 WHERE m.user_id = ?
 `, account.UserID).Scan(&membershipStatus, &employeeStatus); err != nil {
 		t.Fatal(err)

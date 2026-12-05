@@ -26,13 +26,17 @@ func openTestStore(t *testing.T) *Store {
 	return store
 }
 
-func validStoreInput() domain.AccountInput {
+func validStoreInput(t *testing.T, store *Store) domain.AccountInput {
+	t.Helper()
+
+	positionID := testPositionID(t, store, 1, "Разработчик")
+
 	return domain.AccountInput{
 		Email:              "new.user@example.com",
 		FirstName:          "Иван",
 		LastName:           "Петров",
 		MiddleName:         "Алексеевич",
-		Position:           "Разработчик",
+		PositionID:         positionID,
 		City:               "Владивосток",
 		WorkEmail:          "i.petrov@example.com",
 		InternalPhone:      "101",
@@ -69,7 +73,7 @@ func TestCreateAccountCreatesRelatedRecords(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	account, err := store.CreateAccount(ctx, 1, 1, input, "bcrypt-hash")
 	if err != nil {
@@ -126,13 +130,13 @@ func TestCreateAccountRejectsDuplicateLoginEmail(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	if _, err := store.CreateAccount(ctx, 1, 1, input, "bcrypt-hash"); err != nil {
 		t.Fatalf("first CreateAccount() = %v, want nil", err)
 	}
 
-	duplicate := validStoreInput()
+	duplicate := validStoreInput(t, store)
 	duplicate.Email = input.Email
 	duplicate.WorkEmail = "another.work@example.com"
 
@@ -149,13 +153,13 @@ func TestCreateAccountRejectsDuplicateWorkEmail(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 
 	if _, err := store.CreateAccount(ctx, 1, 1, input, "bcrypt-hash"); err != nil {
 		t.Fatalf("first CreateAccount() = %v, want nil", err)
 	}
 
-	duplicate := validStoreInput()
+	duplicate := validStoreInput(t, store)
 	duplicate.Email = "another.user@example.com"
 	duplicate.WorkEmail = input.WorkEmail
 
@@ -196,14 +200,14 @@ func TestUpdateAccountChangesMembershipAndEmployee(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(), "bcrypt-hash")
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
 
-	input := validStoreInput()
+	input := validStoreInput(t, store)
 	input.FirstName = "Обновлённый"
-	input.Position = "Senior Go-разработчик"
+	input.PositionID = testPositionID(t, store, 1, "Senior Go-разработчик")
 	input.Role = domain.RoleDepartmentManager
 	input.Active = false
 
@@ -218,8 +222,8 @@ func TestUpdateAccountChangesMembershipAndEmployee(t *testing.T) {
 	if updated.FirstName != input.FirstName {
 		t.Errorf("FirstName = %q, want %q", updated.FirstName, input.FirstName)
 	}
-	if updated.Position != input.Position {
-		t.Errorf("Position = %q, want %q", updated.Position, input.Position)
+	if updated.PositionID != input.PositionID {
+		t.Errorf("PositionID = %d, want %d", updated.PositionID, input.PositionID)
 	}
 	if updated.Role != domain.RoleDepartmentManager {
 		t.Errorf("Role = %q, want %q", updated.Role, domain.RoleDepartmentManager)
@@ -245,7 +249,7 @@ func TestResetAccountPasswordRevokesSessions(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(), "old-bcrypt-hash")
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "old-bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
@@ -283,7 +287,7 @@ func TestDeactivateAccountScopesToCompany(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(), "bcrypt-hash")
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
@@ -355,7 +359,7 @@ func TestCSRFTokenReturnsSessionToken(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(), "bcrypt-hash")
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}
@@ -375,7 +379,7 @@ func TestCSRFTokenGeneratesTokenForLegacySession(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(), "bcrypt-hash")
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateAccount() = %v, want nil", err)
 	}

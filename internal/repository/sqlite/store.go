@@ -102,13 +102,19 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 			return err
 		}
 
+		if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return fmt.Errorf("disable foreign keys for migration %s: %w", name, err)
+		}
+
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
+			_, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
 			return err
 		}
 
 		if _, err = tx.ExecContext(ctx, string(migration)); err != nil {
 			_ = tx.Rollback()
+			_, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
 			return fmt.Errorf("apply migration %s: %w", name, err)
 		}
 
@@ -118,11 +124,17 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 			name,
 		); err != nil {
 			_ = tx.Rollback()
+			_, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
 			return fmt.Errorf("record migration %s: %w", name, err)
 		}
 
 		if err = tx.Commit(); err != nil {
+			_, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
 			return fmt.Errorf("commit migration %s: %w", name, err)
+		}
+
+		if _, err = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+			return fmt.Errorf("enable foreign keys after migration %s: %w", name, err)
 		}
 	}
 

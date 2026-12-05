@@ -13,12 +13,14 @@ import (
 func newInvitedForTest(t *testing.T, s *Store, companyID int, email, hash string, expires time.Time) int {
 	t.Helper()
 
+	analystID := testPositionID(t, s, companyID, "Аналитик")
+
 	account, err := s.CreateInvitedAccount(context.Background(), 0, companyID, domain.AccountInput{
 		Email:           email,
 		WorkEmail:       email,
 		FirstName:       "Тест",
 		LastName:        "Тестов",
-		Position:        "Аналитик",
+		PositionID:      analystID,
 		Role:            domain.RoleEmployee,
 		Active:          true,
 		ShowInDirectory: true,

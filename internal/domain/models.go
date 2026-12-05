@@ -113,6 +113,7 @@ type Employee struct {
 	UserID              int
 	CompanyID           int
 	Position            string
+	PositionID          int
 	WorkEmail           string
 	InternalPhone       string
 	MattermostUsername  string
@@ -171,6 +172,7 @@ type Account struct {
 	MiddleName         string
 	FullName           string
 	Position           string
+	PositionID         int
 	City               string
 	WorkEmail          string
 	InternalPhone      string
@@ -194,7 +196,7 @@ type AccountInput struct {
 	FirstName          string
 	LastName           string
 	MiddleName         string
-	Position           string
+	PositionID         int
 	City               string
 	WorkEmail          string
 	InternalPhone      string

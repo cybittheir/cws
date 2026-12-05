@@ -27,6 +27,7 @@ func scanAccount(scanner accountScanner) (domain.Account, error) {
 		&account.MiddleName,
 		&account.FullName,
 		&account.Position,
+		&account.PositionID,
 		&account.City,
 		&account.WorkEmail,
 		&account.InternalPhone,
