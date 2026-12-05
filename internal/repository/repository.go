@@ -255,6 +255,12 @@ type Store interface {
 	SessionViaLink(ctx context.Context, sessionToken string) (bool, error)
 	SetOwnPassword(ctx context.Context, userID int, sessionToken, passwordHash string) error
 
+	OffboardingTemplates(ctx context.Context, companyID int) ([]domain.OffboardingTemplate, error)
+	OffboardingTemplate(ctx context.Context, companyID, templateID int) (domain.OffboardingTemplate, error)
+	CreateOffboardingTemplate(ctx context.Context, actorUserID, companyID int, input domain.OffboardingTemplateInput) (domain.OffboardingTemplate, error)
+	UpdateOffboardingTemplate(ctx context.Context, actorUserID, companyID, templateID int, input domain.OffboardingTemplateUpdate) (domain.OffboardingTemplate, error)
+	DeleteOffboardingTemplate(ctx context.Context, companyID, templateID int) error
+
 	// IsInitialized reports whether the database already contains at least one
 	// user or company. It is used to prevent repeated first-run initialization.
 	IsInitialized(context.Context) (bool, error)
