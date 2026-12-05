@@ -255,13 +255,13 @@ func (r Role) Label() string {
 	case RoleSystemAdmin:
 		return "Системный администратор"
 	case RoleCompanyAdmin:
-		return "Администратор организации"
+		return "Администратор"
 	case RoleHR:
-		return "HR"
+		return "Менеджер"
 	case RoleDepartmentManager:
-		return "Руководитель подразделения"
+		return "Координатор"
 	case RoleEmployee:
-		return "Сотрудник"
+		return "Пользователь"
 	default:
 		return string(r)
 	}

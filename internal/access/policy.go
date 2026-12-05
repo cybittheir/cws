@@ -47,15 +47,14 @@ func CanEditAccounts(role domain.Role) bool {
 // administrative roles. A company admin cannot create a system admin.
 func CanAssignRole(actorRole, targetRole domain.Role) bool {
 	switch actorRole {
-	case domain.RoleSystemAdmin:
-		return isKnownRole(targetRole)
 	case domain.RoleCompanyAdmin:
 		return targetRole == domain.RoleCompanyAdmin ||
 			targetRole == domain.RoleHR ||
 			targetRole == domain.RoleDepartmentManager ||
 			targetRole == domain.RoleEmployee
 	case domain.RoleHR:
-		return targetRole == domain.RoleDepartmentManager ||
+		return targetRole == domain.RoleHR ||
+			targetRole == domain.RoleDepartmentManager ||
 			targetRole == domain.RoleEmployee
 	default:
 		return false
@@ -66,32 +65,18 @@ func CanAssignRole(actorRole, targetRole domain.Role) bool {
 // It intentionally does not decide whether the actor can deactivate themselves;
 // that protection is checked with account identifiers in the HTTP/service layer.
 func CanDeactivateAccount(actorRole, targetRole domain.Role) bool {
-	switch actorRole {
-	case domain.RoleSystemAdmin:
-		return isKnownRole(targetRole)
-	case domain.RoleCompanyAdmin:
-		return targetRole == domain.RoleCompanyAdmin ||
-			targetRole == domain.RoleHR ||
-			targetRole == domain.RoleDepartmentManager ||
-			targetRole == domain.RoleEmployee
-	case domain.RoleHR:
-		return targetRole == domain.RoleDepartmentManager ||
-			targetRole == domain.RoleEmployee
-	default:
-		return false
-	}
+	return CanAssignRole(actorRole, targetRole)
 }
 
 // CanResetPassword follows the same boundaries as account editing.
 // Passwords must never be stored or written to audit logs in plain text.
 func CanResetPassword(actorRole, targetRole domain.Role) bool {
-	return CanDeactivateAccount(actorRole, targetRole)
+	return CanAssignRole(actorRole, targetRole)
 }
 
 func isKnownRole(role domain.Role) bool {
 	switch role {
-	case domain.RoleSystemAdmin,
-		domain.RoleCompanyAdmin,
+	case domain.RoleCompanyAdmin,
 		domain.RoleHR,
 		domain.RoleDepartmentManager,
 		domain.RoleEmployee:

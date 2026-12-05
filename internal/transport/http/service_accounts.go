@@ -135,6 +135,10 @@ func (h *Handler) serviceAccountAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.requireServiceEdit(w, r, session, service.ID) {
+		return
+	}
+
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -167,6 +171,10 @@ func (h *Handler) serviceAccountClose(w http.ResponseWriter, r *http.Request) {
 
 	service, ok := h.loadAccessibleService(w, r, session)
 	if !ok {
+		return
+	}
+
+	if !h.requireServiceEdit(w, r, session, service.ID) {
 		return
 	}
 
@@ -282,6 +290,16 @@ func (h *Handler) renderServiceAccounts(
 		}
 	}
 
+	canEdit, err := h.canEditServiceAccounts(r, session, service.ID)
+	if err != nil {
+		h.logger.Printf("check service edit rights: %v", err)
+		http.Error(w, "services error", http.StatusInternalServerError)
+
+		return
+	}
+
+	page.CanEditServiceAccounts = canEdit
+
 	h.render(w, r, status, "service_accounts.html", page)
 }
 
@@ -359,4 +377,54 @@ func serviceAccountDepartments(accounts []domain.ServiceAccount) []domain.Depart
 	})
 
 	return options
+}
+
+// canEditServiceAccounts allows administrators and the service's responsible
+// positions to enter and close accounts; other roles can only read.
+func (h *Handler) canEditServiceAccounts(
+	r *http.Request,
+	session domain.SessionContext,
+	serviceID int,
+) (bool, error) {
+	if h.canManageServices(session) {
+		return true, nil
+	}
+
+	ids, err := h.store.ResponsibleServiceIDs(
+		r.Context(), session.ActiveCompanyID, session.User.ID,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	for _, id := range ids {
+		if id == serviceID {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (h *Handler) requireServiceEdit(
+	w http.ResponseWriter,
+	r *http.Request,
+	session domain.SessionContext,
+	serviceID int,
+) bool {
+	allowed, err := h.canEditServiceAccounts(r, session, serviceID)
+	if err != nil {
+		h.logger.Printf("check service edit rights: %v", err)
+		http.Error(w, "services error", http.StatusInternalServerError)
+
+		return false
+	}
+
+	if !allowed {
+		http.Error(w, "forbidden", http.StatusForbidden)
+
+		return false
+	}
+
+	return true
 }

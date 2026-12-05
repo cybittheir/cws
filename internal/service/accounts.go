@@ -129,7 +129,7 @@ func (s *AccountService) Update(
 	input domain.AccountInput,
 ) (domain.Account, error) {
 	role, ok := effectiveRole(actor)
-	if !ok || !access.CanEditAccounts(role) || !access.CanAssignRole(role, input.Role) {
+	if !ok || !access.CanEditAccounts(role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
 
@@ -137,7 +137,7 @@ func (s *AccountService) Update(
 	if err != nil {
 		return domain.Account{}, err
 	}
-	if !access.CanAssignRole(role, target.Role) {
+	if target.Role != input.Role && !access.CanAssignRole(role, input.Role) {
 		return domain.Account{}, ErrAccountForbidden
 	}
 	if !target.Active && input.Role != target.Role {
