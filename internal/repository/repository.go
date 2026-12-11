@@ -261,6 +261,48 @@ type Store interface {
 	UpdateOffboardingTemplate(ctx context.Context, actorUserID, companyID, templateID int, input domain.OffboardingTemplateUpdate) (domain.OffboardingTemplate, error)
 	DeleteOffboardingTemplate(ctx context.Context, companyID, templateID int) error
 
+	MoveOffboardingTemplateSigner(
+		ctx context.Context,
+		companyID, templateID, positionID int,
+		direction string,
+	) error
+
+	ActiveEmployeesByPosition(
+		ctx context.Context,
+		companyID, positionID int,
+	) ([]domain.OffboardingSheetEmployee, error)
+
+	ActiveServiceAccountsByEmployee(
+		ctx context.Context,
+		companyID, employeeID int,
+	) ([]domain.OffboardingSheetServiceOption, error)
+
+	ActiveEmployees(
+		ctx context.Context,
+		companyID int,
+	) ([]domain.OffboardingSheetEmployee, error)
+
+	OffboardingSheetEmployee(
+		ctx context.Context,
+		companyID, employeeID int,
+	) (domain.OffboardingSheetEmployee, error)
+
+	ServicePrimarySignerPosition(
+		ctx context.Context,
+		companyID, serviceID int,
+	) (domain.Position, error)
+
+	EmployeeCard(
+		ctx context.Context,
+		companyID, employeeID int,
+	) (domain.EmployeeCard, error)
+
+	UpdateEmployeeLastWorkDay(
+		ctx context.Context,
+		actorUserID, companyID, employeeID int,
+		lastWorkDay string,
+	) error
+
 	// IsInitialized reports whether the database already contains at least one
 	// user or company. It is used to prevent repeated first-run initialization.
 	IsInitialized(context.Context) (bool, error)

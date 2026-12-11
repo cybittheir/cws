@@ -1,0 +1,174 @@
+{{define "employeecard.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>СПРАВОЧНИК</p>
+          <h1>{{.Title}}</h1>
+        </div>
+        <div class="page-actions">
+          <a class="secondary" href="/directory">← К справочнику</a>
+        </div>
+      </header>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+
+      <section class="card profile-card">
+        <div class="profile-head">
+          <div>
+            <span class="profile-role">{{.EmployeeCard.Employee.Position}}</span>
+            <h2>
+              {{.EmployeeCard.User.LastName}}
+              {{.EmployeeCard.User.FirstName}}
+              {{if .EmployeeCard.User.MiddleName}}{{.EmployeeCard.User.MiddleName}}{{end}}
+            </h2>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="secondary" disabled title="Раздел в разработке">
+              Отпуск
+            </button>
+
+            {{if .EmployeeCard.Employee.LastWorkDay}}
+            <a
+              class="primary"
+              href="/management/offboarding-sheets?employee_id={{.EmployeeCard.Employee.ID}}"
+            >
+              Обходной лист
+            </a>
+            {{end}}
+          </div>
+        </div>
+
+        <div class="profile-grid">
+          <div class="profile-field">
+            <small>ДОЛЖНОСТЬ</small>
+            <span>{{.EmployeeCard.Employee.Position}}</span>
+          </div>
+
+          <div class="profile-field">
+            <small>ПОДРАЗДЕЛЕНИЕ</small>
+            {{if .EmployeeCard.Department}}
+            <span>{{.EmployeeCard.Department}}</span>
+            {{else}}
+            <span class="muted">Не указано</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>РАБОЧИЙ EMAIL</small>
+            {{if .EmployeeCard.Employee.WorkEmail}}
+            <a href="mailto:{{.EmployeeCard.Employee.WorkEmail}}">
+              {{.EmployeeCard.Employee.WorkEmail}}
+            </a>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>ЛИЧНЫЙ EMAIL</small>
+            {{if .EmployeeCard.User.PersonalEmail}}
+            <a href="mailto:{{.EmployeeCard.User.PersonalEmail}}">
+              {{.EmployeeCard.User.PersonalEmail}}
+            </a>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>ВНУТРЕННИЙ ТЕЛЕФОН</small>
+            {{if .EmployeeCard.Employee.InternalPhone}}
+            <span>{{.EmployeeCard.Employee.InternalPhone}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>МОБИЛЬНЫЙ ТЕЛЕФОН</small>
+            {{if .EmployeeCard.User.MobilePhone}}
+            <span>{{.EmployeeCard.User.MobilePhone}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>TELEGRAM</small>
+            {{if .EmployeeCard.User.TelegramUsername}}
+            <span>{{.EmployeeCard.User.TelegramUsername}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>MATTERMOST</small>
+            {{if .EmployeeCard.Employee.MattermostUsername}}
+            <span>{{.EmployeeCard.Employee.MattermostUsername}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+
+          <div class="profile-field">
+            <small>ДАТА ПРИЁМА</small>
+            <span>{{.EmployeeCard.Employee.DateHired.Format "02.01.2006"}}</span>
+          </div>
+
+          <div class="profile-field">
+            <small>ПОСЛЕДНИЙ РАБОЧИЙ ДЕНЬ</small>
+            {{if .EmployeeCard.Employee.LastWorkDay}}
+            <span>{{.EmployeeCard.Employee.LastWorkDay}}</span>
+            {{else}}
+            <span class="muted">Не указан</span>
+            {{end}}
+          </div>
+        </div>
+      </section>
+
+      <section class="card form-panel">
+        <h2>Последний рабочий день</h2>
+        <p class="hint">
+          После сохранения даты появится кнопка формирования обходного листа.
+        </p>
+
+        <form
+          class="account-form"
+          method="post"
+          action="/directory/employees/{{.EmployeeCard.Employee.ID}}/last-work-day"
+        >
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <div class="form-grid">
+            <label>Последний рабочий день
+              <input
+                type="date"
+                name="last_work_day"
+                value="{{.EmployeeCard.Employee.LastWorkDay}}"
+              >
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить</button>
+            <a class="secondary" href="/directory">Отмена</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>
+{{end}}

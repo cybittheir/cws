@@ -5,28 +5,30 @@ import "time"
 type OffboardingTemplate struct {
 	ID              int
 	CompanyID       int
-	Name            string
+	TemplateName    string
+	Comment         string
 	CreatedByUserID int
 	UpdatedByUserID int
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
-	Items           []OffboardingTemplateItem
+	Signers         []OffboardingTemplateSigner
 }
 
-type OffboardingTemplateItem struct {
-	ID           int
-	TemplateID   int
-	PositionID   int
-	PositionName string
-	SortOrder    int
+type OffboardingTemplateSigner struct {
+	ID         int
+	TemplateID int
+	PositionID int
+	SortOrder  int
 }
 
 type OffboardingTemplateInput struct {
-	Name        string
-	PositionIDs []int
+	TemplateName string
+	Comment      string
+	PositionIDs  []int
 }
 
 type OffboardingTemplateUpdate struct {
-	Name        string
-	PositionIDs []int
+	TemplateName string
+	Comment      string
+	PositionIDs  []int
 }

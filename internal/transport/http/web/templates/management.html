@@ -53,6 +53,16 @@
         </section>
         {{end}}
 
+        {{if .CanManageAccounts}}
+<section class="management-card">
+  <h2>Обходной лист</h2>
+  <p>Создавайте шаблоны обходного листа и выбирайте должности обязательных подписантов.</p>
+  <div class="management-actions">
+    <a class="button" href="/management/offboarding-templates">Шаблоны обходного листа</a>
+  </div>
+</section>
+{{end}}
+
         <section class="management-card">
           <h2>Сотрудники</h2>
           <p>Просматривайте сотрудников компании и работайте со справочником.</p>
@@ -72,7 +82,6 @@
           </div>
         </section>
         {{end}}
-
       </div>
     </main>
   </div>

@@ -123,6 +123,7 @@ type Employee struct {
 	Role                Role
 	Version             int
 	DateHired           time.Time
+	LastWorkDay         string
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 }

@@ -90,7 +90,7 @@
                   aria-label="Выбрать {{.User.LastName}} {{.User.FirstName}}">
               </td>
               <td>
-                <b>{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</b>
+                <b><a href="/directory/employees/{{.Employee.ID}}">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</a></b>
                 {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
               </td>
               <td>{{.Employee.Position}}</td>

@@ -1,0 +1,2 @@
+-- Rollback is not supported by the application migration runner.
+-- This file is intentionally empty to prevent execution before the up migration.

@@ -28,84 +28,95 @@ import (
 var assets embed.FS
 
 type Handler struct {
-	cfg           config.Config
-	logger        *log.Logger
-	t             *template.Template
-	store         repository.Store
-	dir           *service.DirectoryService
-	accounts      *service.AccountService
-	hosts         *service.HostService
-	organizations *service.OrganizationService
-	imports       *service.ImportService
-	settings      *service.SettingsService
-	invitations   *service.InvitationService
-	loginLinks    *service.LoginLinkService
-	linkLimiter   *rateLimiter
+	cfg                  config.Config
+	logger               *log.Logger
+	t                    *template.Template
+	store                repository.Store
+	dir                  *service.DirectoryService
+	accounts             *service.AccountService
+	hosts                *service.HostService
+	organizations        *service.OrganizationService
+	imports              *service.ImportService
+	settings             *service.SettingsService
+	invitations          *service.InvitationService
+	loginLinks           *service.LoginLinkService
+	linkLimiter          *rateLimiter
+	offboardingTemplates *service.OffboardingTemplateService
 }
 
 type Page struct {
-	Title                  string
-	ActivePage             string
-	User                   domain.User
-	ActiveCompanyID        int
-	Employees              []domain.DirectoryEntry
-	DirectoryGroups        []DirectoryGroup
-	Departments            []domain.Department
-	HeadCandidates         []domain.Account
-	HeadEmployeeID         int
-	Accounts               []domain.Account
-	Account                *domain.Account
-	AccountQuery           string
-	AccountDepartmentID    int
-	AccountState           string
-	AccountDepartments     []domain.DepartmentOption
-	AccountsTotal          int
-	Companies              []domain.Company
-	Company                *domain.Company
-	OrgSettings            *organizationSettingsView
-	AvailableRoles         []domain.Role
-	CanManageDepartments   bool
-	Department             *domain.Department
-	DepartmentFilter       int
-	Positions              []domain.Position
-	Position               *domain.Position
-	CanManagePositions     bool
-	Services               []domain.Service
-	Service                *domain.Service
-	SignerSlots            []SignerSlot
-	CanManageServices      bool
-	CanEditServiceAccounts bool
-	Total, Cities          int
-	Employee               *domain.DirectoryEntry
-	Error                  string
-	Notice                 string
-	Query                  string
-	FormAction             string
-	SubmitLabel            string
-	TemporaryPassword      string
-	CSRFToken              string
-	CanManageAccounts      bool
-	IsSystemAdmin          bool
-	CompanyAdmins          []domain.User
-	RoleOptions            []RoleOption
-	CanManage              bool
-	ServiceAccounts        []domain.ServiceAccount
-	ServiceSummaries       map[int]domain.ServiceSummary
-	AccountCandidates      []domain.Account
-	Found                  int
-	ImportBatch            *service.ImportBatch
-	ImportBatchID          string
-	ImportReport           *service.ImportReport
-	ImportReportID         string
-	LinkToken              string
-	LinkInvalid            bool
-	InviteName             string
-	InviteEmail            string
-	LinkLogin              bool
-	Themes                 []domain.Theme
-	Widgets                []SidebarWidget
-	MattermostEnabled      bool
-	MattermostBaseURL      string
+	Title                           string
+	ActivePage                      string
+	User                            domain.User
+	ActiveCompanyID                 int
+	Employees                       []domain.DirectoryEntry
+	DirectoryGroups                 []DirectoryGroup
+	Departments                     []domain.Department
+	HeadCandidates                  []domain.Account
+	HeadEmployeeID                  int
+	Accounts                        []domain.Account
+	Account                         *domain.Account
+	AccountQuery                    string
+	AccountDepartmentID             int
+	AccountState                    string
+	AccountDepartments              []domain.DepartmentOption
+	AccountsTotal                   int
+	Companies                       []domain.Company
+	Company                         *domain.Company
+	OrgSettings                     *organizationSettingsView
+	AvailableRoles                  []domain.Role
+	CanManageDepartments            bool
+	Department                      *domain.Department
+	DepartmentFilter                int
+	Positions                       []domain.Position
+	Position                        *domain.Position
+	CanManagePositions              bool
+	Services                        []domain.Service
+	Service                         *domain.Service
+	SignerSlots                     []SignerSlot
+	CanManageServices               bool
+	CanEditServiceAccounts          bool
+	Total, Cities                   int
+	Employee                        *domain.DirectoryEntry
+	EmployeeCard                    domain.EmployeeCard
+	Error                           string
+	Notice                          string
+	Query                           string
+	FormAction                      string
+	SubmitLabel                     string
+	TemporaryPassword               string
+	CSRFToken                       string
+	CanManageAccounts               bool
+	IsSystemAdmin                   bool
+	CompanyAdmins                   []domain.User
+	RoleOptions                     []RoleOption
+	CanManage                       bool
+	ServiceAccounts                 []domain.ServiceAccount
+	ServiceSummaries                map[int]domain.ServiceSummary
+	AccountCandidates               []domain.Account
+	Found                           int
+	ImportBatch                     *service.ImportBatch
+	ImportBatchID                   string
+	ImportReport                    *service.ImportReport
+	ImportReportID                  string
+	LinkToken                       string
+	LinkInvalid                     bool
+	InviteName                      string
+	InviteEmail                     string
+	LinkLogin                       bool
+	OffboardingPositionOptions      []OffboardingPositionOption
+	OffboardingTemplates            []domain.OffboardingTemplate
+	OffboardingTemplate             domain.OffboardingTemplate
+	OffboardingSheetEmployee        domain.OffboardingSheetEmployee
+	OffboardingSignerOptions        []OffboardingTemplateSignerOption
+	OffboardingSheetEmployeeOptions []domain.OffboardingSheetEmployee
+	OffboardingSheetDraft           *domain.OffboardingSheetDraft
+	OffboardingSheet                *domain.OffboardingSheet
+	SelectedPositionIDs             []int
+	Themes                          []domain.Theme
+	Widgets                         []SidebarWidget
+	MattermostEnabled               bool
+	MattermostBaseURL               string
 }
 
 type DirectoryGroup struct {
@@ -144,22 +155,25 @@ func NewHandler(
 
 	loginLinks := service.NewLoginLinkService(s, settings, hosts)
 
+	offboardingTemplates := service.NewOffboardingTemplateService(s)
+
 	invitations.UseLoginLinks(loginLinks)
 
 	h := &Handler{
-		cfg:           c,
-		logger:        l,
-		t:             t,
-		store:         s,
-		dir:           d,
-		accounts:      service.NewAccountService(s),
-		hosts:         hosts,
-		organizations: service.NewOrganizationService(s),
-		imports:       service.NewImportService(s, invitations),
-		settings:      settings,
-		invitations:   invitations,
-		loginLinks:    loginLinks,
-		linkLimiter:   newRateLimiter(5, 10*time.Minute),
+		cfg:                  c,
+		logger:               l,
+		t:                    t,
+		store:                s,
+		dir:                  d,
+		accounts:             service.NewAccountService(s),
+		hosts:                hosts,
+		organizations:        service.NewOrganizationService(s),
+		imports:              service.NewImportService(s, invitations),
+		settings:             settings,
+		invitations:          invitations,
+		loginLinks:           loginLinks,
+		linkLimiter:          newRateLimiter(5, 10*time.Minute),
+		offboardingTemplates: offboardingTemplates,
 	}
 
 	mux := http.NewServeMux()
@@ -181,6 +195,21 @@ func NewHandler(
 	mux.HandleFunc("GET /super/login", h.superLoginPage)
 	mux.HandleFunc("POST /super/login", h.superLogin)
 	mux.HandleFunc("POST /super/logout", h.superLogout)
+
+	mux.HandleFunc(
+		"GET /directory/employees/{id}",
+		h.auth(h.employeeCard),
+	)
+
+	mux.HandleFunc(
+		"POST /directory/employees/{id}/last-work-day",
+		h.auth(h.csrf(h.employeeLastWorkDaySave)),
+	)
+
+	mux.HandleFunc(
+		"GET /management/offboarding-sheets",
+		h.auth(h.offboardingSheetTemplates),
+	)
 
 	mux.HandleFunc("GET /management/organizations", h.authManagement(h.organizationsList))
 	mux.HandleFunc("GET /management/organizations/new", h.authManagement(h.organizationNew))
@@ -219,6 +248,26 @@ func NewHandler(
 	mux.HandleFunc("GET /management/services/{id}/edit", h.auth(h.serviceEdit))
 	mux.HandleFunc("POST /management/services/{id}/edit", h.auth(h.csrf(h.serviceUpdate)))
 	mux.HandleFunc("POST /management/services/{id}/signers", h.auth(h.csrf(h.serviceSignersSet)))
+
+	mux.HandleFunc("GET /management/offboarding-templates", h.auth(h.offboardingTemplatesList))
+	mux.HandleFunc("GET /management/offboarding-templates/new", h.auth(h.offboardingTemplateNew))
+	mux.HandleFunc("POST /management/offboarding-templates/new", h.auth(h.csrf(h.offboardingTemplateCreate)))
+	mux.HandleFunc("GET /management/offboarding-templates/{id}/edit", h.auth(h.offboardingTemplateEdit))
+	mux.HandleFunc("POST /management/offboarding-templates/{id}/edit", h.auth(h.csrf(h.offboardingTemplateUpdate)))
+	mux.HandleFunc("POST /management/offboarding-templates/{id}/delete", h.auth(h.csrf(h.offboardingTemplateDelete)))
+	mux.HandleFunc(
+		"POST /management/offboarding-templates/{id}/signers/{positionID}/move",
+		h.auth(h.csrf(h.offboardingTemplateSignerMove)),
+	)
+	mux.HandleFunc(
+		"GET /management/offboarding-templates/{id}/sheet",
+		h.auth(h.offboardingTemplateSheet),
+	)
+
+	mux.HandleFunc(
+		"POST /management/offboarding-templates/{id}/sheet",
+		h.auth(h.csrf(h.offboardingTemplateSheetGenerate)),
+	)
 
 	mux.HandleFunc("GET /services", h.auth(h.serviceCatalog))
 	mux.HandleFunc("GET /services/{id}/accounts", h.auth(h.serviceAccountsPage))

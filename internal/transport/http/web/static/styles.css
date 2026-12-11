@@ -761,6 +761,55 @@ button.danger {
 .gear{color:var(--sb-fg);text-decoration:none;padding:10px;border-radius:6px;font-size:16px;line-height:1}
 .gear:hover{background:var(--sb-hover)}
 
+.signer-order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.signer-order-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border, #d7dbe3);
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
+.signer-order-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.signer-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.row-actions .inline-form {
+  display: inline-flex;
+}
+
 .theme-picker{border:0;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
 .theme-picker legend{font-weight:bold;margin-bottom:10px;padding:0}
 .form-card .theme-option{position:relative;display:grid;gap:6px;margin:0;text-align:center;cursor:pointer}
@@ -771,4 +820,119 @@ button.danger {
 .theme-option input:checked + .theme-swatch{outline:3px solid var(--accent);outline-offset:2px}
 .theme-option input:focus-visible + .theme-swatch{outline:3px solid #79a8ff;outline-offset:2px}
 
+
+
 @media(max-width:700px){.user-row{flex-direction:column}}
+
+.offboarding-template-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.offboarding-template-layout .form-card {
+  overflow: visible;
+}
+
+.offboarding-template-layout h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.offboarding-template-layout fieldset {
+  margin: 18px 0 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.offboarding-template-layout legend {
+  padding: 0 6px;
+  font-weight: bold;
+}
+
+.checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+  margin: 12px 0 0;
+}
+
+.checkbox-list label {
+	margin-bottom: 0px;
+}
+
+.offboarding-template-layout .checkbox {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.offboarding-template-layout .checkbox:hover {
+  color: var(--accent);
+}
+
+.offboarding-template-layout .checkbox input {
+  margin: 0;
+}
+
+.offboarding-template-layout .signer-order-item {
+  background: var(--surface-alt);
+}
+
+@media (max-width: 900px) {
+  .offboarding-template-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .sidebar,
+  header,
+  .form-actions,
+  .no-print,
+  footer {
+    display: none !important;
+  }
+
+  .app,
+  .app-body,
+  main {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .offboarding-sheet {
+    box-shadow: none !important;
+    border: none !important;
+  }
+}
+
+.offboarding-sheet-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 24px;
+}
+
+.offboarding-sheet-table th,
+.offboarding-sheet-table td {
+	border: 1px solid #333;
+	padding: 12px;
+	text-align: left;
+	vertical-align: top;
+}
+
+.offboarding-sheet-name {
+	font-weight: 600;
+}
+
+.offboarding-sheet-position {
+	margin-top: 4px;
+}
+
+.offboarding-sheet-services {
+	margin-top: 8px;
+}

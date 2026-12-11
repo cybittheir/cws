@@ -1,0 +1,149 @@
+{{define "offboardingsheetsetup.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+      </header>
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="form-card">
+        <h2>{{.OffboardingTemplate.TemplateName}}</h2>
+
+        {{if not .OffboardingSheetDraft}}
+
+        <form method="get" action="{{.FormAction}}" class="form">
+          <label>
+            Увольняемый сотрудник
+            <select name="employee_id" required>
+              <option value="">Выберите сотрудника</option>
+              {{range .OffboardingSheetEmployeeOptions}}
+              <option value="{{.ID}}">
+                {{.FullName}} — {{.Position}}
+              </option>
+              {{end}}
+            </select>
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="button">{{.SubmitLabel}}</button>
+            <a class="button secondary" href="/management/offboarding-templates">
+              Отмена
+            </a>
+          </div>
+        </form>
+
+        {{else}}
+
+        <form method="post" action="{{.FormAction}}" class="form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input
+            type="hidden"
+            name="employee_id"
+            value="{{.OffboardingSheetDraft.Employee.ID}}"
+          >
+
+          <p>
+            <strong>Сотрудник:</strong>
+            {{.OffboardingSheetDraft.Employee.FullName}} —
+            {{.OffboardingSheetDraft.Employee.Position}}
+          </p>
+
+          <fieldset>
+            <legend>Основные подписанты</legend>
+
+            {{range $signer := .OffboardingSheetDraft.PrimarySigners}}
+            <label>
+              {{$signer.Position.Name}}
+
+              {{if $signer.Employees}}
+              <select name="primary_signer_{{$signer.Position.ID}}">
+                <option value="">Выберите сотрудника</option>
+                {{range $employee := $signer.Employees}}
+                <option
+                  value="{{$employee.ID}}"
+                  {{if eq (len $signer.Employees) 1}}selected{{end}}
+                >
+                  {{$employee.FullName}}
+                </option>
+                {{end}}
+              </select>
+              {{else}}
+              <p class="empty">
+                Нет доступных сотрудников на этой должности.
+                В листе будет оставлена строка для ручного заполнения.
+              </p>
+              {{end}}
+            </label>
+            {{end}}
+          </fieldset>
+
+          {{if .OffboardingSheetDraft.Services}}
+          <fieldset>
+            <legend>Службы для отключения</legend>
+
+            {{range $service := .OffboardingSheetDraft.Services}}
+            <div class="service-signer">
+              <p>{{$service.ServiceName}}</p>
+
+              {{if $service.SignerPosition.ID}}
+                {{if $service.Employees}}
+                <label>
+                  Ответственный: {{$service.SignerPosition.Name}}
+                  <select name="service_signer_{{$service.ServiceID}}">
+                    <option value="">Выберите сотрудника</option>
+                    {{range $employee := $service.Employees}}
+                    <option
+                      value="{{$employee.ID}}"
+                      {{if eq (len $service.Employees) 1}}selected{{end}}
+                    >
+                      {{$employee.FullName}}
+                    </option>
+                    {{end}}
+                  </select>
+                </label>
+                {{else}}
+                <p class="empty">
+                  Нет доступных сотрудников на должности
+                  «{{$service.SignerPosition.Name}}».
+                  В листе будет оставлена строка для ручного заполнения.
+                </p>
+                {{end}}
+              {{else}}
+              <p class="empty">Ответственный за службу не назначен.</p>
+              {{end}}
+            </div>
+            {{end}}
+          </fieldset>
+          {{else}}
+          <p class="empty">У сотрудника нет активных учётных записей в службах.</p>
+          {{end}}
+
+          <div class="form-actions">
+            <button type="submit" class="button">{{.SubmitLabel}}</button>
+            <a class="button secondary" href="/management/offboarding-templates">
+              Отмена
+            </a>
+          </div>
+        </form>
+
+        {{end}}
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>
+{{end}}
