@@ -1,0 +1,183 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>ОТПУСКА</p>
+          <h1>Мои отпуска</h1>
+        </div>
+
+        <div class="header-actions">
+          {{if .VacationCanManage}}
+          <a class="button secondary" href="/management/vacations?year={{.VacationYear}}">Управление отпусками</a>
+          {{end}}
+          <form method="get" action="/vacations" class="inline-form">
+            <label class="sr-only" for="vacation-year">Год</label>
+            <select id="vacation-year" name="year" onchange="this.form.requestSubmit()">
+              {{range .VacationYears}}
+              <option value="{{.}}" {{if eq . $.VacationYear}}selected{{end}}>{{.}}</option>
+              {{end}}
+            </select>
+          </form>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card vacation-window">
+        <h2>Планирование на {{.VacationYear}} год</h2>
+
+        {{if .VacationPlanningOpen}}
+        <p>
+          Планирование открыто до
+          <strong>{{.VacationSettings.PlanningDeadlineLabel .VacationYear}}</strong>.
+          До фиксации руководителем вы можете самостоятельно менять плановые даты.
+        </p>
+        {{else if .VacationDeadlinePast}}
+        <p class="muted">
+          Срок самостоятельного планирования истёк. Изменения плановых дат недоступны;
+          руководитель или HR фиксирует согласованные периоды.
+        </p>
+        {{else}}
+        <p class="muted">
+          Планирование на {{.VacationYear}} год ещё не открыто. Оно откроется
+          {{.VacationSettings.PlanningOpenLabel .VacationYear}}.
+        </p>
+        {{end}}
+
+        <dl class="vacation-rules">
+          <div><dt>Максимальный перенос</dt><dd>{{.VacationSettings.MaxShiftDays}} дн.</dd></div>
+          <div><dt>Подтверждение</dt><dd>за {{.VacationSettings.ConfirmDaysBefore}} дн. до начала</dd></div>
+        </dl>
+      </section>
+
+      {{if or .VacationPlanningOpen .VacationDeadlinePast}}
+      <section class="card">
+        <h2>{{if .VacationPlanningOpen}}Добавить плановый отпуск{{else}}Запросить новый отпуск{{end}}</h2>
+        {{if .VacationDeadlinePast}}
+        <p class="muted">
+          Срок массового планирования прошёл. Новый отпуск можно запросить на будущую дату;
+          руководитель или HR зафиксирует его вручную.
+        </p>
+        {{end}}
+        <form method="post" action="/vacations/new" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+
+          <label>
+            <span>Начало</span>
+            <input type="date" name="planned_start" required>
+          </label>
+          <label>
+            <span>Окончание</span>
+            <input type="date" name="planned_end" required>
+          </label>
+          <label class="wide">
+            <span>Комментарий</span>
+            <input type="text" name="comment" maxlength="1000" placeholder="Например, первая часть отпуска">
+          </label>
+
+          <button class="primary" type="submit">Сохранить план</button>
+        </form>
+      </section>
+      {{end}}
+
+      <section class="card">
+        <h2>Периоды {{.VacationYear}} года</h2>
+
+        {{if not .VacationPeriodViews}}
+        <p class="muted">На этот год пока нет ни одного периода.</p>
+        {{else}}
+        <div class="vacation-list">
+          {{range .VacationPeriodViews}}
+          <article class="vacation-item status-{{.Period.Status}}">
+            <header>
+              <div>
+                <strong>{{.Period.PlannedStart}} — {{.Period.PlannedEnd}}</strong>
+                <span class="badge vacation-status">{{.StatusLabel}}</span>
+              </div>
+              <div class="vacation-item-actions">
+                {{if .Editable}}
+                <a class="button secondary compact" href="/vacations/{{.Period.ID}}/edit">Изменить</a>
+                <form method="post" action="/vacations/{{.Period.ID}}/delete" onsubmit="return confirm('Отменить плановый отпуск?');">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="year" value="{{$.VacationYear}}">
+                  <button class="secondary compact danger" type="submit">Отменить план</button>
+                </form>
+                {{end}}
+                <a class="button secondary compact" href="/vacations/{{.Period.ID}}/edit">История</a>
+              </div>
+            </header>
+
+            <dl class="vacation-dates">
+              <div><dt>План</dt><dd>{{.Period.PlannedStart}} — {{.Period.PlannedEnd}}</dd></div>
+              {{if .Period.HasActual}}
+              <div><dt>Действительные даты</dt><dd>{{.Period.ActualStart}} — {{.Period.ActualEnd}}</dd></div>
+              {{end}}
+              {{if .Period.RequestedStart}}
+              <div><dt>Запрошенный перенос</dt><dd>{{.Period.RequestedStart}} — {{.Period.RequestedEnd}}</dd></div>
+              {{end}}
+              {{if .Period.Confirmed}}<div><dt>Подтверждён</dt><dd>{{.Period.ConfirmedAt}}</dd></div>{{end}}
+            </dl>
+
+            {{if .Period.Comment}}<p class="vacation-comment">{{.Period.Comment}}</p>{{end}}
+            {{if .Period.RequestComment}}<p class="vacation-comment">Запрос: {{.Period.RequestComment}}</p>{{end}}
+            {{if .Period.ManagerComment}}<p class="vacation-comment">Руководитель: {{.Period.ManagerComment}}</p>{{end}}
+
+            {{if eq .Period.Status "change_requested"}}
+            <p class="muted">Запрос на перенос ожидает решения руководителя. В общем календаре показаны прежние утверждённые даты.</p>
+            {{else if eq .Period.Status "cancel_requested"}}
+            <p class="muted">Запрос на отмену ожидает решения руководителя.</p>
+            {{else if eq .Period.Status "needs_clarification"}}
+            <p class="muted">Руководитель просит уточнить даты. Можно отправить новый запрос на перенос.</p>
+            {{end}}
+
+            {{if .CanChange}}
+            <details class="vacation-inline-form">
+              <summary>Запросить перенос дат</summary>
+              <form method="post" action="/vacations/{{.Period.ID}}/change">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="year" value="{{$.VacationYear}}">
+                <p class="muted">Действительные даты могут отличаться от плановых не более чем на {{$.VacationSettings.MaxShiftDays}} дней.</p>
+                <label><span>Действительное начало</span><input type="date" name="actual_start" value="{{if .Period.RequestedStart}}{{.Period.RequestedStart}}{{else}}{{.Period.ScheduledStart}}{{end}}" required></label>
+                <label><span>Действительное окончание</span><input type="date" name="actual_end" value="{{if .Period.RequestedEnd}}{{.Period.RequestedEnd}}{{else}}{{.Period.ScheduledEnd}}{{end}}" required></label>
+                <label><span>Комментарий</span><input type="text" name="comment" maxlength="1000"></label>
+                <button class="primary" type="submit">Отправить запрос</button>
+              </form>
+            </details>
+            {{end}}
+
+            {{if .CanCancel}}
+            <details class="vacation-inline-form">
+              <summary>Запросить отмену отпуска</summary>
+              <form method="post" action="/vacations/{{.Period.ID}}/cancel">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="year" value="{{$.VacationYear}}">
+                <label><span>Причина</span><input type="text" name="comment" maxlength="1000" required></label>
+                <button class="secondary danger" type="submit">Отправить запрос на отмену</button>
+              </form>
+            </details>
+            {{end}}
+
+            {{if .CanConfirm}}
+            <form method="post" action="/vacations/{{.Period.ID}}/confirm" class="vacation-confirm">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="year" value="{{$.VacationYear}}">
+              <button class="primary" type="submit">Подтвердить отпуск</button>
+            </form>
+            {{end}}
+          </article>
+          {{end}}
+        </div>
+        {{end}}
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

@@ -47,7 +47,8 @@ func validSettingsInput() SettingsInput {
 		SMTPPassword:    "s3cret",
 		SMTPFromAddress: "noreply@example.com",
 		SMTPFromName:    "Workspace",
-		ImportMaxNew:    100,
+		ImportMaxNew:    150,
+		DailyDigestTime: "09:00",
 	}
 }
 
@@ -124,13 +125,15 @@ func TestSettingsValidation(t *testing.T) {
 	_, svc := newSettingsFixture(t)
 
 	cases := map[string]func(*SettingsInput){
-		"bad port":      func(in *SettingsInput) { in.SMTPPort = 70000 },
-		"bad sender":    func(in *SettingsInput) { in.SMTPFromAddress = "Имя <a@b.c>" },
-		"no host":       func(in *SettingsInput) { in.SMTPHost = "" },
-		"limit zero":    func(in *SettingsInput) { in.ImportMaxNew = 0 },
-		"limit too big": func(in *SettingsInput) { in.ImportMaxNew = 2001 },
-		"bad security":  func(in *SettingsInput) { in.SMTPSecurity = "plain" },
-		"line break":    func(in *SettingsInput) { in.SMTPFromName = "A\r\nBcc: x@y.z" },
+		"bad port":        func(in *SettingsInput) { in.SMTPPort = 70000 },
+		"bad sender":      func(in *SettingsInput) { in.SMTPFromAddress = "Имя <a@b.c>" },
+		"no host":         func(in *SettingsInput) { in.SMTPHost = "" },
+		"limit zero":      func(in *SettingsInput) { in.ImportMaxNew = 0 },
+		"limit too small": func(in *SettingsInput) { in.ImportMaxNew = 49 },
+		"limit too big":   func(in *SettingsInput) { in.ImportMaxNew = 2001 },
+		"bad security":    func(in *SettingsInput) { in.SMTPSecurity = "plain" },
+		"line break":      func(in *SettingsInput) { in.SMTPFromName = "A\r\nBcc: x@y.z" },
+		"bad digest time": func(in *SettingsInput) { in.DailyDigestTime = "25:00" },
 	}
 
 	for name, mutate := range cases {

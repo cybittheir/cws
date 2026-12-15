@@ -76,9 +76,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 	var names []string
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
-			names = append(names, entry.Name())
+		if entry.IsDir() || !isUpMigration(entry.Name()) {
+			continue
 		}
+
+		names = append(names, entry.Name())
 	}
 	sort.Strings(names)
 
@@ -139,6 +141,17 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	}
 
 	return nil
+}
+
+// isUpMigration reports whether a migration file should be applied on startup.
+// Only forward migrations are applied: legacy files use a plain .sql suffix,
+// newer ones use .up.sql. Rollback files must never run automatically.
+func isUpMigration(name string) bool {
+	if !strings.HasSuffix(name, ".sql") {
+		return false
+	}
+
+	return !strings.HasSuffix(name, ".down.sql")
 }
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (domain.User, error) {

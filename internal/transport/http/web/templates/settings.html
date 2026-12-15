@@ -26,21 +26,58 @@
 
           <fieldset class="theme-picker">
             <legend>Тема оформления</legend>
+            <label class="theme-option">
+              <input type="radio" name="theme" value="" required
+                {{if .ThemeInherited}}checked{{end}}>
+              <span class="theme-swatch" data-theme="{{.CompanyTheme}}"><i></i><i></i></span>
+              <span>Как в компании{{if .CompanyThemeTitle}} — {{.CompanyThemeTitle}}{{end}}</span>
+            </label>
             {{range .Themes}}
             <label class="theme-option">
               <input type="radio" name="theme" value="{{.Code}}" required
-                {{if eq .Code $.User.Theme}}checked{{end}}>
+                {{if and (not $.ThemeInherited) (eq .Code $.User.Theme)}}checked{{end}}>
               <span class="theme-swatch" data-theme="{{.Code}}"><i></i><i></i></span>
               <span>{{.Title}}</span>
             </label>
             {{end}}
           </fieldset>
 
-          <label>
-            <input type="checkbox" name="calendar_digest"
-              {{if .User.CalendarDigest}}checked{{end}}>
-            Получать рассылку календаря
-          </label>
+          <fieldset class="digest-layers">
+            <legend>Получать рассылку календаря</legend>
+            <p class="hint">
+              Выберите слои, которые хотите получать на почту. По умолчанию всё выключено.
+            </p>
+
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_birthdays"
+                {{if .User.CalendarDigestBirthdays}}checked{{end}}>
+              Дни рождения
+            </label>
+
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_holidays"
+                {{if .User.CalendarDigestHolidays}}checked{{end}}>
+              Праздники
+            </label>
+
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_vacations"
+                {{if .User.CalendarDigestVacations}}checked{{end}}>
+              Отпуска
+            </label>
+          </fieldset>
+
+          <div class="notice info">
+            <p>
+              Уведомления о личных событиях и событиях компании включены всегда.
+              Настроить можно только способ доставки: сейчас доступна почта,
+              мессенджеры появятся позже.
+            </p>
+            <p>
+              Куда именно уходят сообщения в мессенджерах, зависит от ваших настроек
+              в профиле. Календарные слои выше определяют, какие события вы получаете.
+            </p>
+          </div>
 
           <div class="management-actions">
             <button class="button" type="submit">Сохранить</button>

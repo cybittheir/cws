@@ -128,7 +128,7 @@
               Роль
               <select name="role">
                 {{range .AvailableRoles}}
-                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.}}</option>
+                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.Label}}</option>
                 {{end}}
               </select>
             </label>

@@ -1,0 +1,54 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>ИМПОРТ</p>
+          <h1>Плановые отпуска</h1>
+        </div>
+        <div class="header-actions">
+          <a class="button secondary" href="/management/vacations?year={{.VacationYear}}">К управлению отпусками</a>
+        </div>
+      </header>
+
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        <h2>Загрузить CSV или XLSX</h2>
+        <p>
+          Файл должен содержать колонки <strong>Email</strong>, <strong>Дата начала</strong>
+          и <strong>Дата окончания</strong>. Колонка <strong>Комментарий</strong> необязательна.
+          Поддерживаются адреса входа и рабочие email сотрудников.
+        </p>
+        <p class="muted">
+          Импортированные периоды создаются как плановые. Пересекающиеся периоды
+          и строки с неизвестными сотрудниками пропускаются с отчётом.
+          За один импорт можно загрузить до 5000 строк.
+        </p>
+
+        <form method="post" action="/management/vacations/import" enctype="multipart/form-data" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+          <label class="wide">
+            <span>Файл</span>
+            <input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          </label>
+          <button class="primary" type="submit">Импортировать</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Пример CSV</h2>
+        <pre class="vacation-sample">Email;Дата начала;Дата окончания;Комментарий
+ivanov@example.com;2027-06-01;2027-06-14;Основной отпуск
+petrova@example.com;2027-08-03;2027-08-16;</pre>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

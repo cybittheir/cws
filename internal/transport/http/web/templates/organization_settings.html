@@ -12,129 +12,201 @@
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
       {{with .OrgSettings}}
-      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/host">
-        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <h2>Адрес сайта</h2>
+      <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/logo" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Логотип организации</h2>
 
-        <label>Доменное имя
-          <input type="text" name="app_host" value="{{.AppHost}}" placeholder="cs.alpha.example" autocomplete="off">
-        </label>
-        <p class="hint">
-          Только имя без http://, порта и пути. Сотрудники входят и получают приглашения по этому адресу.
-          {{if .PublicURL}}Сейчас: {{.PublicURL}}{{else}}Пока не задан: приглашения отправляться не будут.{{end}}
-          Схема и порт берутся из конфигурации сервера. Пустое значение снимает привязку.
-        </p>
-
-        <div class="form-actions">
-          <button class="primary" type="submit">Сохранить адрес</button>
-        </div>
-      </form>
-
-      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/mail">
-        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <h2>Почта и импорт</h2>
-
-        <label class="checkbox">
-          <input type="checkbox" name="smtp_enabled" value="1" {{if .Settings.SMTPEnabled}}checked{{end}}>
-          Отправлять приглашения по SMTP
-        </label>
-
-        <label>SMTP-сервер
-          <input type="text" name="smtp_host" value="{{.Settings.SMTPHost}}" placeholder="smtp.alpha.example" autocomplete="off">
-        </label>
-
-        <label>Порт
-          <input type="number" name="smtp_port" value="{{.Settings.SMTPPort}}" min="1" max="65535">
-        </label>
-
-        <label>Шифрование
-          <select name="smtp_security">
-            <option value="starttls" {{if eq .Settings.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (обычно порт 587)</option>
-            <option value="tls" {{if eq .Settings.SMTPSecurity "tls"}}selected{{end}}>TLS/SSL (обычно порт 465)</option>
-            <option value="none" {{if eq .Settings.SMTPSecurity "none"}}selected{{end}}>Без шифрования (только для разработки)</option>
-          </select>
-        </label>
-
-        <label>Имя пользователя
-          <input type="text" name="smtp_username" value="{{.Settings.SMTPUsername}}" autocomplete="off">
-        </label>
-
-        <label>Пароль
-          <input type="password" name="smtp_password" autocomplete="new-password"
-                 placeholder="{{if .Settings.SMTPPasswordSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
-        </label>
-
-        {{if .Settings.SMTPPasswordSet}}
-        <label class="checkbox">
-          <input type="checkbox" name="clear_password" value="1">
-          Удалить сохранённый пароль
-        </label>
-        {{end}}
-
-        <label>Адрес отправителя
-          <input type="email" name="smtp_from_address" value="{{.Settings.SMTPFromAddress}}" placeholder="noreply@alpha.example">
-        </label>
-
-        <label>Имя отправителя
-          <input type="text" name="smtp_from_name" value="{{.Settings.SMTPFromName}}" placeholder="Альфа Workspace">
-        </label>
-
-        <label>Новых сотрудников за один импорт (не более)
-          <input type="number" name="import_max_new" value="{{.Settings.ImportMaxNew}}" min="1" max="2000" required>
-        </label>
-
-        <div class="form-actions">
-          <button class="primary" type="submit">Сохранить почту</button>
-        </div>
-      </form>
-
-      <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mail">
-        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <h2>Проверка</h2>
-
-        <label>Отправить тестовое письмо на
-          <input type="email" name="to" required>
-        </label>
-        <p class="hint">Используются сохранённые настройки: сначала сохраните форму выше.</p>
-
-        <div class="form-actions">
-          <button class="secondary" type="submit">Отправить</button>
-        </div>
-      </form>
-
-            <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
-        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <h2>Телефонный справочник</h2>
-
-        {{if .YealinkURL}}
-        <label>Yealink
-          <input type="text" readonly value="{{.YealinkURL}}">
-        </label>
-
-        <label>Fanvil
-          <input type="text" readonly value="{{.FanvilURL}}">
-        </label>
-
-        <p class="hint">
-          В справочник попадают активные сотрудники из справочника с внутренним номером
-          (фамилия и инициалы). Ссылку укажите в разделе удалённого справочника телефона.
-          Ссылка работает без входа, поэтому не публикуйте её.
-        </p>
-        {{else if .PhonebookToken}}
-        <p class="hint">Справочник включён, но не задан адрес сайта: ссылки собрать нельзя.</p>
-        {{else}}
-        <p class="hint">Справочник выключен: ссылки не работают.</p>
-        {{end}}
-
-        <div class="form-actions">
-          <button class="primary" type="submit" name="action" value="generate">
-            {{if .PhonebookToken}}Перевыпустить ссылки{{else}}Включить справочник{{end}}
-          </button>
-          {{if .PhonebookToken}}
-          <button class="secondary" type="submit" name="action" value="disable">Выключить</button>
+          {{if .Company.LogoImage}}
+          <div class="logo-preview">
+            <img src="/management/organizations/{{.Company.ID}}/logo" alt="Логотип организации">
+          </div>
+          {{else}}
+          <p class="hint">Логотип не загружен: в боковом меню отображается надпись Workspace.</p>
           {{end}}
-        </div>
+
+          <label>PNG-файл
+            <input type="file" name="logo" accept="image/png" required>
+          </label>
+          <p class="hint">Только PNG, не более 2 МБ. Логотип заменит надпись Workspace в боковом меню.</p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Загрузить логотип</button>
+            {{if .Company.LogoImage}}
+            <button class="secondary" type="submit" form="logo-delete-form">Удалить логотип</button>
+            {{end}}
+          </div>
+        </form>
+
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/host">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Адрес сайта</h2>
+
+          <label>Доменное имя
+            <input type="text" name="app_host" value="{{.AppHost}}" placeholder="cs.alpha.example" autocomplete="off">
+          </label>
+          <p class="hint">
+            Только имя без http://, порта и пути. Сотрудники входят и получают приглашения по этому адресу.
+            {{if .PublicURL}}Сейчас: {{.PublicURL}}{{else}}Пока не задан: приглашения отправляться не будут.{{end}}
+            Схема и порт берутся из конфигурации сервера. Пустое значение снимает привязку.
+          </p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить адрес</button>
+          </div>
+        </form>
+      </div>
+
+      {{if .Company.LogoImage}}
+      <form id="logo-delete-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/logo/delete" hidden>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
       </form>
+      {{end}}
+
+      <div class="settings-grid">
+        <form class="form-card" id="mail-settings-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/mail">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Настройка почты</h2>
+
+          <label class="checkbox">
+            <input type="checkbox" name="smtp_enabled" value="1" {{if .Settings.SMTPEnabled}}checked{{end}}>
+            Отправлять приглашения по SMTP
+          </label>
+
+          <label>SMTP-сервер
+            <input type="text" name="smtp_host" value="{{.Settings.SMTPHost}}" placeholder="smtp.alpha.example" autocomplete="off">
+          </label>
+
+          <label>Порт
+            <input type="number" name="smtp_port" value="{{.Settings.SMTPPort}}" min="1" max="65535">
+          </label>
+
+          <label>Шифрование
+            <select name="smtp_security">
+              <option value="starttls" {{if eq .Settings.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (обычно порт 587)</option>
+              <option value="tls" {{if eq .Settings.SMTPSecurity "tls"}}selected{{end}}>TLS/SSL (обычно порт 465)</option>
+              <option value="none" {{if eq .Settings.SMTPSecurity "none"}}selected{{end}}>Без шифрования (только для разработки)</option>
+            </select>
+          </label>
+
+          <label>Имя пользователя
+            <input type="text" name="smtp_username" value="{{.Settings.SMTPUsername}}" autocomplete="off">
+          </label>
+
+          <label>Пароль
+            <input type="password" name="smtp_password" autocomplete="new-password"
+                   placeholder="{{if .Settings.SMTPPasswordSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
+          </label>
+
+          {{if .Settings.SMTPPasswordSet}}
+          <label class="checkbox">
+            <input type="checkbox" name="clear_password" value="1">
+            Удалить сохранённый пароль
+          </label>
+          {{end}}
+
+          <label>Адрес отправителя
+            <input type="email" name="smtp_from_address" value="{{.Settings.SMTPFromAddress}}" placeholder="noreply@alpha.example">
+          </label>
+
+          <label>Имя отправителя
+            <input type="text" name="smtp_from_name" value="{{.Settings.SMTPFromName}}" placeholder="Альфа Workspace">
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить почту</button>
+          </div>
+        </form>
+
+        <div class="settings-column">
+          <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mail">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <h2>Проверка почты</h2>
+
+            <label>Отправить тестовое письмо на
+              <input type="email" name="to" required>
+            </label>
+            <p class="hint">Используются сохранённые настройки: сначала сохраните форму слева.</p>
+
+            <div class="form-actions">
+              <button class="secondary" type="submit">Отправить</button>
+            </div>
+          </form>
+
+          <div class="form-card">
+            <h2>Планировщик отправки</h2>
+
+            <label class="checkbox">
+              <input type="checkbox" name="birthday_digest_weekends" value="1"
+                     form="mail-settings-form" {{if .Settings.BirthdayDigestWeekends}}checked{{end}}>
+              Отправлять рассылки дней рождения по выходным
+            </label>
+
+            <label>Время ежедневных рассылок
+              <input type="time" name="daily_digest_time" form="mail-settings-form"
+                     value="{{.Settings.DailyDigestTime}}" required>
+            </label>
+            <p class="hint">
+              Время указывается в часовом поясе организации ({{.Company.TimeZone}}).
+              Рассылка уходит подписчикам дней рождения.
+            </p>
+
+            <div class="form-actions">
+              <button class="primary" type="submit" form="mail-settings-form">Сохранить расписание</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="form-card">
+          <h2>Ограничения на импорт</h2>
+
+          <label>Новых сотрудников за один импорт (от 50 до 2000)
+            <input type="number" name="import_max_new" form="mail-settings-form"
+                   value="{{.Settings.ImportMaxNew}}" min="50" max="2000" required>
+          </label>
+          <p class="hint">Не меньше 50. Рекомендуемое значение — 150.</p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit" form="mail-settings-form">Сохранить ограничение</button>
+          </div>
+        </div>
+
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Телефонный справочник</h2>
+
+          {{if .YealinkURL}}
+          <label>Yealink
+            <input type="text" readonly value="{{.YealinkURL}}">
+          </label>
+
+          <label>Fanvil
+            <input type="text" readonly value="{{.FanvilURL}}">
+          </label>
+
+          <p class="hint">
+            В справочник попадают активные сотрудники из справочника с внутренним номером
+            (фамилия и инициалы). Ссылку укажите в разделе удалённого справочника телефона.
+            Ссылка работает без входа, поэтому не публикуйте её.
+          </p>
+          {{else if .PhonebookToken}}
+          <p class="hint">Справочник включён, но не задан адрес сайта: ссылки собрать нельзя.</p>
+          {{else}}
+          <p class="hint">Справочник выключен: ссылки не работают.</p>
+          {{end}}
+
+          <div class="form-actions">
+            <button class="primary" type="submit" name="action" value="generate">
+              {{if .PhonebookToken}}Перевыпустить ссылки{{else}}Включить справочник{{end}}
+            </button>
+            {{if .PhonebookToken}}
+            <button class="secondary" type="submit" name="action" value="disable">Выключить</button>
+            {{end}}
+          </div>
+        </form>
+      </div>
       {{end}}
     </main>
   </div>

@@ -1,0 +1,2 @@
+-- Data normalization is intentionally not reverted: a lower import limit is
+-- never a valid state after this migration.

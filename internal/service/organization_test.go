@@ -62,8 +62,8 @@ func TestOrganizationServiceCreateAndFetch(t *testing.T) {
 	if created.LogoText != "О" {
 		t.Errorf("LogoText = %q, want %q", created.LogoText, "О")
 	}
-	if created.DefaultTheme != "mist" {
-		t.Errorf("DefaultTheme = %q, want %q", created.DefaultTheme, "mist")
+	if created.DefaultTheme != domain.DefaultThemeCode {
+		t.Errorf("DefaultTheme = %q, want %q", created.DefaultTheme, domain.DefaultThemeCode)
 	}
 
 	got, err := svc.Get(ctx, created.ID)
@@ -88,7 +88,7 @@ func TestOrganizationServiceUpdate(t *testing.T) {
 	}
 
 	created.Name = "ООО «Дельта Плюс»"
-	created.DefaultTheme = "sage"
+	created.DefaultTheme = "olive"
 
 	if err := svc.Update(ctx, created); err != nil {
 		t.Fatalf("Update() error = %v", err)
@@ -102,8 +102,8 @@ func TestOrganizationServiceUpdate(t *testing.T) {
 	if got.Name != "ООО «Дельта Плюс»" {
 		t.Errorf("Name = %q, want %q", got.Name, "ООО «Дельта Плюс»")
 	}
-	if got.DefaultTheme != "sage" {
-		t.Errorf("DefaultTheme = %q, want %q", got.DefaultTheme, "sage")
+	if got.DefaultTheme != "olive" {
+		t.Errorf("DefaultTheme = %q, want %q", got.DefaultTheme, "olive")
 	}
 }
 

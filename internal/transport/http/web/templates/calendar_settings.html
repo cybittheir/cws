@@ -1,0 +1,122 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/calendar?view=month&date={{.CalendarYear}}-01-01">← Календарь</a>
+      <h1>Настройки календаря</h1>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card" method="post" action="/management/calendar/settings">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="year" value="{{.CalendarYear}}">
+
+        <h2>Основные настройки</h2>
+
+        <label>Первый день недели
+          <select name="week_start">
+            <option value="1" {{if eq .CalendarSettings.WeekStart 1}}selected{{end}}>Понедельник</option>
+            <option value="0" {{if eq .CalendarSettings.WeekStart 0}}selected{{end}}>Воскресенье</option>
+          </select>
+        </label>
+
+        <div class="calendar-checkboxes">
+          <label><input type="checkbox" name="show_weekends" value="1" {{if .CalendarSettings.ShowWeekends}}checked{{end}}> Выделять выходные</label>
+          <label><input type="checkbox" name="show_holidays" value="1" {{if .CalendarSettings.ShowHolidays}}checked{{end}}> Показывать праздники</label>
+          <label><input type="checkbox" name="show_birthdays" value="1" {{if .CalendarSettings.ShowBirthdays}}checked{{end}}> Показывать дни рождения</label>
+          <label><input type="checkbox" name="show_events" value="1" {{if .CalendarSettings.ShowEvents}}checked{{end}}> Показывать события</label>
+        </div>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Сохранить настройки</button>
+        </div>
+      </form>
+
+      <section class="card calendar-settings-card">
+        <div class="calendar-settings-head">
+          <h2>Производственный календарь: {{.CalendarYear}}</h2>
+          <div class="calendar-year-nav">
+            <a class="button secondary compact" href="/management/calendar?year={{.CalendarPrevYear}}">← {{.CalendarPrevYear}}</a>
+            <a class="button secondary compact" href="/management/calendar?year={{.CalendarNextYear}}">{{.CalendarNextYear}} →</a>
+          </div>
+        </div>
+
+        <p class="hint">
+          Государственные праздники и обязательные выходные делают день нерабочим.
+          Рабочий день по переносу делает рабочей субботу, воскресенье или праздник.
+        </p>
+
+        <form class="calendar-seed" method="post" action="/management/calendar/seed">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.CalendarYear}}">
+          <button class="secondary" type="submit">Добавить государственные праздники за {{.CalendarYear}}</button>
+        </form>
+
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Дата</th>
+              <th scope="col">Тип</th>
+              <th scope="col">Название</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .CalendarDays}}
+            <tr>
+              <td>{{.Date}}</td>
+              <td>{{.KindLabel}}</td>
+              <td>{{.Name}}</td>
+              <td>
+                <form method="post" action="/management/calendar/days/{{.ID}}/delete">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="year" value="{{$.CalendarYear}}">
+                  <button class="secondary compact" type="submit">Удалить</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="4" class="empty">На {{$.CalendarYear}} год исключения не заданы.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+
+      <form class="form-card" method="post" action="/management/calendar/days">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="year" value="{{.CalendarYear}}">
+
+        <h2>Добавить день</h2>
+
+        <label>Дата
+          <input type="date" name="date" required>
+        </label>
+
+        <label>Тип
+          <select name="kind">
+            {{range .CalendarDayKinds}}
+            <option value="{{.Value}}">{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <label>Название
+          <input type="text" name="name" maxlength="120" placeholder="Например, День Победы">
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Добавить</button>
+        </div>
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

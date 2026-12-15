@@ -1,0 +1,118 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/calendar?view=month&date={{.CalendarEvent.DateStart}}">← Календарь</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card calendar-form" method="post" action="{{.FormAction}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Название
+          <input type="text" name="title" value="{{.CalendarEvent.Title}}" maxlength="200" required autofocus>
+        </label>
+
+        <div class="calendar-form-dates">
+          <label>Начало
+            <input type="date" name="date_start" value="{{.CalendarEvent.DateStart}}" required>
+          </label>
+
+          <label>Окончание
+            <input type="date" name="date_end" value="{{.CalendarEvent.DateEnd}}" required>
+          </label>
+        </div>
+
+        <label>Тип
+          <select name="kind">
+            {{range .CalendarKindOptions}}
+            <option value="{{.Value}}" {{if eq $.CalendarEvent.Kind .Value}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <details class="calendar-recurrence" {{if ne .CalendarEvent.Recurrence "none"}}open{{end}}>
+          <summary>Повтор и напоминание</summary>
+
+          <label>Повтор
+            <select name="recurrence_kind">
+              {{range .CalendarRecurrenceOptions}}
+              <option value="{{.Value}}" {{if eq $.CalendarEvent.Recurrence .Value}}selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </select>
+          </label>
+
+          <p class="form-hint">
+            Повторяющееся событие занимает один день: дата окончания должна совпадать с датой начала.
+          </p>
+
+          <div class="calendar-form-recurrence">
+            <label>Месяц
+              <select name="recurrence_month">
+                {{range .CalendarMonths}}
+                <option value="{{.Value}}" {{if eq (printf "%d" $.CalendarEvent.RecurrenceMonth) .Value}}selected{{end}}>{{.Label}}</option>
+                {{end}}
+              </select>
+            </label>
+
+            <label>День недели
+              <select name="recurrence_weekday">
+                {{range .CalendarWeekdays}}
+                <option value="{{.Value}}" {{if eq (printf "%d" $.CalendarEvent.RecurrenceWeekday) .Value}}selected{{end}}>{{.Label}}</option>
+                {{end}}
+              </select>
+            </label>
+
+            <label>Номер дня недели
+              <select name="recurrence_nth">
+                <option value="1" {{if eq $.CalendarEvent.RecurrenceNth 1}}selected{{end}}>1-й</option>
+                <option value="2" {{if eq $.CalendarEvent.RecurrenceNth 2}}selected{{end}}>2-й</option>
+                <option value="3" {{if eq $.CalendarEvent.RecurrenceNth 3}}selected{{end}}>3-й</option>
+                <option value="4" {{if eq $.CalendarEvent.RecurrenceNth 4}}selected{{end}}>4-й</option>
+              </select>
+            </label>
+          </div>
+
+          <p class="form-hint">
+            Для «N-го дня недели» и «последнего дня недели» используются месяц и день недели.
+          </p>
+
+          <label>Напомнить заранее
+            <select name="remind_days_before">
+              <option value="0" {{if eq $.CalendarEvent.RemindDaysBefore 0}}selected{{end}}>Без напоминания</option>
+              <option value="1" {{if eq $.CalendarEvent.RemindDaysBefore 1}}selected{{end}}>За 1 день</option>
+              <option value="2" {{if eq $.CalendarEvent.RemindDaysBefore 2}}selected{{end}}>За 2 дня</option>
+              <option value="3" {{if eq $.CalendarEvent.RemindDaysBefore 3}}selected{{end}}>За 3 дня</option>
+              <option value="7" {{if eq $.CalendarEvent.RemindDaysBefore 7}}selected{{end}}>За 7 дней</option>
+              <option value="14" {{if eq $.CalendarEvent.RemindDaysBefore 14}}selected{{end}}>За 14 дней</option>
+              <option value="30" {{if eq $.CalendarEvent.RemindDaysBefore 30}}selected{{end}}>За 30 дней</option>
+            </select>
+          </label>
+        </details>
+
+        <label>Описание
+          <textarea name="description" rows="4" maxlength="2000">{{.CalendarEvent.Description}}</textarea>
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">{{.SubmitLabel}}</button>
+          <a class="secondary" href="/calendar?view=month&date={{.CalendarEvent.DateStart}}">Отмена</a>
+        </div>
+      </form>
+
+      {{if .CalendarEvent.ID}}
+      <form class="calendar-delete" method="post" action="/calendar/events/{{.CalendarEvent.ID}}/delete">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button class="secondary" type="submit">Удалить событие</button>
+      </form>
+      {{end}}
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

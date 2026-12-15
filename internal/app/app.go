@@ -15,8 +15,9 @@ import (
 )
 
 type App struct {
-	server *http.Server
-	store  *sqlite.Store
+	server    *http.Server
+	store     *sqlite.Store
+	scheduler *service.DigestScheduler
 }
 
 func New(c config.Config, l *log.Logger) (*App, error) {
@@ -63,9 +64,16 @@ func New(c config.Config, l *log.Logger) (*App, error) {
 		return nil, err
 	}
 
+	// The scheduler has its own settings service: both instances are stateless
+	// and share the same store.
+	box, _ := service.NewSecretBox(c.Security.SecretKey)
+	scheduler := service.NewDigestScheduler(s, service.NewSettingsService(s, box), l)
+	scheduler.Start()
+
 	return &App{
-		server: &http.Server{Addr: c.Server.Address, Handler: h},
-		store:  s,
+		server:    &http.Server{Addr: c.Server.Address, Handler: h},
+		store:     s,
+		scheduler: scheduler,
 	}, nil
 }
 
@@ -78,6 +86,10 @@ func (a *App) Shutdown(c context.Context) error {
 }
 
 func (a *App) Close() error {
+	if a.scheduler != nil {
+		a.scheduler.Stop()
+	}
+
 	return a.store.Close()
 }
 

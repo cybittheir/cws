@@ -100,7 +100,7 @@ func (h *Handler) accountsExport(w http.ResponseWriter, r *http.Request) {
 			account.InternalPhone,
 			account.MobilePhone,
 			account.City,
-			string(account.Role),
+			account.Role.Label(),
 			status,
 		}
 

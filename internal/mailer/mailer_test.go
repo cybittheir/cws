@@ -167,12 +167,54 @@ func TestSendDeliversMultipartMessage(t *testing.T) {
 	}
 }
 
+func TestSendSetsReplyTo(t *testing.T) {
+	host, port, received := startFakeSMTP(t)
+
+	cfg := Config{
+		Host: host, Port: port, Security: SecurityNone,
+		FromAddress: "noreply@alpha.example", FromName: "Альфа Workspace",
+		Timeout: 5 * time.Second,
+	}
+
+	err := Send(context.Background(), cfg, Message{
+		To:      "ivan@alpha.example",
+		ReplyTo: "author@alpha.example",
+		Subject: "Рассылка",
+		Text:    "Текст",
+	})
+	if err != nil {
+		t.Fatalf("Send() = %v", err)
+	}
+
+	var raw string
+
+	select {
+	case raw = <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the fake server received nothing")
+	}
+
+	parsed, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if replyTo := parsed.Header.Get("Reply-To"); !strings.Contains(replyTo, "author@alpha.example") {
+		t.Errorf("Reply-To = %q, want author@alpha.example", replyTo)
+	}
+
+	if from := parsed.Header.Get("From"); !strings.Contains(from, "noreply@alpha.example") {
+		t.Errorf("From = %q, want the company account", from)
+	}
+}
+
 func TestSendRejectsHeaderInjectionAndBadAddresses(t *testing.T) {
 	cfg := Config{Host: "127.0.0.1", Port: 1, Security: SecurityNone, FromAddress: "noreply@alpha.example"}
 
 	cases := map[string]Message{
 		"subject injection":   {To: "a@b.example", Subject: "x\r\nBcc: evil@example.com"},
 		"recipient injection": {To: "a@b.example\r\nBcc: evil@example.com", Subject: "x"},
+		"reply-to injection":  {To: "a@b.example", ReplyTo: "a@b.example\r\nBcc: evil@example.com", Subject: "x"},
 		"two recipients":      {To: "a@b.example, c@d.example", Subject: "x"},
 		"display name":        {To: "Имя <a@b.example>", Subject: "x"},
 	}

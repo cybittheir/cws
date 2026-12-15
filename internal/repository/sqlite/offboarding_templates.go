@@ -13,10 +13,11 @@ import (
 
 func (s *Store) OffboardingTemplates(ctx context.Context, companyID int) ([]domain.OffboardingTemplate, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, company_id, name, created_by_user_id, updated_by_user_id, created_at, updated_at
+		SELECT id, company_id, template_name, comment,
+		       created_by_user_id, updated_by_user_id, created_at, updated_at
 		FROM offboarding_templates
 		WHERE company_id = ?
-		ORDER BY lower(name), id
+		ORDER BY lower(template_name), id
 	`, companyID)
 	if err != nil {
 		return nil, err
@@ -33,7 +34,8 @@ func (s *Store) OffboardingTemplates(ctx context.Context, companyID int) ([]doma
 		if err := rows.Scan(
 			&template.ID,
 			&template.CompanyID,
-			&template.Name,
+			&template.TemplateName,
+			&template.Comment,
 			&template.CreatedByUserID,
 			&template.UpdatedByUserID,
 			&createdAt,
@@ -56,17 +58,17 @@ func (s *Store) OffboardingTemplates(ctx context.Context, companyID int) ([]doma
 		return templates, nil
 	}
 
-	items, err := s.offboardingTemplateItems(ctx, companyID)
+	signers, err := s.offboardingTemplateSigners(ctx, companyID)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, item := range items {
-		index, ok := byID[item.TemplateID]
+	for _, signer := range signers {
+		index, ok := byID[signer.TemplateID]
 		if !ok {
 			continue
 		}
-		templates[index].Items = append(templates[index].Items, item)
+		templates[index].Signers = append(templates[index].Signers, signer)
 	}
 
 	return templates, nil
@@ -77,13 +79,15 @@ func (s *Store) OffboardingTemplate(ctx context.Context, companyID, templateID i
 	var createdAt, updatedAt string
 
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, company_id, name, created_by_user_id, updated_by_user_id, created_at, updated_at
+		SELECT id, company_id, template_name, comment,
+		       created_by_user_id, updated_by_user_id, created_at, updated_at
 		FROM offboarding_templates
 		WHERE id = ? AND company_id = ?
 	`, templateID, companyID).Scan(
 		&template.ID,
 		&template.CompanyID,
-		&template.Name,
+		&template.TemplateName,
+		&template.Comment,
 		&template.CreatedByUserID,
 		&template.UpdatedByUserID,
 		&createdAt,
@@ -96,11 +100,11 @@ func (s *Store) OffboardingTemplate(ctx context.Context, companyID, templateID i
 	template.CreatedAt = parseSQLiteTime(createdAt)
 	template.UpdatedAt = parseSQLiteTime(updatedAt)
 
-	items, err := s.offboardingTemplateItemsForTemplate(ctx, templateID)
+	signers, err := s.offboardingTemplateSignersForTemplate(ctx, templateID)
 	if err != nil {
 		return domain.OffboardingTemplate{}, err
 	}
-	template.Items = items
+	template.Signers = signers
 
 	return template, nil
 }
@@ -110,8 +114,8 @@ func (s *Store) CreateOffboardingTemplate(
 	actorUserID, companyID int,
 	input domain.OffboardingTemplateInput,
 ) (domain.OffboardingTemplate, error) {
-	name := strings.TrimSpace(input.Name)
-	if name == "" {
+	templateName := strings.TrimSpace(input.TemplateName)
+	if templateName == "" {
 		return domain.OffboardingTemplate{}, errors.New("template name is required")
 	}
 
@@ -123,9 +127,10 @@ func (s *Store) CreateOffboardingTemplate(
 
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO offboarding_templates (
-			company_id, name, created_by_user_id, updated_by_user_id, created_at, updated_at
-		) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-	`, companyID, name, actorUserID, actorUserID)
+			company_id, template_name, comment,
+			created_by_user_id, updated_by_user_id, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, companyID, templateName, strings.TrimSpace(input.Comment), actorUserID, actorUserID)
 	if err != nil {
 		return domain.OffboardingTemplate{}, err
 	}
@@ -136,7 +141,7 @@ func (s *Store) CreateOffboardingTemplate(
 	}
 	templateID := int(templateID64)
 
-	if err := insertOffboardingTemplateItems(ctx, tx, companyID, templateID, input.PositionIDs); err != nil {
+	if err := insertOffboardingTemplateSigners(ctx, tx, companyID, templateID, input.PositionIDs); err != nil {
 		return domain.OffboardingTemplate{}, err
 	}
 
@@ -152,8 +157,8 @@ func (s *Store) UpdateOffboardingTemplate(
 	actorUserID, companyID, templateID int,
 	input domain.OffboardingTemplateUpdate,
 ) (domain.OffboardingTemplate, error) {
-	name := strings.TrimSpace(input.Name)
-	if name == "" {
+	templateName := strings.TrimSpace(input.TemplateName)
+	if templateName == "" {
 		return domain.OffboardingTemplate{}, errors.New("template name is required")
 	}
 
@@ -165,9 +170,10 @@ func (s *Store) UpdateOffboardingTemplate(
 
 	result, err := tx.ExecContext(ctx, `
 		UPDATE offboarding_templates
-		SET name = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+		SET template_name = ?, comment = ?, updated_by_user_id = ?,
+		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND company_id = ?
-	`, name, actorUserID, templateID, companyID)
+	`, templateName, strings.TrimSpace(input.Comment), actorUserID, templateID, companyID)
 	if err != nil {
 		return domain.OffboardingTemplate{}, err
 	}
@@ -180,14 +186,26 @@ func (s *Store) UpdateOffboardingTemplate(
 		return domain.OffboardingTemplate{}, sql.ErrNoRows
 	}
 
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM offboarding_template_items
-		WHERE template_id = ?
-	`, templateID); err != nil {
-		return domain.OffboardingTemplate{}, err
-	}
+	/*
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM offboarding_template_signers
+			WHERE template_id = ?
+		`, templateID); err != nil {
+			return domain.OffboardingTemplate{}, err
+		}
 
-	if err := insertOffboardingTemplateItems(ctx, tx, companyID, templateID, input.PositionIDs); err != nil {
+		if err := insertOffboardingTemplateSigners(ctx, tx, companyID, templateID, input.PositionIDs); err != nil {
+			return domain.OffboardingTemplate{}, err
+		}
+	*/
+
+	if err := syncOffboardingTemplateSigners(
+		ctx,
+		tx,
+		companyID,
+		templateID,
+		input.PositionIDs,
+	); err != nil {
 		return domain.OffboardingTemplate{}, err
 	}
 
@@ -218,10 +236,10 @@ func (s *Store) DeleteOffboardingTemplate(ctx context.Context, companyID, templa
 	return nil
 }
 
-func (s *Store) offboardingTemplateItems(ctx context.Context, companyID int) ([]domain.OffboardingTemplateItem, error) {
+func (s *Store) offboardingTemplateSigners(ctx context.Context, companyID int) ([]domain.OffboardingTemplateSigner, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, i.template_id, i.position_id, i.position_name, i.sort_order
-		FROM offboarding_template_items AS i
+		SELECT i.id, i.template_id, i.position_id, i.sort_order
+		FROM offboarding_template_signers AS i
 		JOIN offboarding_templates AS t ON t.id = i.template_id
 		WHERE t.company_id = ?
 		ORDER BY i.template_id, i.sort_order, i.id
@@ -231,13 +249,13 @@ func (s *Store) offboardingTemplateItems(ctx context.Context, companyID int) ([]
 	}
 	defer rows.Close()
 
-	return scanOffboardingTemplateItems(rows)
+	return scanOffboardingTemplateSigners(rows)
 }
 
-func (s *Store) offboardingTemplateItemsForTemplate(ctx context.Context, templateID int) ([]domain.OffboardingTemplateItem, error) {
+func (s *Store) offboardingTemplateSignersForTemplate(ctx context.Context, templateID int) ([]domain.OffboardingTemplateSigner, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, template_id, position_id, position_name, sort_order
-		FROM offboarding_template_items
+		SELECT id, template_id, position_id, sort_order
+		FROM offboarding_template_signers
 		WHERE template_id = ?
 		ORDER BY sort_order, id
 	`, templateID)
@@ -246,30 +264,29 @@ func (s *Store) offboardingTemplateItemsForTemplate(ctx context.Context, templat
 	}
 	defer rows.Close()
 
-	return scanOffboardingTemplateItems(rows)
+	return scanOffboardingTemplateSigners(rows)
 }
 
-func scanOffboardingTemplateItems(rows *sql.Rows) ([]domain.OffboardingTemplateItem, error) {
-	items := make([]domain.OffboardingTemplateItem, 0)
+func scanOffboardingTemplateSigners(rows *sql.Rows) ([]domain.OffboardingTemplateSigner, error) {
+	signers := make([]domain.OffboardingTemplateSigner, 0)
 
 	for rows.Next() {
-		var item domain.OffboardingTemplateItem
+		var signer domain.OffboardingTemplateSigner
 		if err := rows.Scan(
-			&item.ID,
-			&item.TemplateID,
-			&item.PositionID,
-			&item.PositionName,
-			&item.SortOrder,
+			&signer.ID,
+			&signer.TemplateID,
+			&signer.PositionID,
+			&signer.SortOrder,
 		); err != nil {
 			return nil, err
 		}
-		items = append(items, item)
+		signers = append(signers, signer)
 	}
 
-	return items, rows.Err()
+	return signers, rows.Err()
 }
 
-func insertOffboardingTemplateItems(
+func insertOffboardingTemplateSigners(
 	ctx context.Context,
 	tx *sql.Tx,
 	companyID, templateID int,
@@ -286,40 +303,23 @@ func insertOffboardingTemplateItems(
 		}
 		seen[positionID] = true
 
-		var positionName string
+		var positionCount int
 		if err := tx.QueryRowContext(ctx, `
-        SELECT name
-        FROM positions
-        WHERE id = ? AND company_id = ?
-`, positionID, companyID).Scan(&positionName); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("position %d does not exist", positionID)
-			}
+			SELECT COUNT(*)
+			FROM positions
+			WHERE id = ? AND company_id = ?
+		`, positionID, companyID).Scan(&positionCount); err != nil {
 			return err
 		}
-
-		var employeeCount int
-		if err := tx.QueryRowContext(ctx, `
-                        SELECT COUNT(*)
-                        FROM employees
-                        WHERE company_id = ?
-                          AND status = 'active'
-                          AND position_id = ?
-                `, companyID, positionID).Scan(&employeeCount); err != nil {
-			return err
-		}
-		if employeeCount == 0 {
-			return fmt.Errorf(
-				"no active employee holds position %q in this company",
-				positionName,
-			)
+		if positionCount == 0 {
+			return fmt.Errorf("position %d does not exist in this company", positionID)
 		}
 
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO offboarding_template_items (
-				template_id, position_id, position_name, sort_order
-			) VALUES (?, ?, ?, ?)
-		`, templateID, positionID, positionName, order+1); err != nil {
+			INSERT INTO offboarding_template_signers (
+				template_id, position_id, sort_order
+			) VALUES (?, ?, ?)
+		`, templateID, positionID, order+1); err != nil {
 			return err
 		}
 	}
@@ -333,4 +333,482 @@ func parseSQLiteTime(value string) time.Time {
 		return time.Time{}
 	}
 	return parsed
+}
+
+func (s *Store) MoveOffboardingTemplateSigner(
+	ctx context.Context,
+	companyID, templateID, positionID int,
+	direction string,
+) error {
+	if direction != "up" && direction != "down" {
+		return errors.New("invalid move direction")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var templateCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM offboarding_templates
+		WHERE id = ? AND company_id = ?
+	`, templateID, companyID).Scan(&templateCount); err != nil {
+		return err
+	}
+	if templateCount == 0 {
+		return sql.ErrNoRows
+	}
+
+	var currentOrder int
+	err = tx.QueryRowContext(ctx, `
+		SELECT sort_order
+		FROM offboarding_template_signers
+		WHERE template_id = ? AND position_id = ?
+	`, templateID, positionID).Scan(&currentOrder)
+	if err != nil {
+		return err
+	}
+
+	var targetOrder int
+	if direction == "up" {
+		targetOrder = currentOrder - 1
+	} else {
+		targetOrder = currentOrder + 1
+	}
+
+	if targetOrder < 1 {
+		return nil
+	}
+
+	var targetCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM offboarding_template_signers
+		WHERE template_id = ? AND sort_order = ?
+	`, templateID, targetOrder).Scan(&targetCount); err != nil {
+		return err
+	}
+	if targetCount == 0 {
+		return nil
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE offboarding_template_signers
+		SET sort_order = ?
+		WHERE template_id = ? AND sort_order = ?
+	`, currentOrder, templateID, targetOrder); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE offboarding_template_signers
+		SET sort_order = ?
+		WHERE template_id = ? AND position_id = ?
+	`, targetOrder, templateID, positionID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func syncOffboardingTemplateSigners(
+	ctx context.Context,
+	tx *sql.Tx,
+	companyID, templateID int,
+	selectedPositionIDs []int,
+) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT position_id
+		FROM offboarding_template_signers
+		WHERE template_id = ?
+	`, templateID)
+	if err != nil {
+		return err
+	}
+
+	existing := make(map[int]bool)
+	for rows.Next() {
+		var positionID int
+		if err := rows.Scan(&positionID); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[positionID] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	selected := make(map[int]bool, len(selectedPositionIDs))
+	for _, positionID := range selectedPositionIDs {
+		if positionID <= 0 {
+			return fmt.Errorf("invalid position id")
+		}
+		if selected[positionID] {
+			return fmt.Errorf("position %d is listed more than once", positionID)
+		}
+		selected[positionID] = true
+	}
+
+	for positionID := range existing {
+		if !selected[positionID] {
+			if _, err := tx.ExecContext(ctx, `
+				DELETE FROM offboarding_template_signers
+				WHERE template_id = ? AND position_id = ?
+			`, templateID, positionID); err != nil {
+				return err
+			}
+		}
+	}
+
+	var maxOrder int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(MAX(sort_order), 0)
+		FROM offboarding_template_signers
+		WHERE template_id = ?
+	`, templateID).Scan(&maxOrder); err != nil {
+		return err
+	}
+
+	for _, positionID := range selectedPositionIDs {
+		if existing[positionID] {
+			continue
+		}
+
+		var positionCount int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*)
+			FROM positions
+			WHERE id = ? AND company_id = ?
+		`, positionID, companyID).Scan(&positionCount); err != nil {
+			return err
+		}
+		if positionCount == 0 {
+			return fmt.Errorf("position %d does not exist in this company", positionID)
+		}
+
+		maxOrder++
+
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO offboarding_template_signers (
+				template_id, position_id, sort_order
+			) VALUES (?, ?, ?)
+		`, templateID, positionID, maxOrder); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Store) ActiveEmployeesByPosition(
+	ctx context.Context,
+	companyID, positionID int,
+) ([]domain.OffboardingSheetEmployee, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT
+			e.id,
+			u.full_name,
+			p.name
+		FROM employees AS e
+		JOIN users AS u ON u.id = e.user_id
+		JOIN positions AS p ON p.id = e.position_id
+		WHERE e.company_id = ?
+			AND e.position_id = ?
+			AND e.status = 'active'
+			AND u.status = 'active'
+		ORDER BY lower(u.full_name)
+	`, companyID, positionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	employees := make([]domain.OffboardingSheetEmployee, 0)
+	for rows.Next() {
+		var employee domain.OffboardingSheetEmployee
+
+		if err := rows.Scan(
+			&employee.ID,
+			&employee.FullName,
+			&employee.Position,
+		); err != nil {
+			return nil, err
+		}
+
+		employees = append(employees, employee)
+	}
+
+	return employees, rows.Err()
+}
+
+func (s *Store) ActiveServiceAccountsByEmployee(
+	ctx context.Context,
+	companyID, employeeID int,
+) ([]domain.OffboardingSheetServiceOption, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT
+			s.id,
+			s.name
+		FROM service_accounts AS sa
+		JOIN services AS s ON s.id = sa.service_id
+		WHERE sa.company_id = ?
+			AND sa.employee_id = ?
+			AND sa.status = 'active'
+			AND s.is_active = 1
+		ORDER BY lower(s.name)
+	`, companyID, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	services := make([]domain.OffboardingSheetServiceOption, 0)
+	for rows.Next() {
+		var service domain.OffboardingSheetServiceOption
+		if err := rows.Scan(
+			&service.ServiceID,
+			&service.ServiceName,
+		); err != nil {
+			return nil, err
+		}
+		services = append(services, service)
+	}
+
+	return services, rows.Err()
+}
+
+func (s *Store) ServicePrimarySignerPosition(
+	ctx context.Context,
+	companyID, serviceID int,
+) (domain.Position, error) {
+	var position domain.Position
+
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+			p.id,
+			p.name
+		FROM service_signers AS ss
+		JOIN positions AS p ON p.id = ss.position_id
+		WHERE ss.service_id = ?
+			AND p.company_id = ?
+		ORDER BY ss.priority
+		LIMIT 1
+	`, serviceID, companyID).Scan(
+		&position.ID,
+		&position.Name,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Position{}, nil
+	}
+	if err != nil {
+		return domain.Position{}, err
+	}
+
+	return position, nil
+}
+
+func (s *Store) ActiveEmployees(
+	ctx context.Context,
+	companyID int,
+) ([]domain.OffboardingSheetEmployee, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT
+			e.id,
+			u.full_name,
+			p.name
+		FROM employees AS e
+		JOIN users AS u ON u.id = e.user_id
+		JOIN positions AS p ON p.id = e.position_id
+		WHERE e.company_id = ?
+			AND e.status = 'active'
+			AND u.status = 'active'
+		ORDER BY lower(u.full_name)
+	`, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	employees := make([]domain.OffboardingSheetEmployee, 0)
+	for rows.Next() {
+		var employee domain.OffboardingSheetEmployee
+
+		if err := rows.Scan(
+			&employee.ID,
+			&employee.FullName,
+			&employee.Position,
+		); err != nil {
+			return nil, err
+		}
+
+		employees = append(employees, employee)
+	}
+
+	return employees, rows.Err()
+}
+
+func (s *Store) EmployeeCard(
+	ctx context.Context,
+	companyID, employeeID int,
+) (domain.EmployeeCard, error) {
+	var card domain.EmployeeCard
+	var dateHired string
+	var lastWorkDay sql.NullString
+	var department sql.NullString
+
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+    e.id,
+    e.company_id,
+    u.last_name,
+    u.first_name,
+    u.middle_name,
+    p.name,
+    e.work_email,
+    e.internal_phone,
+    e.primary_department_id,
+    coalesce(d.name, ''),
+    e.role,
+    e.date_hired,
+    e.last_work_day,
+    e.version
+FROM employees AS e
+JOIN users AS u ON u.id = e.user_id
+JOIN positions AS p ON p.id = e.position_id
+LEFT JOIN departments AS d ON d.id = e.primary_department_id
+WHERE e.id = ?
+    AND e.company_id = ?
+	`, employeeID, companyID).Scan(
+		&card.Employee.ID,
+		&card.Employee.CompanyID,
+		&card.User.LastName,
+		&card.User.FirstName,
+		&card.User.MiddleName,
+		&card.Employee.Position,
+		&card.Employee.WorkEmail,
+		&card.Employee.InternalPhone,
+		&card.Employee.PrimaryDepartmentID,
+		&department,
+		&card.Employee.Role,
+		&dateHired,
+		&lastWorkDay,
+		&card.Employee.Version,
+	)
+
+	if err != nil {
+		return domain.EmployeeCard{}, err
+	}
+
+	parsedDateHired, err := time.Parse("2006-01-02", dateHired)
+	if err != nil {
+		parsedDateHired, err = time.Parse(time.RFC3339, dateHired)
+	}
+	if err != nil {
+		return domain.EmployeeCard{}, err
+	}
+
+	card.Employee.DateHired = parsedDateHired
+	card.Employee.LastWorkDay = lastWorkDay.String
+	card.Department = department.String
+
+	return card, nil
+}
+
+func (s *Store) UpdateEmployeeLastWorkDay(
+	ctx context.Context,
+	actorUserID, companyID, employeeID int,
+	lastWorkDay string,
+) error {
+	var value sql.NullString
+
+	if lastWorkDay != "" {
+		if _, err := time.Parse("2006-01-02", lastWorkDay); err != nil {
+			return errors.New("invalid last work day")
+		}
+
+		value = sql.NullString{
+			String: lastWorkDay,
+			Valid:  true,
+		}
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	result, err := tx.ExecContext(ctx, `
+		UPDATE employees
+		SET last_work_day = ?,
+			updated_at = CURRENT_TIMESTAMP,
+			version = version + 1
+		WHERE id = ?
+			AND company_id = ?
+			AND status = 'active'
+	`, value, employeeID, companyID)
+	if err != nil {
+		return err
+	}
+
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return sql.ErrNoRows
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO audit_logs (
+			actor_user_id,
+			company_id,
+			action,
+			entity_type,
+			entity_id,
+			details
+		) VALUES (?, ?, 'employee.last_work_day.updated', 'employee', ?, ?)
+	`, actorUserID, companyID, employeeID, lastWorkDay); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func (s *Store) OffboardingSheetEmployee(
+	ctx context.Context,
+	companyID, employeeID int,
+) (domain.OffboardingSheetEmployee, error) {
+	var employee domain.OffboardingSheetEmployee
+
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+			e.id,
+			u.full_name,
+			coalesce(p.name, '')
+		FROM employees AS e
+		JOIN users AS u ON u.id = e.user_id
+		LEFT JOIN positions AS p ON p.id = e.position_id
+		WHERE e.id = ?
+			AND e.company_id = ?
+	`, employeeID, companyID).Scan(
+		&employee.ID,
+		&employee.FullName,
+		&employee.Position,
+	)
+
+	if err != nil {
+		return domain.OffboardingSheetEmployee{}, err
+	}
+
+	return employee, nil
 }

@@ -1,0 +1,203 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Отпуска {{.VacationYear}}</h1>
+        </div>
+
+        <div class="header-actions">
+          <a class="button secondary" href="/calendar?view=team&date={{.VacationYear}}-01-01{{if .VacationDepartmentFilter}}&department={{.VacationDepartmentFilter}}{{end}}">Диаграмма отпусков</a>
+          <a class="button secondary" href="/management/vacations/export.csv?year={{.VacationYear}}">Экспорт CSV</a>
+          <a class="button secondary" href="/management/vacations/import?year={{.VacationYear}}">Импорт</a>
+          <form method="get" action="/management/vacations" class="inline-form">
+            <label class="sr-only" for="vacation-year">Год</label>
+            <select id="vacation-year" name="year" onchange="this.form.requestSubmit()">
+              {{range .VacationYears}}
+              <option value="{{.}}" {{if eq . $.VacationYear}}selected{{end}}>{{.}}</option>
+              {{end}}
+            </select>
+            {{if .VacationDepartmentFilter}}<input type="hidden" name="department" value="{{.VacationDepartmentFilter}}">{{end}}
+          </form>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="vacation-kpis">
+        <article class="card"><small>Активных сотрудников</small><strong>{{len .VacationManagement.Employees}}</strong></article>
+        <article class="card"><small>Без плана</small><strong>{{len .VacationManagement.WithoutPlan}}</strong></article>
+        <article class="card"><small>Не зафиксировано</small><strong>{{len .VacationManagement.Unfixed}}</strong></article>
+        <article class="card"><small>Запросов на согласовании</small><strong>{{len .VacationManagement.Pending}}</strong></article>
+      </section>
+
+      <section class="card vacation-window">
+        <h2>Период планирования</h2>
+        <p>
+          Открытие: <strong>{{.VacationSettings.PlanningOpenLabel .VacationYear}}</strong> ·
+          Дедлайн: <strong>{{.VacationSettings.PlanningDeadlineLabel .VacationYear}}</strong>
+          {{if .VacationPlanningOpen}}<span class="badge">открыто</span>{{else}}<span class="badge muted">закрыто</span>{{end}}
+        </p>
+
+        <form method="get" action="/management/vacations" class="vacation-filter">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+          <label>
+            <span>Подразделение</span>
+            <select name="department" onchange="this.form.requestSubmit()">
+              <option value="">Все подразделения</option>
+              {{range .VacationDepartments}}
+              <option value="{{.ID}}" {{if eq .ID $.VacationDepartmentFilter}}selected{{end}}>{{.Name}}</option>
+              {{end}}
+            </select>
+          </label>
+        </form>
+
+        <details class="vacation-inline-form">
+          <summary>Настройки планирования</summary>
+          <form method="post" action="/management/vacations/settings" class="vacation-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="year" value="{{.VacationYear}}">
+
+            <label><span>Месяц открытия (предыдущий год)</span><input type="number" min="1" max="12" name="planning_open_month" value="{{.VacationSettings.PlanningOpenMonth}}"></label>
+            <label><span>Месяц дедлайна (предыдущий год)</span><input type="number" min="1" max="12" name="planning_deadline_month" value="{{.VacationSettings.PlanningDeadlineMonth}}"></label>
+            <label><span>День дедлайна</span><input type="number" min="1" max="31" name="planning_deadline_day" value="{{.VacationSettings.PlanningDeadlineDay}}"></label>
+            <label><span>Максимальный перенос, дней</span><input type="number" min="0" max="60" name="max_shift_days" value="{{.VacationSettings.MaxShiftDays}}"></label>
+            <label><span>Подтверждение, дней до начала</span><input type="number" min="0" max="60" name="confirm_days_before" value="{{.VacationSettings.ConfirmDaysBefore}}"></label>
+
+            <button class="primary" type="submit">Сохранить настройки</button>
+          </form>
+        </details>
+      </section>
+
+      {{if .VacationManagement.Pending}}
+      <section class="card">
+        <h2>Запросы на согласовании</h2>
+        <div class="vacation-list">
+          {{range .VacationManagement.Pending}}
+          <article class="vacation-item status-{{.Status}}">
+            <header>
+              <div>
+                <strong>{{.FullName}}</strong>
+                <span class="badge vacation-status">{{.StatusLabel}}</span>
+              </div>
+              <small>{{.DepartmentName}}{{if .Position}} · {{.Position}}{{end}}</small>
+            </header>
+
+            <dl class="vacation-dates">
+              <div><dt>Утверждённые даты</dt><dd>{{.ScheduledStart}} — {{.ScheduledEnd}}</dd></div>
+              {{if .RequestedStart}}<div><dt>Запрошенные даты</dt><dd>{{.RequestedStart}} — {{.RequestedEnd}}</dd></div>{{end}}
+              {{if .RequestComment}}<div><dt>Комментарий сотрудника</dt><dd>{{.RequestComment}}</dd></div>{{end}}
+            </dl>
+
+            <div class="vacation-resolve">
+              <form method="post" action="/management/vacations/{{.ID}}/resolve">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="year" value="{{$.VacationYear}}">
+                <input type="hidden" name="decision" value="approve">
+                <input type="text" name="comment" maxlength="1000" placeholder="Комментарий руководителя">
+                <button class="primary compact" type="submit">Согласовать</button>
+              </form>
+              <form method="post" action="/management/vacations/{{.ID}}/resolve">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="year" value="{{$.VacationYear}}">
+                <input type="hidden" name="decision" value="reject">
+                <input type="text" name="comment" maxlength="1000" placeholder="Причина отказа">
+                <button class="secondary danger compact" type="submit">Отклонить</button>
+              </form>
+            </div>
+          </article>
+          {{end}}
+        </div>
+      </section>
+      {{end}}
+
+      <section class="card">
+        <h2>Требуют внимания</h2>
+
+        <div class="vacation-attention">
+          <div>
+            <h3>Без запланированного отпуска</h3>
+            {{if not .VacationManagement.WithoutPlan}}
+            <p class="muted">Все активные сотрудники имеют план.</p>
+            {{else}}
+            <ul class="vacation-people">
+              {{range .VacationManagement.WithoutPlan}}
+              <li><strong>{{.FullName}}</strong><span>{{.DepartmentName}}</span></li>
+              {{end}}
+            </ul>
+            {{end}}
+          </div>
+
+          <div>
+            <h3>Сотрудники с незафиксированными периодами</h3>
+            {{if not .VacationManagement.Unfixed}}
+            <p class="muted">Все плановые периоды зафиксированы.</p>
+            {{else}}
+            <ul class="vacation-people">
+              {{range .VacationManagement.Unfixed}}
+              <li><strong>{{.FullName}}</strong><span>{{.DepartmentName}}</span></li>
+              {{end}}
+            </ul>
+            {{end}}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Все периоды {{.VacationYear}} года</h2>
+
+        {{if not .VacationManagement.Periods}}
+        <p class="muted">Периодов пока нет.</p>
+        {{else}}
+        <form method="post" action="/management/vacations/fix">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+
+          <div class="table-wrap">
+            <table class="vacation-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Сотрудник</th>
+                  <th>Подразделение</th>
+                  <th>План</th>
+                  <th>Действительные</th>
+                  <th>Статус</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {{range .VacationManagement.Periods}}
+                <tr class="status-{{.Status}}">
+                  <td>
+                    {{if or (eq .Status "planning") (eq .Status "locked")}}
+                    <input type="checkbox" name="period_ids" value="{{.ID}}" aria-label="Выбрать период {{.FullName}}">
+                    {{end}}
+                  </td>
+                  <td><strong>{{.FullName}}</strong></td>
+                  <td>{{.DepartmentName}}{{if .Position}}<small>{{.Position}}</small>{{end}}</td>
+                  <td>{{.PlannedStart}} — {{.PlannedEnd}}</td>
+                  <td>{{if .HasActual}}{{.ActualStart}} — {{.ActualEnd}}{{else if .RequestedStart}}{{.RequestedStart}} — {{.RequestedEnd}}{{else}}—{{end}}</td>
+                  <td><span class="badge vacation-status">{{.StatusLabel}}</span>{{if .Confirmed}}<small>подтверждён</small>{{end}}</td>
+                  <td><a class="button secondary compact" href="/calendar?view=team&date={{$.VacationYear}}-01-01&employee={{.EmployeeID}}">Диаграмма</a></td>
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+
+          <button class="primary" type="submit">Зафиксировать выбранные периоды</button>
+        </form>
+        {{end}}
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

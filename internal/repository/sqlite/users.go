@@ -55,7 +55,10 @@ SELECT
 	telegram_username,
 	coalesce(birthday, '') AS birthday,
 	show_birthday,
-    calendar_digest
+	calendar_digest_birthdays,
+	calendar_digest_holidays,
+	calendar_digest_vacations,
+	calendar_hidden_layers
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -73,7 +76,10 @@ WHERE id = ? AND status = 'active'
 		&user.TelegramUsername,
 		&user.Birthday,
 		&user.ShowBirthday,
-		&user.CalendarDigest,
+		&user.CalendarDigestBirthdays,
+		&user.CalendarDigestHolidays,
+		&user.CalendarDigestVacations,
+		&user.CalendarHiddenLayers,
 	)
 	if err != nil {
 		return domain.User{}, err
@@ -297,12 +303,29 @@ func (s *Store) UpdateUserSettings(
 	ctx context.Context,
 	userID int,
 	theme string,
-	calendarDigest bool,
+	digestBirthdays, digestHolidays, digestVacations bool,
 ) error {
 	_, err := s.db.ExecContext(ctx, `
-UPDATE users SET theme = ?, calendar_digest = ?
+UPDATE users SET theme = ?,
+	calendar_digest_birthdays = ?,
+	calendar_digest_holidays = ?,
+	calendar_digest_vacations = ?
 WHERE id = ?
-`, theme, calendarDigest, userID)
+`, theme, digestBirthdays, digestHolidays, digestVacations, userID)
+
+	return err
+}
+
+// UpdateUserCalendarLayers stores the comma-separated list of hidden layers.
+func (s *Store) UpdateUserCalendarLayers(
+	ctx context.Context,
+	userID int,
+	hiddenLayers string,
+) error {
+	_, err := s.db.ExecContext(ctx, `
+UPDATE users SET calendar_hidden_layers = ?
+WHERE id = ?
+`, hiddenLayers, userID)
 
 	return err
 }

@@ -1,0 +1,144 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>ОТПУСК</p>
+          <h1>{{.VacationPeriod.PlannedStart}} — {{.VacationPeriod.PlannedEnd}}</h1>
+        </div>
+        <div class="header-actions">
+          <a class="button secondary" href="/vacations?year={{.VacationYear}}">К моим отпускам</a>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        <h2>{{.VacationPeriodView.StatusLabel}}</h2>
+
+        <dl class="vacation-dates">
+          <div><dt>Плановые даты</dt><dd>{{.VacationPeriod.PlannedStart}} — {{.VacationPeriod.PlannedEnd}}</dd></div>
+          {{if .VacationPeriod.HasActual}}
+          <div><dt>Действительные даты</dt><dd>{{.VacationPeriod.ActualStart}} — {{.VacationPeriod.ActualEnd}}</dd></div>
+          {{end}}
+          {{if .VacationPeriod.RequestedStart}}
+          <div><dt>Запрошенный перенос</dt><dd>{{.VacationPeriod.RequestedStart}} — {{.VacationPeriod.RequestedEnd}}</dd></div>
+          {{end}}
+          {{if .VacationPeriod.Confirmed}}<div><dt>Подтверждён</dt><dd>{{.VacationPeriod.ConfirmedAt}}</dd></div>{{end}}
+        </dl>
+
+        {{if .VacationPeriod.Comment}}<p class="vacation-comment">{{.VacationPeriod.Comment}}</p>{{end}}
+        {{if .VacationPeriod.RequestComment}}<p class="vacation-comment">Запрос: {{.VacationPeriod.RequestComment}}</p>{{end}}
+        {{if .VacationPeriod.ManagerComment}}<p class="vacation-comment">Руководитель: {{.VacationPeriod.ManagerComment}}</p>{{end}}
+      </section>
+
+      {{if .VacationPeriodView.Editable}}
+      <section class="card">
+        <h2>Изменить плановые даты</h2>
+        <form method="post" action="/vacations/{{.VacationPeriod.ID}}/edit" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+
+          <label>
+            <span>Начало</span>
+            <input type="date" name="planned_start" value="{{.VacationPeriod.PlannedStart}}" required>
+          </label>
+          <label>
+            <span>Окончание</span>
+            <input type="date" name="planned_end" value="{{.VacationPeriod.PlannedEnd}}" required>
+          </label>
+          <label class="wide">
+            <span>Комментарий</span>
+            <input type="text" name="comment" maxlength="1000" value="{{.VacationPeriod.Comment}}">
+          </label>
+
+          <button class="primary" type="submit">Сохранить изменения</button>
+        </form>
+      </section>
+
+      <form method="post" action="/vacations/{{.VacationPeriod.ID}}/delete" onsubmit="return confirm('Отменить плановый отпуск?');">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="year" value="{{.VacationYear}}">
+        <button class="secondary danger" type="submit">Отменить плановый отпуск</button>
+      </form>
+      {{end}}
+
+      {{if .VacationPeriodView.CanChange}}
+      <section class="card">
+        <h2>Запросить перенос дат</h2>
+        <form method="post" action="/vacations/{{.VacationPeriod.ID}}/change" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+
+          <p class="muted">Действительные даты могут отличаться от плановых не более чем на {{.VacationSettings.MaxShiftDays}} дней и требуют согласования руководителя.</p>
+
+          <label>
+            <span>Действительное начало</span>
+            <input type="date" name="actual_start" value="{{if .VacationPeriod.RequestedStart}}{{.VacationPeriod.RequestedStart}}{{else}}{{.VacationPeriod.ScheduledStart}}{{end}}" required>
+          </label>
+          <label>
+            <span>Действительное окончание</span>
+            <input type="date" name="actual_end" value="{{if .VacationPeriod.RequestedEnd}}{{.VacationPeriod.RequestedEnd}}{{else}}{{.VacationPeriod.ScheduledEnd}}{{end}}" required>
+          </label>
+          <label class="wide">
+            <span>Комментарий</span>
+            <input type="text" name="comment" maxlength="1000" value="{{.VacationPeriod.RequestComment}}">
+          </label>
+
+          <button class="primary" type="submit">Отправить запрос</button>
+        </form>
+      </section>
+      {{end}}
+
+      {{if .VacationPeriodView.CanCancel}}
+      <section class="card">
+        <h2>Запросить отмену</h2>
+        <form method="post" action="/vacations/{{.VacationPeriod.ID}}/cancel" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+          <label class="wide">
+            <span>Причина отмены</span>
+            <input type="text" name="comment" maxlength="1000" required>
+          </label>
+          <button class="secondary danger" type="submit">Отправить запрос на отмену</button>
+        </form>
+      </section>
+      {{end}}
+
+      {{if .VacationPeriodView.CanConfirm}}
+      <form method="post" action="/vacations/{{.VacationPeriod.ID}}/confirm">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="year" value="{{.VacationYear}}">
+        <button class="primary" type="submit">Подтвердить отпуск</button>
+      </form>
+      {{end}}
+
+      <section class="card">
+        <h2>История изменений</h2>
+        {{if not .VacationHistory}}
+        <p class="muted">История пока пуста.</p>
+        {{else}}
+        <ol class="vacation-history">
+          {{range .VacationHistory}}
+          <li>
+            <strong>{{.ActionLabel}}</strong>
+            <span class="muted">{{.CreatedAt}}{{if .ActorName}} · {{.ActorName}}{{end}}</span>
+            {{if .Details}}<div>{{.Details}}</div>{{end}}
+            {{if and .FromStatusLabel .ToStatusLabel}}
+            <small class="muted">{{.FromStatusLabel}} → {{.ToStatusLabel}}</small>
+            {{end}}
+          </li>
+          {{end}}
+        </ol>
+        {{end}}
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

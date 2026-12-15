@@ -13,11 +13,13 @@ func (s *Store) CompanySettings(ctx context.Context, companyID int) (domain.Comp
 	settings := domain.DefaultCompanySettings(companyID)
 
 	var enabled int
+	var weekends int
 
 	err := s.db.QueryRowContext(ctx, `
 SELECT
 	smtp_enabled, smtp_host, smtp_port, smtp_security, smtp_username,
-	smtp_password_enc, smtp_from_address, smtp_from_name, import_max_new
+	smtp_password_enc, smtp_from_address, smtp_from_name, import_max_new,
+	birthday_digest_weekends, daily_digest_time, last_birthday_digest_date
 FROM company_settings
 WHERE company_id = ?
 `, companyID).Scan(
@@ -30,6 +32,9 @@ WHERE company_id = ?
 		&settings.SMTPFromAddress,
 		&settings.SMTPFromName,
 		&settings.ImportMaxNew,
+		&weekends,
+		&settings.DailyDigestTime,
+		&settings.LastBirthdayDigestDate,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
@@ -40,6 +45,7 @@ WHERE company_id = ?
 	}
 
 	settings.SMTPEnabled = enabled != 0
+	settings.BirthdayDigestWeekends = weekends != 0
 
 	return settings, nil
 }
@@ -54,12 +60,18 @@ func (s *Store) SaveCompanySettings(
 		enabled = 1
 	}
 
+	weekends := 0
+	if settings.BirthdayDigestWeekends {
+		weekends = 1
+	}
+
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO company_settings (
 	company_id, smtp_enabled, smtp_host, smtp_port, smtp_security,
 	smtp_username, smtp_password_enc, smtp_from_address, smtp_from_name,
-	import_max_new, updated_by
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	import_max_new, birthday_digest_weekends, daily_digest_time,
+	last_birthday_digest_date, updated_by
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(company_id) DO UPDATE SET
 	smtp_enabled = excluded.smtp_enabled,
 	smtp_host = excluded.smtp_host,
@@ -70,6 +82,9 @@ ON CONFLICT(company_id) DO UPDATE SET
 	smtp_from_address = excluded.smtp_from_address,
 	smtp_from_name = excluded.smtp_from_name,
 	import_max_new = excluded.import_max_new,
+	birthday_digest_weekends = excluded.birthday_digest_weekends,
+	daily_digest_time = excluded.daily_digest_time,
+	last_birthday_digest_date = excluded.last_birthday_digest_date,
 	updated_at = CURRENT_TIMESTAMP,
 	updated_by = excluded.updated_by
 `,
@@ -83,8 +98,26 @@ ON CONFLICT(company_id) DO UPDATE SET
 		settings.SMTPFromAddress,
 		settings.SMTPFromName,
 		settings.ImportMaxNew,
+		weekends,
+		settings.DailyDigestTime,
+		settings.LastBirthdayDigestDate,
 		updatedBy,
 	)
+
+	return err
+}
+
+func (s *Store) MarkBirthdayDigestSent(
+	ctx context.Context,
+	companyID int,
+	date string,
+) error {
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO company_settings (company_id, last_birthday_digest_date)
+VALUES (?, ?)
+ON CONFLICT(company_id) DO UPDATE SET
+	last_birthday_digest_date = excluded.last_birthday_digest_date
+`, companyID, date)
 
 	return err
 }

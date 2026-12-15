@@ -71,13 +71,13 @@ func (h *Handler) phonebookFile(vendor string) http.HandlerFunc {
 
 // organizationPhonebook creates, replaces or removes the phonebook token.
 func (h *Handler) organizationPhonebook(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.requireSuperAdmin(w, r); !ok {
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	if _, ok := h.requireOrganizationAccess(w, r, id); !ok {
 		return
 	}
 

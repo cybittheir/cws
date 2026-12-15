@@ -59,7 +59,7 @@ func normalizeCompany(c domain.Company) domain.Company {
 		c.TimeZone = "UTC"
 	}
 	if c.DefaultTheme == "" {
-		c.DefaultTheme = "mist"
+		c.DefaultTheme = domain.DefaultThemeCode
 	}
 
 	return c
@@ -78,9 +78,7 @@ func validateCompany(c domain.Company) error {
 	if _, err := time.LoadLocation(c.TimeZone); err != nil {
 		return ErrOrganizationInvalid
 	}
-	switch c.DefaultTheme {
-	case "mist", "sage":
-	default:
+	if !domain.ValidTheme(c.DefaultTheme) {
 		return ErrOrganizationInvalid
 	}
 

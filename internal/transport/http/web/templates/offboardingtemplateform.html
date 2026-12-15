@@ -1,0 +1,134 @@
+{{define "offboardingtemplateform.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+      </header>
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <div class="offboarding-template-layout">
+        <section class="form-card">
+          <h2>Должности подписантов</h2>
+
+          <form method="post" action="{{.FormAction}}" class="form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+            <label>
+              Название шаблона
+              <input
+                type="text"
+                name="template_name"
+                value="{{.OffboardingTemplate.TemplateName}}"
+                required
+              >
+            </label>
+
+            <label>
+              Памятка для HR
+              <textarea name="comment" rows="4">{{.OffboardingTemplate.Comment}}</textarea>
+            </label>
+
+            <fieldset>
+              <legend>Выберите должности</legend>
+
+              {{if .OffboardingPositionOptions}}
+              <div class="checkbox-list">
+                {{range .OffboardingPositionOptions}}
+                <label class="checkbox">
+                  <input
+                    type="checkbox"
+                    name="position_ids"
+                    value="{{.Position.ID}}"
+                    {{if .Selected}}checked{{end}}
+                  >
+                  {{.Position.Name}}
+                </label>
+                {{end}}
+              </div>
+              {{else}}
+              <p class="empty">В компании пока нет должностей.</p>
+              {{end}}
+            </fieldset>
+
+          <div class="form-actions">
+  <button type="submit" class="button">{{.SubmitLabel}}</button>
+
+  <a
+    class="button secondary"
+    href="/management/offboarding-templates/{{.OffboardingTemplate.ID}}/sheet"
+  >
+    Сформировать обходной лист
+  </a>
+
+  <a class="button secondary" href="/management/offboarding-templates">
+    Отмена
+  </a>
+</div> 
+          </form>
+        </section>
+
+        <section class="card">
+          <h2>Порядок подписантов</h2>
+
+{{if .OffboardingSignerOptions}}
+<ol class="signer-order">
+  {{range $index, $signer := .OffboardingSignerOptions}}
+  <li class="signer-order-item">
+    <span class="signer-order-name">{{$signer.PositionName}}</span>
+
+    <span class="signer-order-actions">
+      <form
+        method="post"
+        action="/management/offboarding-templates/{{$.OffboardingTemplate.ID}}/signers/{{$signer.PositionID}}/move"
+        class="inline-form"
+      >
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="direction" value="up">
+        <button
+          type="submit"
+          class="button secondary compact"
+          {{if eq $index 0}}disabled{{end}}
+        >↑</button>
+      </form>
+
+      <form
+        method="post"
+        action="/management/offboarding-templates/{{$.OffboardingTemplate.ID}}/signers/{{$signer.PositionID}}/move"
+        class="inline-form"
+      >
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="direction" value="down">
+        <button
+          type="submit"
+          class="button secondary compact"
+          {{if eq $signer.SortOrder (len $.OffboardingSignerOptions)}}disabled{{end}}
+        >↓</button>
+      </form>
+    </span>
+  </li>
+  {{end}}
+</ol>
+{{else}}
+<p class="empty">Выберите должности слева, чтобы настроить порядок подписантов.</p>
+{{end}}
+        </section>
+      </div>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>
+{{end}}

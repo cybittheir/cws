@@ -54,6 +54,16 @@ func newFormTestHandler(t *testing.T, cfg config.Config) *Handler {
 		t.Fatalf("template.ParseFS() error = %v", err)
 	}
 
+	secret := cfg.Security.SecretKey
+	if secret == "" {
+		secret = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+	}
+
+	box, err := service.NewSecretBox(secret)
+	if err != nil {
+		t.Fatalf("service.NewSecretBox() error = %v", err)
+	}
+
 	return &Handler{
 		cfg:           cfg,
 		logger:        logger,
@@ -62,6 +72,9 @@ func newFormTestHandler(t *testing.T, cfg config.Config) *Handler {
 		dir:           service.NewDirectory(store),
 		accounts:      service.NewAccountService(store),
 		organizations: service.NewOrganizationService(store),
+		settings:      service.NewSettingsService(store, box),
+		hosts:         service.NewHostService(store, cfg.PublicBaseURL, cfg.IsAdminHost),
+		vacations:     service.NewVacationService(storeInterface),
 	}
 }
 

@@ -17,6 +17,7 @@ type Config struct {
 	Database     DatabaseConfig     `json:"database"`
 	Paths        PathsConfig        `json:"paths"`
 	Security     SecurityConfig     `json:"security"`
+	Calendar     CalendarConfig     `json:"calendar"`
 	Bootstrap    BootstrapConfig    `json:"bootstrap"`
 	Integrations IntegrationsConfig `json:"integrations"`
 }
@@ -58,6 +59,22 @@ type SecurityConfig struct {
 	SecretKey         string `json:"secret_key"`
 }
 
+// CalendarConfig sets defaults for companies that have not saved their own
+// calendar settings. WeekStart accepts "monday" (default) or "sunday".
+type CalendarConfig struct {
+	WeekStart string `json:"week_start"`
+}
+
+// WeekStartValue converts the configured week start into 0 (Sunday) or
+// 1 (Monday). Unknown values fall back to Monday.
+func (c CalendarConfig) WeekStartValue() int {
+	if strings.EqualFold(strings.TrimSpace(c.WeekStart), "sunday") {
+		return 0
+	}
+
+	return 1
+}
+
 type BootstrapConfig struct {
 	SeedDemoData bool `json:"seed_demo_data"`
 }
@@ -74,6 +91,7 @@ func Defaults() Config {
 	c.Database.SQLite.Path = "data/corporate-workspace.db"
 	c.Paths = PathsConfig{Data: "data", Logs: "logs", Backups: "backups", Uploads: "uploads"}
 	c.Security.SessionTTLSeconds = 28800
+	c.Calendar = CalendarConfig{WeekStart: "monday"}
 	c.Bootstrap.SeedDemoData = false
 	c.Integrations = IntegrationsConfig{MattermostBaseURL: ""}
 	return c
@@ -149,6 +167,9 @@ func LoadOrCreate(p string) (Config, bool, error) {
 	}
 	if c.Security.SessionTTLSeconds <= 0 {
 		c.Security.SessionTTLSeconds = d.Security.SessionTTLSeconds
+	}
+	if c.Calendar.WeekStart == "" {
+		c.Calendar.WeekStart = d.Calendar.WeekStart
 	}
 
 	if c.Security.SecretKey == "" {

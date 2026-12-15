@@ -8,15 +8,14 @@
       <header>
         <div>
           <p>УПРАВЛЕНИЕ</p>
-          <h1>Организации</h1>
+          <h1>{{.Title}}</h1>
         </div>
 
         <div class="header-actions">
           {{if .IsSystemAdmin}}
           <span class="badge badge-system">Системный администратор</span>
-          {{end}}
-
           <a class="button" href="/management/organizations/new">+ Новая организация</a>
+          {{end}}
         </div>
       </header>
 
@@ -59,7 +58,8 @@
 
                 {{if $.IsSystemAdmin}}
                 <a class="button secondary compact" href="/management/organizations/{{.ID}}/admins">Администратор</a>
-                <a class="button secondary compact" href="/management/organizations/{{.ID}}/settings">Адрес и почта</a>                {{end}}
+                {{end}}
+                <a class="button secondary compact" href="/management/organizations/{{.ID}}/settings">Адрес и почта</a>
               </td>
             </tr>
             {{else}}

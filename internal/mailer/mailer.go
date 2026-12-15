@@ -43,6 +43,7 @@ type Config struct {
 
 type Message struct {
 	To      string
+	ReplyTo string
 	Subject string
 	Text    string
 	HTML    string
@@ -174,7 +175,7 @@ func buildMessage(
 	message Message,
 	now time.Time,
 ) (payload []byte, from, to string, err error) {
-	if hasLineBreak(cfg.FromAddress, cfg.FromName, message.To, message.Subject) {
+	if hasLineBreak(cfg.FromAddress, cfg.FromName, message.To, message.ReplyTo, message.Subject) {
 		return nil, "", "", fmt.Errorf("%w: line break in a header", ErrInvalidMessage)
 	}
 
@@ -184,6 +185,14 @@ func buildMessage(
 
 	if to, err = singleAddress(message.To); err != nil {
 		return nil, "", "", err
+	}
+
+	replyTo := ""
+
+	if message.ReplyTo != "" {
+		if replyTo, err = singleAddress(message.ReplyTo); err != nil {
+			return nil, "", "", err
+		}
 	}
 
 	messageID, err := randomHex(16)
@@ -235,6 +244,9 @@ func buildMessage(
 
 	fmt.Fprintf(&out, "From: %s\r\n", sender.String())
 	fmt.Fprintf(&out, "To: %s\r\n", recipient.String())
+	if replyTo != "" {
+		fmt.Fprintf(&out, "Reply-To: %s\r\n", replyTo)
+	}
 	fmt.Fprintf(&out, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", message.Subject))
 	fmt.Fprintf(&out, "Date: %s\r\n", now.Format(time.RFC1123Z))
 	fmt.Fprintf(&out, "Message-ID: <%s@%s>\r\n", messageID, domain)

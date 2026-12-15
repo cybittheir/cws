@@ -36,6 +36,15 @@ var (
 	ErrServiceAccountInvalid   = errors.New("invalid service account")
 	ErrServiceAccountNotFound  = errors.New("service account not found")
 	ErrServiceAccountDuplicate = errors.New("service account already exists")
+	ErrCalendarDayInvalid      = errors.New("invalid calendar day")
+	ErrCalendarDayNotFound     = errors.New("calendar day not found")
+	ErrCalendarEventInvalid    = errors.New("invalid calendar event")
+	ErrCalendarEventNotFound   = errors.New("calendar event not found")
+	ErrVacationInvalid         = errors.New("invalid vacation period")
+	ErrVacationNotFound        = errors.New("vacation period not found")
+	ErrVacationTransition      = errors.New("vacation transition is not allowed")
+	ErrVacationOverlap         = errors.New("vacation period overlaps another period")
+	ErrVacationEmployee        = errors.New("vacation employee not found")
 )
 
 type LoginTarget struct {
@@ -83,7 +92,15 @@ type Store interface {
 	//	DeleteExpiredSessions(context.Context, ...any) error
 	DeleteExpiredSessions(context.Context) error
 	// UpdateUserSettings saves personal UI settings of a user.
-	UpdateUserSettings(ctx context.Context, userID int, theme string, calendarDigest bool) error
+	UpdateUserSettings(
+		ctx context.Context,
+		userID int,
+		theme string,
+		digestBirthdays, digestHolidays, digestVacations bool,
+	) error
+	// UpdateUserCalendarLayers saves the comma-separated list of hidden
+	// calendar layers selected by the user.
+	UpdateUserCalendarLayers(ctx context.Context, userID int, hiddenLayers string) error
 
 	Directory(
 		context.Context,
@@ -167,6 +184,13 @@ type Store interface {
 
 	Birthdays(ctx context.Context, companyID int) ([]BirthdayRecord, error)
 
+	// BirthdayDigestRecipients returns e-mails of active company members who
+	// subscribed to the birthday digest.
+	BirthdayDigestRecipients(ctx context.Context, companyID int) ([]string, error)
+	// MarkBirthdayDigestSent remembers the company-local date of the latest
+	// birthday digest, so the scheduler does not repeat it on the same day.
+	MarkBirthdayDigestSent(ctx context.Context, companyID int, date string) error
+
 	CSRFToken(context.Context, string) (string, error)
 	Session(context.Context, string) (domain.SessionContext, error)
 	DeleteSession(context.Context, string) error
@@ -195,6 +219,7 @@ type Store interface {
 	// Organizations manages company records.
 	ListCompanies(context.Context) ([]domain.Company, error)
 	GetCompany(context.Context, int) (domain.Company, error)
+	UpdateCompanyLogo(context.Context, int, string) error
 	CreateCompany(context.Context, int, domain.Company) (domain.Company, error)
 	UpdateCompany(context.Context, domain.Company) error
 
@@ -260,6 +285,140 @@ type Store interface {
 	CreateOffboardingTemplate(ctx context.Context, actorUserID, companyID int, input domain.OffboardingTemplateInput) (domain.OffboardingTemplate, error)
 	UpdateOffboardingTemplate(ctx context.Context, actorUserID, companyID, templateID int, input domain.OffboardingTemplateUpdate) (domain.OffboardingTemplate, error)
 	DeleteOffboardingTemplate(ctx context.Context, companyID, templateID int) error
+
+	MoveOffboardingTemplateSigner(
+		ctx context.Context,
+		companyID, templateID, positionID int,
+		direction string,
+	) error
+
+	ActiveEmployeesByPosition(
+		ctx context.Context,
+		companyID, positionID int,
+	) ([]domain.OffboardingSheetEmployee, error)
+
+	ActiveServiceAccountsByEmployee(
+		ctx context.Context,
+		companyID, employeeID int,
+	) ([]domain.OffboardingSheetServiceOption, error)
+
+	ActiveEmployees(
+		ctx context.Context,
+		companyID int,
+	) ([]domain.OffboardingSheetEmployee, error)
+
+	OffboardingSheetEmployee(
+		ctx context.Context,
+		companyID, employeeID int,
+	) (domain.OffboardingSheetEmployee, error)
+
+	ServicePrimarySignerPosition(
+		ctx context.Context,
+		companyID, serviceID int,
+	) (domain.Position, error)
+
+	EmployeeCard(
+		ctx context.Context,
+		companyID, employeeID int,
+	) (domain.EmployeeCard, error)
+
+	UpdateEmployeeLastWorkDay(
+		ctx context.Context,
+		actorUserID, companyID, employeeID int,
+		lastWorkDay string,
+	) error
+
+	// CalendarSettings returns company calendar options and whether they were
+	// explicitly saved. The caller may apply a global default when found is false.
+	CalendarSettings(ctx context.Context, companyID int) (domain.CalendarSettings, bool, error)
+	SaveCalendarSettings(ctx context.Context, actorUserID int, settings domain.CalendarSettings) error
+
+	// CalendarDays returns holidays and production-calendar overrides in the
+	// inclusive [from, to] date range.
+	CalendarDays(ctx context.Context, companyID int, from, to string) ([]domain.CalendarDay, error)
+	CalendarDay(ctx context.Context, companyID, dayID int) (domain.CalendarDay, error)
+	SaveCalendarDay(ctx context.Context, actorUserID, companyID int, input domain.CalendarDayInput) (domain.CalendarDay, error)
+	DeleteCalendarDay(ctx context.Context, actorUserID, companyID, dayID int) error
+
+	// CalendarEvents returns company-wide events plus the personal events of
+	// userID in the inclusive [from, to] date range.
+	CalendarEvents(ctx context.Context, companyID, userID int, from, to string) ([]domain.CalendarEvent, error)
+	CalendarEvent(ctx context.Context, companyID, userID, eventID int) (domain.CalendarEvent, error)
+	// CreateCalendarEvent stores an event. Personal events belong to the
+	// actor; company-wide layers have no owner.
+	CreateCalendarEvent(
+		ctx context.Context,
+		actorUserID, companyID int,
+		input domain.CalendarEventInput,
+	) (domain.CalendarEvent, error)
+	// UpdateCalendarEvent updates an event that currently belongs to
+	// currentOwnerUserID (0 for company-wide events) and moves it to the owner
+	// implied by the new kind.
+	UpdateCalendarEvent(
+		ctx context.Context,
+		actorUserID, companyID, currentOwnerUserID, eventID int,
+		input domain.CalendarEventInput,
+	) (domain.CalendarEvent, error)
+	DeleteCalendarEvent(ctx context.Context, actorUserID, companyID, userID, eventID int) error
+
+	// VacationSettings returns company planning options and whether they were
+	// explicitly saved. The caller applies the global defaults when found is false.
+	VacationSettings(ctx context.Context, companyID int) (domain.VacationSettings, bool, error)
+	SaveVacationSettings(ctx context.Context, actorUserID int, settings domain.VacationSettings) error
+	// VacationEmployees returns all active employees of a company.
+	VacationEmployees(ctx context.Context, companyID int) ([]domain.VacationEmployee, error)
+	// VacationEmployeeByUser resolves the active employee record of one user.
+	VacationEmployeeByUser(ctx context.Context, companyID, userID int) (domain.VacationEmployee, error)
+	// VacationPeriods returns periods of one company, optionally filtered by
+	// year and employee (zero means all). Cancelled periods are included so
+	// management screens and the history can show them.
+	VacationPeriods(ctx context.Context, companyID, year, employeeID int) ([]domain.VacationPeriod, error)
+	VacationPeriod(ctx context.Context, companyID, periodID int) (domain.VacationPeriod, error)
+	// CreateVacationPeriod stores a planned period. Overlapping active periods
+	// of the same employee are rejected.
+	CreateVacationPeriod(
+		ctx context.Context,
+		actorUserID, companyID, employeeID int,
+		input domain.VacationPeriodInput,
+	) (domain.VacationPeriod, error)
+	UpdateVacationPeriod(
+		ctx context.Context,
+		actorUserID, companyID, employeeID, periodID int,
+		input domain.VacationPeriodInput,
+	) (domain.VacationPeriod, error)
+	DeleteVacationPeriod(ctx context.Context, actorUserID, companyID, employeeID, periodID int) error
+	// FixVacationPeriods approves planned periods in one operation and returns
+	// the number of fixed periods.
+	FixVacationPeriods(ctx context.Context, actorUserID, companyID int, periodIDs []int) (int, error)
+	RequestVacationChange(
+		ctx context.Context,
+		actorUserID, companyID, employeeID, periodID int,
+		input domain.VacationChangeInput,
+	) error
+	RequestVacationCancel(
+		ctx context.Context,
+		actorUserID, companyID, employeeID, periodID int,
+		comment string,
+	) error
+	// ResolveVacationRequest approves or rejects a pending change/cancel request.
+	ResolveVacationRequest(
+		ctx context.Context,
+		actorUserID, companyID, periodID int,
+		approve bool,
+		comment string,
+	) error
+	// ConfirmVacationPeriod confirms an approved period and, when the dates were
+	// not moved, copies the planned dates into the actual dates.
+	ConfirmVacationPeriod(ctx context.Context, actorUserID, companyID, employeeID, periodID int) error
+	VacationHistory(ctx context.Context, companyID, periodID int) ([]domain.VacationHistoryEntry, error)
+	// VacationEmployeeRefsByEmail resolves active employees by login email or
+	// work email. Both keys are lowercase; the returned map is keyed by every
+	// email that matched.
+	VacationEmployeeRefsByEmail(
+		ctx context.Context,
+		companyID int,
+		emails []string,
+	) (map[string]domain.VacationEmployee, error)
 
 	// IsInitialized reports whether the database already contains at least one
 	// user or company. It is used to prevent repeated first-run initialization.

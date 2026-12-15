@@ -1,0 +1,3 @@
+-- Data normalization is intentionally not reverted: 'mist' and 'sage' are no
+-- longer valid themes, and an empty user theme is the supported "inherit"
+-- state.

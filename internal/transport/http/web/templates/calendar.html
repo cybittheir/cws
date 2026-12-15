@@ -1,0 +1,198 @@
+{{define "calendar_month"}}
+<div class="calendar-grid">
+  <div class="cal-weekdays">
+    {{range .Weekdays}}<div>{{.}}</div>{{end}}
+  </div>
+
+  {{range .Weeks}}
+  <div class="cal-week">
+    {{range .Days}}
+    <div class="cal-cell{{if not .InMonth}} out{{end}}{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}">
+      <a class="cal-date" href="/calendar?view=week&date={{.Date}}">{{.Day}}</a>
+
+      {{if .IsWorking}}<span class="cal-tag">рабочий</span>{{end}}
+      {{if .HolidayName}}<span class="cal-holiday">{{.HolidayName}}</span>{{end}}
+      {{range .Birthdays}}<span class="cal-birthday">🎂 {{.}}</span>{{end}}
+      {{range .Events}}
+      <a class="cal-pill kind-{{.Kind}}" href="{{if .Editable}}/calendar/events/{{.ID}}/edit{{else}}/calendar?view=week&date={{.DateStart}}{{end}}" title="{{.Title}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}">{{if .RepeatLabel}}↻ {{end}}{{.Title}}</a>
+      {{end}}
+      {{range .Vacations}}
+      <a class="cal-pill vacation status-{{.Status}}" href="/calendar?view=team&date={{.DateStart}}" title="{{.Employee}} · {{.StatusLabel}} · {{.DateStart}} — {{.DateEnd}}">🏖 {{if .Own}}Мой отпуск{{else}}{{.Employee}}{{end}}</a>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "calendar_mini_month"}}
+<section class="calendar-month-card">
+  <h2><a href="/calendar?view=month&date={{.FirstDate}}">{{.Name}}</a></h2>
+
+  <div class="cal-mini-weekdays">
+    {{range .Weekdays}}<span>{{.}}</span>{{end}}
+  </div>
+
+  {{range .Weeks}}
+  <div class="cal-mini-week">
+    {{range .Days}}
+    <a class="cal-mini-day{{if not .InMonth}} out{{end}}{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}"
+       href="/calendar?view=week&date={{.Date}}"
+       title="{{.HolidayName}}">{{.Day}}{{if .HasItems}}<span class="cal-dot"></span>{{end}}</a>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>КАЛЕНДАРЬ</p>
+          <h1>{{.Calendar.Title}}</h1>
+        </div>
+
+        <div class="header-actions">
+          {{if .Calendar.CanManage}}
+          <a class="button secondary" href="/management/calendar">Настройки</a>
+          {{end}}
+          <a class="button" href="/calendar/events/new?date={{.Calendar.TodayDate}}">+ Событие</a>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+
+      <div class="calendar-toolbar">
+        <div class="calendar-nav">
+          <a class="button secondary compact" href="/calendar?view={{.Calendar.View}}&date={{.Calendar.PrevDate}}" aria-label="Предыдущий период">←</a>
+          <a class="button secondary compact" href="/calendar?view={{.Calendar.View}}&date={{.Calendar.TodayDate}}">Сегодня</a>
+          <a class="button secondary compact" href="/calendar?view={{.Calendar.View}}&date={{.Calendar.NextDate}}" aria-label="Следующий период">→</a>
+        </div>
+
+        <nav class="calendar-views" aria-label="Режим просмотра">
+          <a class="{{if eq .Calendar.View "year"}}active{{end}}" href="/calendar?view=year&date={{.Calendar.Anchor}}">Год</a>
+          <a class="{{if eq .Calendar.View "month"}}active{{end}}" href="/calendar?view=month&date={{.Calendar.Anchor}}">Месяц</a>
+          <a class="{{if eq .Calendar.View "week"}}active{{end}}" href="/calendar?view=week&date={{.Calendar.Anchor}}">Неделя</a>
+          <a class="{{if eq .Calendar.View "team"}}active{{end}}" href="/calendar?view=team&date={{.Calendar.Anchor}}">Отпуска компании</a>
+        </nav>
+      </div>
+
+      <details class="card calendar-layers-panel">
+        <summary>Слои календаря</summary>
+        <form method="post" action="/calendar/layers">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="return" value="{{.CalendarReturn}}">
+
+          <div class="calendar-layer-options">
+            {{range .CalendarLayers}}
+            <label class="calendar-layer-option">
+              <input type="checkbox" name="layers" value="{{.Code}}" {{if .Visible}}checked{{end}}>
+              <span>
+                <strong>{{.Label}}</strong>
+                <small>{{.Description}}</small>
+              </span>
+            </label>
+            {{end}}
+          </div>
+
+          <button class="primary" type="submit">Применить слои</button>
+        </form>
+      </details>
+
+      {{if .Calendar.Reminders}}
+      <section class="card calendar-reminders" aria-label="Напоминания">
+        <h2>Напоминания</h2>
+        <ul>
+          {{range .Calendar.Reminders}}
+          <li class="kind-{{.Kind}}">
+            {{if .Editable}}
+            <a href="/calendar/events/{{.EventID}}/edit">{{.Title}}</a>
+            {{else}}
+            <span>{{.Title}}</span>
+            {{end}}
+            <small>{{.DateLabel}} · {{if eq .DaysLeft 0}}сегодня{{else}}через {{.DaysLeft}} дн.{{end}} · {{.KindLabel}}</small>
+          </li>
+          {{end}}
+        </ul>
+      </section>
+      {{end}}
+
+      {{if eq .Calendar.View "year"}}
+      <div class="calendar-year">
+        {{range .Calendar.Months}}
+        {{template "calendar_mini_month" .}}
+        {{end}}
+      </div>
+      {{else if eq .Calendar.View "month"}}
+      <section class="card calendar-month">
+        {{template "calendar_month" .Calendar.Month}}
+      </section>
+      {{else}}
+      <section class="calendar-week">
+        <div class="calendar-week-allday" aria-label="Общие слои: праздники, дни рождения и события компании">
+          {{range .Calendar.Week.Days}}
+          <div class="cal-allday-cell{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}">
+            <header>
+              <a href="/calendar?view=week&date={{.Date}}">{{.Weekday}}, {{.Day}}</a>
+            </header>
+
+            {{if .HolidayName}}<div class="cal-allday-item holiday">{{.HolidayName}}</div>{{end}}
+            {{range .Birthdays}}<div class="cal-allday-item birthday">🎂 {{.}}</div>{{end}}
+            {{range .SharedEvents}}
+            <div class="cal-allday-item kind-{{.Kind}}">
+              {{if .Editable}}
+              <a href="/calendar/events/{{.ID}}/edit">{{.Title}}</a>
+              {{else}}
+              <span>{{.Title}}</span>
+              {{end}}
+              <small>{{.KindLabel}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
+            </div>
+            {{end}}
+            {{range .Vacations}}
+            <div class="cal-allday-item vacation status-{{.Status}}">
+              <span>🏖 {{if .Own}}Мой отпуск{{else}}{{.Employee}}{{end}}</span>
+              <small>{{.StatusLabel}}</small>
+            </div>
+            {{end}}
+          </div>
+          {{end}}
+        </div>
+
+        <div class="calendar-week-view">
+          {{range .Calendar.Week.Days}}
+          <article class="cal-week-column{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}">
+            {{range .PersonalEvents}}
+            <div class="cal-event kind-{{.Kind}}">
+              {{if .Editable}}
+              <a href="/calendar/events/{{.ID}}/edit">{{.Title}}</a>
+              {{else}}
+              <span>{{.Title}}</span>
+              {{end}}
+              <small>{{.KindLabel}}{{if .SpansDays}} · {{.DateStart}} – {{.DateEnd}}{{end}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
+            </div>
+            {{end}}
+          </article>
+          {{end}}
+        </div>
+      </section>
+      {{end}}
+
+      <div class="calendar-legend">
+        <span><i class="legend-swatch weekend"></i> Выходной</span>
+        <span><i class="legend-swatch holiday"></i> Праздник</span>
+        <span><i class="legend-swatch working"></i> Рабочий день по переносу</span>
+        <span><i class="legend-swatch birthday"></i> День рождения</span>
+        <span><i class="legend-swatch vacation"></i> Отпуск</span>
+      </div>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

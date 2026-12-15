@@ -30,8 +30,6 @@ const (
 	importKindReport                  = "report"
 )
 
-const defaultImportMaxNew = 100
-
 func (a ImportAction) Label() string {
 	switch a {
 	case ImportActionCreate:
@@ -192,8 +190,11 @@ func (s *ImportService) BuildPlan(
 	}
 
 	maxNew := settings.ImportMaxNew
-	if maxNew < 1 {
-		maxNew = defaultImportMaxNew
+	if maxNew < domain.ImportMaxNewMin {
+		maxNew = domain.ImportMaxNewDefault
+	}
+	if maxNew > domain.ImportMaxNewMax {
+		maxNew = domain.ImportMaxNewMax
 	}
 
 	plan := ImportPlan{Rows: make([]ImportRow, 0, len(records)), MaxNew: maxNew}

@@ -13,13 +13,20 @@
       </header>
 
       <div class="management-grid">
-        {{if .IsSystemAdmin}}
+        {{if .CanManageOrganization}}
         <section class="management-card">
           <h2>Организация</h2>
-          <p>Управляйте компаниями, их названиями и базовыми настройками.</p>
+          {{if .IsSystemAdmin}}
+          <p>Управляйте компаниями, их названиями, адресами сайтов, почтой и справочником.</p>
           <div class="management-actions">
             <a class="button" href="/management/organizations">Организации</a>
           </div>
+          {{else}}
+          <p>Название, тема, логотип, адрес сайта, почта и телефонный справочник вашей организации.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/organizations">Моя организация</a>
+          </div>
+          {{end}}
         </section>
         {{end}}
 
@@ -53,6 +60,36 @@
         </section>
         {{end}}
 
+        {{if .CanManageAccounts}}
+<section class="management-card">
+  <h2>Обходной лист</h2>
+  <p>Создавайте шаблоны обходного листа и выбирайте должности обязательных подписантов.</p>
+  <div class="management-actions">
+    <a class="button" href="/management/offboarding-templates">Шаблоны обходного листа</a>
+  </div>
+</section>
+{{end}}
+
+        {{if .CanManageCalendar}}
+        <section class="management-card">
+          <h2>Календарь</h2>
+          <p>Настройте первый день недели, государственные праздники, обязательные выходные и переносы рабочего времени.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/calendar">Настройки календаря</a>
+          </div>
+        </section>
+        {{end}}
+
+        {{if .VacationCanManage}}
+        <section class="management-card">
+          <h2>Отпуска</h2>
+          <p>Планирование на следующий год, фиксация планов, согласование переносов и отмен, импорт и экспорт.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/vacations">Управление отпусками</a>
+          </div>
+        </section>
+        {{end}}
+
         <section class="management-card">
           <h2>Сотрудники</h2>
           <p>Просматривайте сотрудников компании и работайте со справочником.</p>
@@ -72,7 +109,6 @@
           </div>
         </section>
         {{end}}
-
       </div>
     </main>
   </div>

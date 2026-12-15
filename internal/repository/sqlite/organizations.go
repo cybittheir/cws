@@ -16,6 +16,7 @@ SELECT
 	c.id,
 	c.name,
 	c.logo_text,
+	c.logo_image,
 	c.time_zone,
 	c.default_theme,
 	EXISTS (
@@ -42,6 +43,7 @@ ORDER BY c.name
 			&c.ID,
 			&c.Name,
 			&c.LogoText,
+			&c.LogoImage,
 			&c.TimeZone,
 			&c.DefaultTheme,
 			&c.HasAdmin,
@@ -59,21 +61,62 @@ func (s *Store) GetCompany(ctx context.Context, id int) (domain.Company, error) 
 	var c domain.Company
 
 	err := s.db.QueryRowContext(ctx, `
-SELECT id, name, logo_text, time_zone, default_theme
-FROM companies
-WHERE id = ?
+SELECT
+	c.id,
+	c.name,
+	c.logo_text,
+	c.logo_image,
+	c.time_zone,
+	c.default_theme,
+	EXISTS (
+		SELECT 1
+		FROM company_memberships m
+		WHERE m.company_id = c.id
+		  AND m.role = 'company_admin'
+		  AND m.status = 'active'
+	) AS has_admin
+FROM companies c
+WHERE c.id = ?
 `, id).Scan(
 		&c.ID,
 		&c.Name,
 		&c.LogoText,
+		&c.LogoImage,
 		&c.TimeZone,
 		&c.DefaultTheme,
+		&c.HasAdmin,
 	)
 	if err != nil {
 		return domain.Company{}, err
 	}
 
 	return c, nil
+}
+
+// UpdateCompanyLogo stores the relative path of the organization logo. The
+// path itself is managed by the HTTP layer, which also owns the uploaded file.
+func (s *Store) UpdateCompanyLogo(
+	ctx context.Context,
+	companyID int,
+	logoImage string,
+) error {
+	result, err := s.db.ExecContext(ctx, `
+UPDATE companies SET logo_image = ? WHERE id = ?
+`, logoImage, companyID)
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
 }
 
 func (s *Store) CreateCompany(
@@ -90,7 +133,7 @@ func (s *Store) CreateCompany(
 	}
 
 	if c.DefaultTheme == "" {
-		c.DefaultTheme = "mist"
+		c.DefaultTheme = domain.DefaultThemeCode
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -189,8 +232,8 @@ func (s *Store) InitializeWorkspace(
 
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO companies (name, logo_text, time_zone, default_theme)
-VALUES (?, ?, ?, 'mist')
-`, strings.TrimSpace(input.CompanyName), companyLogo, timeZone)
+VALUES (?, ?, ?, ?)
+`, strings.TrimSpace(input.CompanyName), companyLogo, timeZone, domain.DefaultThemeCode)
 	if err != nil {
 		return 0, err
 	}
@@ -241,7 +284,7 @@ VALUES (
 	?,
 	?,
 	?,
-	'mist',
+	'',
 	'active',
 	?,
 	?,
@@ -763,7 +806,7 @@ email, password_hash, full_name, theme, status,
 first_name, last_name, middle_name, city, mobile_phone,
 personal_email, telegram_username
 )
-VALUES (?, ?, ?, 'mist', 'active', ?, ?, '', '', '', '', '')
+VALUES (?, ?, ?, '', 'active', ?, ?, '', '', '', '', '')
 `, email, passwordHash, joinName(lastName, firstName, ""), firstName, lastName)
 	if err != nil {
 		return 0, err

@@ -13,6 +13,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
@@ -28,84 +29,158 @@ import (
 var assets embed.FS
 
 type Handler struct {
-	cfg           config.Config
-	logger        *log.Logger
-	t             *template.Template
-	store         repository.Store
-	dir           *service.DirectoryService
-	accounts      *service.AccountService
-	hosts         *service.HostService
-	organizations *service.OrganizationService
-	imports       *service.ImportService
-	settings      *service.SettingsService
-	invitations   *service.InvitationService
-	loginLinks    *service.LoginLinkService
-	linkLimiter   *rateLimiter
+	cfg                  config.Config
+	logger               *log.Logger
+	t                    *template.Template
+	store                repository.Store
+	dir                  *service.DirectoryService
+	accounts             *service.AccountService
+	hosts                *service.HostService
+	organizations        *service.OrganizationService
+	imports              *service.ImportService
+	settings             *service.SettingsService
+	mailing              *service.MailingService
+	invitations          *service.InvitationService
+	loginLinks           *service.LoginLinkService
+	linkLimiter          *rateLimiter
+	offboardingTemplates *service.OffboardingTemplateService
+	vacations            *service.VacationService
 }
 
 type Page struct {
-	Title                  string
-	ActivePage             string
-	User                   domain.User
-	ActiveCompanyID        int
-	Employees              []domain.DirectoryEntry
-	DirectoryGroups        []DirectoryGroup
-	Departments            []domain.Department
-	HeadCandidates         []domain.Account
-	HeadEmployeeID         int
-	Accounts               []domain.Account
-	Account                *domain.Account
-	AccountQuery           string
-	AccountDepartmentID    int
-	AccountState           string
-	AccountDepartments     []domain.DepartmentOption
-	AccountsTotal          int
-	Companies              []domain.Company
-	Company                *domain.Company
-	OrgSettings            *organizationSettingsView
-	AvailableRoles         []domain.Role
-	CanManageDepartments   bool
-	Department             *domain.Department
-	DepartmentFilter       int
-	Positions              []domain.Position
-	Position               *domain.Position
-	CanManagePositions     bool
-	Services               []domain.Service
-	Service                *domain.Service
-	SignerSlots            []SignerSlot
-	CanManageServices      bool
-	CanEditServiceAccounts bool
-	Total, Cities          int
-	Employee               *domain.DirectoryEntry
-	Error                  string
-	Notice                 string
-	Query                  string
-	FormAction             string
-	SubmitLabel            string
-	TemporaryPassword      string
-	CSRFToken              string
-	CanManageAccounts      bool
-	IsSystemAdmin          bool
-	CompanyAdmins          []domain.User
-	RoleOptions            []RoleOption
-	CanManage              bool
-	ServiceAccounts        []domain.ServiceAccount
-	ServiceSummaries       map[int]domain.ServiceSummary
-	AccountCandidates      []domain.Account
-	Found                  int
-	ImportBatch            *service.ImportBatch
-	ImportBatchID          string
-	ImportReport           *service.ImportReport
-	ImportReportID         string
-	LinkToken              string
-	LinkInvalid            bool
-	InviteName             string
-	InviteEmail            string
-	LinkLogin              bool
-	Themes                 []domain.Theme
-	Widgets                []SidebarWidget
-	MattermostEnabled      bool
-	MattermostBaseURL      string
+	Title                           string
+	ActivePage                      string
+	User                            domain.User
+	ActiveCompanyID                 int
+	Employees                       []domain.DirectoryEntry
+	DirectoryGroups                 []DirectoryGroup
+	Departments                     []domain.Department
+	HeadCandidates                  []domain.Account
+	HeadEmployeeID                  int
+	Accounts                        []domain.Account
+	Account                         *domain.Account
+	AccountQuery                    string
+	AccountDepartmentID             int
+	AccountState                    string
+	AccountDepartments              []domain.DepartmentOption
+	AccountsTotal                   int
+	AccountsFound                   int
+	AccountPage                     int
+	AccountPageSize                 int
+	AccountPageSizes                []int
+	AccountTotalPages               int
+	AccountShownFrom                int
+	AccountShownTo                  int
+	AccountPagination               []PaginationLink
+	AccountPrevPageURL              string
+	AccountNextPageURL              string
+	AccountsExportURL               string
+	Companies                       []domain.Company
+	Company                         *domain.Company
+	OrgSettings                     *organizationSettingsView
+	AvailableRoles                  []domain.Role
+	CanManageDepartments            bool
+	Department                      *domain.Department
+	DepartmentFilter                int
+	Positions                       []domain.Position
+	Position                        *domain.Position
+	CanManagePositions              bool
+	Services                        []domain.Service
+	Service                         *domain.Service
+	SignerSlots                     []SignerSlot
+	CanManageServices               bool
+	CanEditServiceAccounts          bool
+	Total, Cities                   int
+	Employee                        *domain.DirectoryEntry
+	EmployeeCard                    domain.EmployeeCard
+	Error                           string
+	Notice                          string
+	Query                           string
+	FormAction                      string
+	SubmitLabel                     string
+	TemporaryPassword               string
+	CSRFToken                       string
+	CompanyLogoURL                  string
+	CanManageAccounts               bool
+	IsSystemAdmin                   bool
+	CompanyAdmins                   []domain.User
+	RoleOptions                     []RoleOption
+	CanManage                       bool
+	CanManageOrganization           bool
+	CanManageCalendar               bool
+	ServiceAccounts                 []domain.ServiceAccount
+	ServiceSummaries                map[int]domain.ServiceSummary
+	AccountCandidates               []domain.Account
+	Found                           int
+	ImportBatch                     *service.ImportBatch
+	ImportBatchID                   string
+	ImportReport                    *service.ImportReport
+	ImportReportID                  string
+	LinkToken                       string
+	LinkInvalid                     bool
+	InviteName                      string
+	InviteEmail                     string
+	LinkLogin                       bool
+	OffboardingPositionOptions      []OffboardingPositionOption
+	OffboardingTemplates            []domain.OffboardingTemplate
+	OffboardingTemplate             domain.OffboardingTemplate
+	OffboardingSheetEmployee        domain.OffboardingSheetEmployee
+	OffboardingSignerOptions        []OffboardingTemplateSignerOption
+	OffboardingSheetEmployeeOptions []domain.OffboardingSheetEmployee
+	OffboardingSheetDraft           *domain.OffboardingSheetDraft
+	OffboardingSheet                *domain.OffboardingSheet
+	SelectedPositionIDs             []int
+	Calendar                        *service.CalendarView
+	CalendarSettings                domain.CalendarSettings
+	CalendarDays                    []domain.CalendarDay
+	CalendarYear                    int
+	CalendarPrevYear                int
+	CalendarNextYear                int
+	CalendarDayKinds                []CalendarKindOption
+	CalendarEvent                   *domain.CalendarEvent
+	CalendarKindOptions             []CalendarKindOption
+	CalendarRecurrenceOptions       []CalendarKindOption
+	CalendarWeekdays                []domain.CalendarOption
+	CalendarMonths                  []domain.CalendarOption
+	CalendarLayers                  []CalendarLayerOption
+	CalendarReturn                  string
+	VacationYear                    int
+	VacationYears                   []int
+	VacationSettings                domain.VacationSettings
+	VacationPeriods                 []domain.VacationPeriod
+	VacationPeriodViews             []VacationPeriodView
+	VacationPeriod                  *domain.VacationPeriod
+	VacationHistory                 []domain.VacationHistoryEntry
+	VacationEmployee                domain.VacationEmployee
+	VacationManagement              *domain.VacationManagementView
+	VacationTimeline                *domain.VacationTimeline
+	VacationDepartments             []domain.Department
+	VacationDepartmentFilter        int
+	VacationImportReport            *service.VacationImportReport
+	VacationCanManage               bool
+	VacationPlanningOpen            bool
+	VacationDeadlinePast            bool
+	VacationConfirmWindowOpen       bool
+	VacationPeriodView              VacationPeriodView
+	Themes                          []domain.Theme
+	ThemeInherited                  bool
+	CompanyTheme                    string
+	CompanyThemeTitle               string
+	Theme                           string
+	DirectoryPage                   int
+	DirectoryPageSize               int
+	DirectoryPageSizes              []int
+	DirectoryTotalPages             int
+	DirectoryShownFrom              int
+	DirectoryShownTo                int
+	DirectoryPagination             []PaginationLink
+	DirectoryPrevPageURL            string
+	DirectoryNextPageURL            string
+	DirectoryAllEmployeeIDs         string
+	DirectorySelectionKey           string
+	Widgets                         []SidebarWidget
+	MattermostEnabled               bool
+	MattermostBaseURL               string
 }
 
 type DirectoryGroup struct {
@@ -144,22 +219,27 @@ func NewHandler(
 
 	loginLinks := service.NewLoginLinkService(s, settings, hosts)
 
+	offboardingTemplates := service.NewOffboardingTemplateService(s)
+
 	invitations.UseLoginLinks(loginLinks)
 
 	h := &Handler{
-		cfg:           c,
-		logger:        l,
-		t:             t,
-		store:         s,
-		dir:           d,
-		accounts:      service.NewAccountService(s),
-		hosts:         hosts,
-		organizations: service.NewOrganizationService(s),
-		imports:       service.NewImportService(s, invitations),
-		settings:      settings,
-		invitations:   invitations,
-		loginLinks:    loginLinks,
-		linkLimiter:   newRateLimiter(5, 10*time.Minute),
+		cfg:                  c,
+		logger:               l,
+		t:                    t,
+		store:                s,
+		dir:                  d,
+		accounts:             service.NewAccountService(s),
+		hosts:                hosts,
+		organizations:        service.NewOrganizationService(s),
+		imports:              service.NewImportService(s, invitations),
+		settings:             settings,
+		mailing:              service.NewMailingService(s, settings),
+		invitations:          invitations,
+		loginLinks:           loginLinks,
+		linkLimiter:          newRateLimiter(5, 10*time.Minute),
+		offboardingTemplates: offboardingTemplates,
+		vacations:            service.NewVacationService(s),
 	}
 
 	mux := http.NewServeMux()
@@ -182,6 +262,21 @@ func NewHandler(
 	mux.HandleFunc("POST /super/login", h.superLogin)
 	mux.HandleFunc("POST /super/logout", h.superLogout)
 
+	mux.HandleFunc(
+		"GET /directory/employees/{id}",
+		h.auth(h.employeeCard),
+	)
+
+	mux.HandleFunc(
+		"POST /directory/employees/{id}/last-work-day",
+		h.auth(h.csrf(h.employeeLastWorkDaySave)),
+	)
+
+	mux.HandleFunc(
+		"GET /management/offboarding-sheets",
+		h.auth(h.offboardingSheetTemplates),
+	)
+
 	mux.HandleFunc("GET /management/organizations", h.authManagement(h.organizationsList))
 	mux.HandleFunc("GET /management/organizations/new", h.authManagement(h.organizationNew))
 	mux.HandleFunc("POST /management/organizations/new", h.authManagement(h.csrf(h.organizationCreate)))
@@ -197,6 +292,10 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/settings/mail", h.authManagement(h.csrf(h.organizationMailSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/phonebook", h.authManagement(h.csrf(h.organizationPhonebook)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/logo", h.authManagement(h.csrf(limitBody(maxCompanyLogoBytes+1<<20, h.organizationLogoUpload))))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/logo/delete", h.authManagement(h.csrf(h.organizationLogoDelete)))
+	mux.HandleFunc("GET /management/organizations/{id}/logo", h.authManagement(h.organizationLogo))
+	mux.HandleFunc("GET /company/logo", h.auth(h.companyLogo))
 
 	mux.HandleFunc("GET /management/departments", h.auth(h.departmentsList))
 	mux.HandleFunc("GET /management/departments/new", h.auth(h.departmentNew))
@@ -220,13 +319,63 @@ func NewHandler(
 	mux.HandleFunc("POST /management/services/{id}/edit", h.auth(h.csrf(h.serviceUpdate)))
 	mux.HandleFunc("POST /management/services/{id}/signers", h.auth(h.csrf(h.serviceSignersSet)))
 
+	mux.HandleFunc("GET /management/offboarding-templates", h.auth(h.offboardingTemplatesList))
+	mux.HandleFunc("GET /management/offboarding-templates/new", h.auth(h.offboardingTemplateNew))
+	mux.HandleFunc("POST /management/offboarding-templates/new", h.auth(h.csrf(h.offboardingTemplateCreate)))
+	mux.HandleFunc("GET /management/offboarding-templates/{id}/edit", h.auth(h.offboardingTemplateEdit))
+	mux.HandleFunc("POST /management/offboarding-templates/{id}/edit", h.auth(h.csrf(h.offboardingTemplateUpdate)))
+	mux.HandleFunc("POST /management/offboarding-templates/{id}/delete", h.auth(h.csrf(h.offboardingTemplateDelete)))
+	mux.HandleFunc(
+		"POST /management/offboarding-templates/{id}/signers/{positionID}/move",
+		h.auth(h.csrf(h.offboardingTemplateSignerMove)),
+	)
+	mux.HandleFunc(
+		"GET /management/offboarding-templates/{id}/sheet",
+		h.auth(h.offboardingTemplateSheet),
+	)
+
+	mux.HandleFunc(
+		"POST /management/offboarding-templates/{id}/sheet",
+		h.auth(h.csrf(h.offboardingTemplateSheetGenerate)),
+	)
+
 	mux.HandleFunc("GET /services", h.auth(h.serviceCatalog))
 	mux.HandleFunc("GET /services/{id}/accounts", h.auth(h.serviceAccountsPage))
 	mux.HandleFunc("POST /services/{id}/accounts", h.auth(h.csrf(h.serviceAccountAdd)))
 	mux.HandleFunc("POST /services/{id}/accounts/{accountId}/close", h.auth(h.csrf(h.serviceAccountClose)))
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
+	mux.HandleFunc("POST /directory/mailing", h.auth(h.csrf(h.directoryMailing)))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
+	mux.HandleFunc("GET /calendar", h.auth(h.calendarPage))
+	mux.HandleFunc("POST /calendar/layers", h.auth(h.csrf(h.calendarLayersSave)))
+	mux.HandleFunc("GET /calendar/events/new", h.auth(h.calendarEventNew))
+	mux.HandleFunc("POST /calendar/events/new", h.auth(h.csrf(h.calendarEventCreate)))
+	mux.HandleFunc("GET /calendar/events/{id}/edit", h.auth(h.calendarEventEdit))
+	mux.HandleFunc("POST /calendar/events/{id}/edit", h.auth(h.csrf(h.calendarEventUpdate)))
+	mux.HandleFunc("POST /calendar/events/{id}/delete", h.auth(h.csrf(h.calendarEventDelete)))
+	mux.HandleFunc("GET /management/calendar", h.auth(h.calendarSettingsPage))
+	mux.HandleFunc("POST /management/calendar/settings", h.auth(h.csrf(h.calendarSettingsSave)))
+	mux.HandleFunc("POST /management/calendar/days", h.auth(h.csrf(h.calendarDaySave)))
+	mux.HandleFunc("POST /management/calendar/days/{id}/delete", h.auth(h.csrf(h.calendarDayDelete)))
+	mux.HandleFunc("POST /management/calendar/seed", h.auth(h.csrf(h.calendarYearSeed)))
+
+	mux.HandleFunc("GET /vacations", h.auth(h.vacationsPage))
+	mux.HandleFunc("POST /vacations/new", h.auth(h.csrf(h.vacationCreate)))
+	mux.HandleFunc("GET /vacations/{id}/edit", h.auth(h.vacationEditPage))
+	mux.HandleFunc("POST /vacations/{id}/edit", h.auth(h.csrf(h.vacationUpdate)))
+	mux.HandleFunc("POST /vacations/{id}/delete", h.auth(h.csrf(h.vacationDelete)))
+	mux.HandleFunc("POST /vacations/{id}/change", h.auth(h.csrf(h.vacationChangeRequest)))
+	mux.HandleFunc("POST /vacations/{id}/cancel", h.auth(h.csrf(h.vacationCancelRequest)))
+	mux.HandleFunc("POST /vacations/{id}/confirm", h.auth(h.csrf(h.vacationConfirm)))
+	mux.HandleFunc("GET /management/vacations", h.auth(h.vacationManagementPage))
+	mux.HandleFunc("POST /management/vacations/fix", h.auth(h.csrf(h.vacationFix)))
+	mux.HandleFunc("POST /management/vacations/{id}/resolve", h.auth(h.csrf(h.vacationResolve)))
+	mux.HandleFunc("POST /management/vacations/settings", h.auth(h.csrf(h.vacationSettingsSave)))
+	mux.HandleFunc("GET /management/vacations/import", h.auth(h.vacationImportPage))
+	mux.HandleFunc("POST /management/vacations/import", h.auth(limitBody(importUploadLimit, h.csrf(h.vacationImportUpload))))
+	mux.HandleFunc("GET /management/vacations/export.csv", h.auth(h.vacationExportCSV))
+
 	mux.HandleFunc("GET /profile", h.auth(h.profile))
 	mux.HandleFunc("GET /profile/edit", h.auth(h.edit))
 	mux.HandleFunc("POST /profile/edit", h.auth(h.csrf(h.update)))
@@ -441,8 +590,14 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	notice, message := directoryMailNotice(r.URL.Query())
 
 	selectedDepartment, _ := strconv.Atoi(r.URL.Query().Get("department"))
+
+	pageSize, explicitPageSize := directoryPageSizeFromRequest(r)
+	if explicitPageSize {
+		h.setDirectoryPageSizeCookie(w, pageSize)
+	}
 
 	entries, departments, total, cities, err := h.dir.List(
 		r.Context(),
@@ -455,38 +610,174 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var groups []DirectoryGroup
+	// Search happens in the repository, the department filter comes next, and
+	// only then is the result split into pages.
+	filtered := entries
 
 	if selectedDepartment == departmentFilterHeads {
-		groups, entries = headGroups(entries, departments)
+		_, filtered = headGroups(entries, departments)
 	} else {
-		entries, selectedDepartment = filterEntriesByDepartment(
+		filtered, selectedDepartment = filterEntriesByDepartment(
 			entries,
 			departments,
 			selectedDepartment,
 		)
-		groups = groupDirectoryEntries(entries, departments)
+	}
+
+	found := len(filtered)
+	totalPages := pageCount(found, pageSize)
+
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = clampPage(page, totalPages)
+
+	pageEntries, shownFrom, shownTo := paginateDirectory(filtered, page, pageSize)
+
+	var groups []DirectoryGroup
+
+	if selectedDepartment == departmentFilterHeads {
+		groups, _ = headGroups(pageEntries, departments)
+	} else {
+		groups = groupDirectoryEntries(pageEntries, departments)
+	}
+
+	pagination, prevURL, nextURL := directoryPagination(
+		query,
+		selectedDepartment,
+		page,
+		totalPages,
+		pageSize,
+	)
+
+	if found == 0 {
+		shownFrom, shownTo = 0, 0
 	}
 
 	h.render(w, r, http.StatusOK, "directory.html", Page{
-		Title:             msgDirectoryTitle,
-		ActivePage:        "directory",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		Employees:         entries,
-		DirectoryGroups:   groups,
-		Departments:       departments,
-		DepartmentFilter:  selectedDepartment,
-		Total:             total,
-		Cities:            cities,
-		Query:             query,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		Found:             len(entries),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
-		MattermostBaseURL: strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
+		Title:                   msgDirectoryTitle,
+		ActivePage:              "directory",
+		User:                    session.User,
+		ActiveCompanyID:         session.ActiveCompanyID,
+		Employees:               pageEntries,
+		DirectoryGroups:         groups,
+		Departments:             departments,
+		DepartmentFilter:        selectedDepartment,
+		Total:                   total,
+		Cities:                  cities,
+		Query:                   query,
+		CSRFToken:               h.csrfToken(r),
+		CanManage:               h.canManage(session),
+		CanManageAccounts:       h.canManageAccounts(session),
+		Found:                   found,
+		Notice:                  notice,
+		Error:                   message,
+		MattermostEnabled:       h.cfg.MattermostEnabled(),
+		MattermostBaseURL:       strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
+		DirectoryPage:           page,
+		DirectoryPageSize:       pageSize,
+		DirectoryPageSizes:      directoryPageSizes,
+		DirectoryTotalPages:     totalPages,
+		DirectoryShownFrom:      shownFrom,
+		DirectoryShownTo:        shownTo,
+		DirectoryPagination:     pagination,
+		DirectoryPrevPageURL:    prevURL,
+		DirectoryNextPageURL:    nextURL,
+		DirectoryAllEmployeeIDs: directoryEmployeeIDs(filtered),
+		DirectorySelectionKey:   directorySelectionKey(session.ActiveCompanyID, selectedDepartment, query),
 	})
+}
+
+func (h *Handler) directoryMailing(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if err := r.ParseForm(); err != nil {
+		http.Redirect(w, r, "/directory?mail=invalid", http.StatusSeeOther)
+		return
+	}
+
+	report, err := h.mailing.SendToEmployees(
+		r.Context(),
+		session.User,
+		session.ActiveCompanyID,
+		parseEmployeeIDs(r.Form["employee_ids"]),
+		r.FormValue("subject"),
+		r.FormValue("message"),
+	)
+	if err != nil {
+		code := "failed"
+
+		switch {
+		case errors.Is(err, service.ErrMailingNoRecipients):
+			code = "no-recipients"
+		case errors.Is(err, service.ErrMailingInvalid):
+			code = "invalid"
+		case errors.Is(err, service.ErrMailingNoAuthor):
+			code = "no-author"
+		case errors.Is(err, service.ErrSMTPNotConfigured):
+			code = "smtp"
+		default:
+			h.logger.Printf("directory mailing: %v", err)
+		}
+
+		http.Redirect(w, r, "/directory?mail="+code, http.StatusSeeOther)
+		return
+	}
+
+	location := fmt.Sprintf(
+		"/directory?mail=sent&sent=%d&failed=%d&skipped=%d",
+		report.Sent, report.Failed, report.Skipped,
+	)
+	http.Redirect(w, r, location, http.StatusSeeOther)
+}
+
+func parseEmployeeIDs(values []string) []int {
+	var ids []int
+
+	for _, value := range values {
+		for _, part := range strings.Split(value, ",") {
+			id, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil || id < 1 {
+				continue
+			}
+
+			ids = append(ids, id)
+		}
+	}
+
+	return ids
+}
+
+func directoryMailNotice(query url.Values) (notice, message string) {
+	switch query.Get("mail") {
+	case "sent":
+		sent, _ := strconv.Atoi(query.Get("sent"))
+		failed, _ := strconv.Atoi(query.Get("failed"))
+		skipped, _ := strconv.Atoi(query.Get("skipped"))
+
+		if sent > 0 {
+			notice = fmt.Sprintf("Рассылка отправлена: %d.", sent)
+		}
+		if failed > 0 {
+			message = fmt.Sprintf("Не удалось отправить: %d. Проверьте адреса получателей.", failed)
+		}
+		if skipped > 0 {
+			if message != "" {
+				message += " "
+			}
+			message += fmt.Sprintf("Пропущено: %d.", skipped)
+		}
+	case "no-recipients":
+		message = "Выберите хотя бы одного сотрудника для рассылки."
+	case "invalid":
+		message = "Заполните тему и текст письма."
+	case "no-author":
+		message = "У вашей учётной записи не задан корректный email для Reply-To."
+	case "smtp":
+		message = "Почта не настроена: обратитесь к администратору организации."
+	case "failed":
+		message = "Не удалось отправить рассылку. Попробуйте позже."
+	}
+
+	return notice, message
 }
 
 func groupDirectoryEntries(
@@ -748,24 +1039,65 @@ func (h *Handler) accountsList(w http.ResponseWriter, r *http.Request) {
 		notice = msgAccountLinked
 	}
 
+	pageSize, explicitPageSize := accountsPageSizeFromRequest(r)
+	if explicitPageSize {
+		h.setAccountsPageSizeCookie(w, pageSize)
+	}
+
 	accounts, departments, selectedDepartment, err := h.filteredAccounts(r, session)
 	if err != nil {
 		h.accountError(w, err)
 		return
 	}
 
+	// Search and the department filter are applied by filteredAccounts, so the
+	// pager only splits the result that is already visible to the actor.
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	found := len(accounts)
+	totalPages := pageCount(found, pageSize)
+
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = clampPage(page, totalPages)
+
+	pageAccounts, shownFrom, shownTo := paginateEntries(accounts, page, pageSize)
+
+	pagination, prevURL, nextURL := accountsPagination(
+		query,
+		selectedDepartment,
+		page,
+		totalPages,
+		pageSize,
+	)
+
+	if found == 0 {
+		shownFrom, shownTo = 0, 0
+	}
+
 	h.render(w, r, http.StatusOK, "accounts.html", Page{
-		Title:             msgAccountsTitle,
-		ActivePage:        "accounts",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		Accounts:          accounts,
-		Departments:       departments,
-		DepartmentFilter:  selectedDepartment,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		Notice:            notice,
+		Title:              msgAccountsTitle,
+		ActivePage:         "accounts",
+		User:               session.User,
+		ActiveCompanyID:    session.ActiveCompanyID,
+		Accounts:           pageAccounts,
+		Departments:        departments,
+		DepartmentFilter:   selectedDepartment,
+		AccountQuery:       query,
+		AccountsTotal:      found,
+		AccountsFound:      found,
+		AccountPage:        page,
+		AccountPageSize:    pageSize,
+		AccountPageSizes:   accountsPageSizes,
+		AccountTotalPages:  totalPages,
+		AccountShownFrom:   shownFrom,
+		AccountShownTo:     shownTo,
+		AccountPagination:  pagination,
+		AccountPrevPageURL: prevURL,
+		AccountNextPageURL: nextURL,
+		AccountsExportURL:  accountsExportURL(query, selectedDepartment),
+		CSRFToken:          h.csrfToken(r),
+		CanManage:          h.canManage(session),
+		CanManageAccounts:  h.canManageAccounts(session),
+		Notice:             notice,
 	})
 }
 
@@ -778,18 +1110,20 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, r, http.StatusOK, "management.html", Page{
-		Title:                msgManagementTitle,
-		ActivePage:           "management",
-		User:                 session.User,
-		ActiveCompanyID:      session.ActiveCompanyID,
-		CSRFToken:            h.csrfToken(r),
-		CanManage:            h.canManage(session),
-		CanManageAccounts:    h.canManageAccounts(session),
-		CanManageDepartments: h.canManageDepartments(session),
-		CanManagePositions:   h.canManagePositions(session),
-		CanManageServices:    h.canManageServices(session),
-		IsSystemAdmin:        session.IsSystemAdmin,
-		MattermostEnabled:    h.cfg.MattermostEnabled(),
+		Title:                 msgManagementTitle,
+		ActivePage:            "management",
+		User:                  session.User,
+		ActiveCompanyID:       session.ActiveCompanyID,
+		CSRFToken:             h.csrfToken(r),
+		CanManage:             h.canManage(session),
+		CanManageAccounts:     h.canManageAccounts(session),
+		CanManageOrganization: h.canManageOrganization(session, session.ActiveCompanyID),
+		CanManageDepartments:  h.canManageDepartments(session),
+		CanManagePositions:    h.canManagePositions(session),
+		CanManageServices:     h.canManageServices(session),
+		IsSystemAdmin:         session.IsSystemAdmin,
+		VacationCanManage:     h.canManageVacations(session),
+		MattermostEnabled:     h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1298,7 +1632,7 @@ func (h *Handler) currentUser(r *http.Request) domain.SessionContext {
 
 func (h *Handler) render(w http.ResponseWriter, r *http.Request, status int, name string, p Page) {
 	h.fillChrome(r, &p)
-	h.syncThemeCookie(w, r, p.User.Theme)
+	h.syncThemeCookie(w, r, p.Theme)
 
 	if (name == "account_form.html" || name == "account_link.html") && p.Positions == nil {
 		positions, err := h.store.Positions(r.Context(), p.ActiveCompanyID)
@@ -1335,8 +1669,21 @@ func (h *Handler) fillChrome(r *http.Request, p *Page) {
 		p.CSRFToken = h.csrfToken(r)
 	}
 
+	if session.Company != nil && session.Company.LogoImage != "" {
+		p.CompanyLogoURL = "/company/logo"
+	}
+
+	p.Theme = p.User.Theme
+	if !domain.ValidTheme(p.Theme) {
+		p.Theme = ""
+		if session.Company != nil {
+			p.Theme = domain.EffectiveTheme("", session.Company.DefaultTheme)
+		}
+	}
+
 	p.CanManage = p.CanManage || h.canManage(session)
 	p.CanManageAccounts = p.CanManageAccounts || h.canManageAccounts(session)
+	p.CanManageCalendar = p.CanManageCalendar || h.canManageCalendar(session)
 	p.Widgets = h.sidebarWidgets(r.Context(), session)
 
 	if c, err := r.Cookie("cw_session"); err == nil {
@@ -1437,8 +1784,9 @@ func validateMessengerUsername(value string) error {
 
 func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
+	canManage := h.canManageOrganization(session, session.ActiveCompanyID)
 
-	if !session.IsSystemAdmin {
+	if !session.IsSystemAdmin && !canManage {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1453,25 +1801,46 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 		notice = "Администратор организации назначен."
 	}
 
-	companies, err := h.organizations.List(r.Context())
+	var (
+		companies []domain.Company
+		err       error
+	)
+
+	if session.IsSystemAdmin {
+		companies, err = h.organizations.List(r.Context())
+	} else {
+		var company domain.Company
+
+		company, err = h.organizations.Get(r.Context(), session.ActiveCompanyID)
+		if err == nil {
+			companies = []domain.Company{company}
+		}
+	}
+
 	if err != nil {
 		h.logger.Printf("list organizations: %v", err)
 		http.Error(w, "organizations error", http.StatusInternalServerError)
 		return
 	}
 
+	title := msgOrganizationsTitle
+	if !session.IsSystemAdmin {
+		title = "Организация"
+	}
+
 	h.render(w, r, http.StatusOK, "organizations.html", Page{
-		Title:             msgOrganizationsTitle,
-		ActivePage:        "management",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		Companies:         companies,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		IsSystemAdmin:     session.IsSystemAdmin,
-		MattermostEnabled: h.cfg.MattermostEnabled(),
-		Notice:            notice,
+		Title:                 title,
+		ActivePage:            "management",
+		User:                  session.User,
+		ActiveCompanyID:       session.ActiveCompanyID,
+		Companies:             companies,
+		CSRFToken:             h.csrfToken(r),
+		CanManage:             h.canManage(session),
+		CanManageAccounts:     h.canManageAccounts(session),
+		CanManageOrganization: canManage,
+		IsSystemAdmin:         session.IsSystemAdmin,
+		MattermostEnabled:     h.cfg.MattermostEnabled(),
+		Notice:                notice,
 	})
 }
 
@@ -1488,7 +1857,8 @@ func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
 		ActivePage:        "management",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
-		Company:           &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"},
+		Company:           &domain.Company{TimeZone: "UTC", DefaultTheme: domain.DefaultThemeCode},
+		Themes:            domain.Themes,
 		FormAction:        "/management/organizations/new",
 		SubmitLabel:       msgOrganizationCreateSubmit,
 		CSRFToken:         h.csrfToken(r),
@@ -1562,16 +1932,14 @@ func (h *Handler) organizationCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -1587,6 +1955,7 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           &company,
+		Themes:            domain.Themes,
 		FormAction:        "/management/organizations/" + strconv.Itoa(id) + "/edit",
 		SubmitLabel:       msgOrganizationUpdateSubmit,
 		CSRFToken:         h.csrfToken(r),
@@ -1598,16 +1967,14 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) organizationUpdate(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -1656,7 +2023,7 @@ func (h *Handler) organizationFormError(
 	message, action, submitLabel string,
 ) {
 	if c == nil {
-		c = &domain.Company{TimeZone: "UTC", DefaultTheme: "mist"}
+		c = &domain.Company{TimeZone: "UTC", DefaultTheme: domain.DefaultThemeCode}
 	}
 
 	h.render(w, r, http.StatusBadRequest, "organization_form.html", Page{
@@ -1665,6 +2032,7 @@ func (h *Handler) organizationFormError(
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Company:           c,
+		Themes:            domain.Themes,
 		Error:             message,
 		FormAction:        action,
 		SubmitLabel:       submitLabel,

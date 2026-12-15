@@ -84,8 +84,13 @@ type User struct {
 	Birthday         string
 	ShowBirthday     bool
 	Theme            string
-	CalendarDigest   bool
-	Memberships      []Membership
+	// Calendar digest subscriptions are split by layer and are off by default.
+	CalendarDigestBirthdays bool
+	CalendarDigestHolidays  bool
+	CalendarDigestVacations bool
+	// CalendarHiddenLayers is a comma-separated list of hidden calendar layers.
+	CalendarHiddenLayers string
+	Memberships          []Membership
 }
 
 // Membership describes a user's access and role in one company.
@@ -123,6 +128,7 @@ type Employee struct {
 	Role                Role
 	Version             int
 	DateHired           time.Time
+	LastWorkDay         string
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 }
@@ -214,9 +220,12 @@ type AccountInput struct {
 
 // Company is an organization that can contain employees and memberships.
 type Company struct {
-	ID           int
-	Name         string
-	LogoText     string
+	ID       int
+	Name     string
+	LogoText string
+	// LogoImage is a path relative to the configured uploads directory. It is
+	// empty when the organization uses the text mark instead of a PNG logo.
+	LogoImage    string
 	TimeZone     string
 	DefaultTheme string
 	HasAdmin     bool

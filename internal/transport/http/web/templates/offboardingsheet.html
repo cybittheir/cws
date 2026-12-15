@@ -1,0 +1,83 @@
+{{define "offboardingsheet.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+      </header>
+
+      <section class="card offboarding-sheet">
+        <h2>Обходной лист</h2>
+        <p>
+          <strong>Сотрудник:</strong>
+          {{.OffboardingSheet.EmployeeName}} —
+          {{.OffboardingSheet.EmployeePosition}}
+        </p>
+
+        <table class="offboarding-sheet-table">
+          <thead>
+            <tr>
+              <th>ФИО, должность, службы</th>
+              <th>Дата</th>
+              <th>Подпись</th>
+              <th>Комментарий</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {{range .OffboardingSheet.Rows}}
+            <tr>
+              <td>
+                <div class="offboarding-sheet-name">
+                  {{if .EmployeeName}}
+                  {{.EmployeeName}}
+                  {{else}}
+                  ________________________________________
+                  {{end}}
+                </div>
+
+                <div class="offboarding-sheet-position">
+                  {{.PositionName}}
+                </div>
+
+                {{if .Services}}
+                <div class="offboarding-sheet-services">
+                  {{range $index, $service := .Services}}
+                  {{if $index}}, {{end}}{{$service}}
+                  {{end}}
+                </div>
+                {{end}}
+              </td>
+
+              <td></td>
+              <td></td>
+              <td></td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+
+        <div class="form-actions no-print">
+          <button type="button" class="button" onclick="window.print()">
+            Печать
+          </button>
+          <a class="button secondary" href="/management/offboarding-templates">
+            Назад
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>
+{{end}}

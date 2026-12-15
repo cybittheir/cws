@@ -1,0 +1,75 @@
+{{define "offboardingsheettemplates.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+        <div class="page-actions">
+          <a
+            class="secondary"
+            href="/directory/employees/{{.OffboardingSheetEmployee.ID}}"
+          >
+            ← К карточке сотрудника
+          </a>
+        </div>
+      </header>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card profile-card">
+        <div class="profile-head">
+          <div>
+            <span class="profile-role">СОТРУДНИК</span>
+            <h2>{{.OffboardingSheetEmployee.FullName}}</h2>
+          </div>
+        </div>
+
+        <div class="profile-grid">
+          <div class="profile-field">
+            <small>ДОЛЖНОСТЬ</small>
+            <span>{{.OffboardingSheetEmployee.Position}}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card form-panel">
+        <h2>Выберите offboarding-шаблон</h2>
+        <p class="hint">
+          Шаблон определяет список подписантов и служб для отключения.
+        </p>
+
+        {{if .OffboardingTemplates}}
+        <div class="form-actions">
+          {{range .OffboardingTemplates}}
+          <a
+            class="primary"
+            href="/management/offboarding-templates/{{.ID}}/sheet?employee_id={{$.OffboardingSheetEmployee.ID}}"
+          >
+            {{.TemplateName}}
+          </a>
+          {{end}}
+        </div>
+        {{else}}
+        <p class="muted">В компании пока нет offboarding-шаблонов.</p>
+        <div class="form-actions">
+          <a class="primary" href="/management/offboarding-templates/new">
+            Создать шаблон
+          </a>
+        </div>
+        {{end}}
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>
+{{end}}

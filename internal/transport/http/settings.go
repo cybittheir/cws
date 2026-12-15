@@ -49,6 +49,11 @@ func (h *Handler) settingsTemplate(
 ) {
 	session := h.currentUser(r)
 
+	companyTheme := domain.DefaultThemeCode
+	if session.Company != nil && domain.ValidTheme(session.Company.DefaultTheme) {
+		companyTheme = session.Company.DefaultTheme
+	}
+
 	h.render(w, r, status, "settings.html", Page{
 		Title:             msgSettingsTitle,
 		ActivePage:        "settings",
@@ -57,6 +62,9 @@ func (h *Handler) settingsTemplate(
 		Notice:            notice,
 		Error:             message,
 		Themes:            domain.Themes,
+		ThemeInherited:    !domain.ValidTheme(session.User.Theme),
+		CompanyTheme:      companyTheme,
+		CompanyThemeTitle: domain.ThemeTitle(companyTheme),
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
@@ -67,20 +75,38 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
 	theme := r.FormValue("theme")
-	if !domain.ValidTheme(theme) {
+	if theme != domain.CompanyThemeCode && !domain.ValidTheme(theme) {
 		h.settingsTemplate(w, r, http.StatusBadRequest, "", msgInvalidTheme)
 		return
 	}
 
-	digest := r.FormValue("calendar_digest") != ""
+	digestBirthdays := r.FormValue("calendar_digest_birthdays") != ""
+	digestHolidays := r.FormValue("calendar_digest_holidays") != ""
+	digestVacations := r.FormValue("calendar_digest_vacations") != ""
 
-	if err := h.store.UpdateUserSettings(r.Context(), session.User.ID, theme, digest); err != nil {
+	if err := h.store.UpdateUserSettings(
+		r.Context(),
+		session.User.ID,
+		theme,
+		digestBirthdays,
+		digestHolidays,
+		digestVacations,
+	); err != nil {
 		h.logger.Printf("save settings: user=%d: %v", session.User.ID, err)
 		h.settingsTemplate(w, r, http.StatusInternalServerError, "", msgSettingsSaveFailed)
 
 		return
 	}
 
-	h.setThemeCookie(w, theme)
+	effectiveTheme := theme
+	if effectiveTheme == domain.CompanyThemeCode {
+		companyTheme := ""
+		if session.Company != nil {
+			companyTheme = session.Company.DefaultTheme
+		}
+		effectiveTheme = domain.EffectiveTheme("", companyTheme)
+	}
+
+	h.setThemeCookie(w, effectiveTheme)
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }

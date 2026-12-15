@@ -54,7 +54,7 @@ func TestCompanySettings(t *testing.T) {
 		t.Fatalf("roundtrip: %+v, %v", got, err)
 	}
 
-	if got, err = s.CompanySettings(ctx, beta); err != nil || got.SMTPEnabled || got.ImportMaxNew != 100 {
+	if got, err = s.CompanySettings(ctx, beta); err != nil || got.SMTPEnabled || got.ImportMaxNew != 150 {
 		t.Fatalf("settings must not leak between companies: %+v, %v", got, err)
 	}
 

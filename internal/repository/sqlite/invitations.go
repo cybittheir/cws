@@ -75,7 +75,7 @@ INSERT INTO users (
 	first_name, last_name, middle_name, city, mobile_phone,
 	personal_email, telegram_username
 )
-VALUES (?, '', ?, 'mist', 'invited', ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, '', ?, '', 'invited', ?, ?, ?, ?, ?, ?, ?)
 `,
 		email,
 		fullName,

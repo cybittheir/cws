@@ -25,8 +25,8 @@ func (s *Store) seed(ctx context.Context) error {
 
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO companies (id, name, logo_text, time_zone, default_theme) VALUES
-(1, 'ООО «Альфа»', 'A', 'Asia/Vladivostok', 'mist'),
-(2, 'ООО «Бета»', 'B', 'Asia/Vladivostok', 'sage');
+(1, 'ООО «Альфа»', 'A', 'Asia/Vladivostok', 'light'),
+(2, 'ООО «Бета»', 'B', 'Asia/Vladivostok', 'cyan');
 
 INSERT INTO departments (id, company_id, parent_id, name, sort_order) VALUES
 (4, 1, NULL, 'Дирекция', 1),
@@ -54,8 +54,8 @@ INSERT INTO users (
 	personal_email, telegram_username
 )
 VALUES
-	(1, ?, ?, 'Анна Петрова', 'mist', 'active', 'Анна', 'Петрова', '', 'Владивосток', '+7 900 000-00-01', '', ''),
-	(2, ?, ?, 'Иван Петров', 'sage', 'active', 'Иван', 'Петров', 'Алексеевич', 'Владивосток', '+7 900 000-00-02', '', '');
+	(1, ?, ?, 'Анна Петрова', '', 'active', 'Анна', 'Петрова', '', 'Владивосток', '+7 900 000-00-01', '', ''),
+	(2, ?, ?, 'Иван Петров', '', 'active', 'Иван', 'Петров', 'Алексеевич', 'Владивосток', '+7 900 000-00-02', '', '');
 `,
 		"admin@alpha.example", string(passwordHash),
 		"ivan@alpha.example", string(passwordHash),

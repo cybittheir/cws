@@ -22,7 +22,7 @@
   <a class="primary" href="/accounts/new">+ Создать учётную запись</a>
   <a class="secondary" href="/accounts/link">Связать существующий аккаунт</a>
   <a class="secondary" href="/accounts/import">Импорт CSV</a>
-  <a class="secondary" href="/accounts/export.csv{{if .DepartmentFilter}}?department={{.DepartmentFilter}}{{end}}">Экспорт CSV</a>
+  <a class="secondary" href="{{.AccountsExportURL}}">Экспорт CSV</a>
 </div>
       </header>
 
@@ -30,19 +30,36 @@
       {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
       <form class="filters" method="get" action="/accounts">
+        <input name="q" value="{{.AccountQuery}}" placeholder="Поиск по ФИО или email" autocomplete="off">
+
         <select name="department" aria-label="Подразделение">
           <option value="0">Все подразделения</option>
           {{range .Departments}}
           <option value="{{.ID}}" {{if eq .ID $.DepartmentFilter}}selected{{end}}>{{.Path}}</option>
           {{end}}
         </select>
-        <button class="secondary" type="submit">Показать</button>
-        {{if .DepartmentFilter}}<a class="secondary" href="/accounts">Сбросить</a>{{end}}
+
+        <button class="secondary" type="submit">Найти</button>
+        {{if or .AccountQuery .DepartmentFilter}}<a class="secondary" href="/accounts">Сбросить</a>{{end}}
       </form>
 
-      {{if .DepartmentFilter}}
-      <p class="hint" role="status">Найдено: <b>{{len .Accounts}}</b></p>
-      {{end}}
+      <p class="hint" role="status">
+        {{if or .AccountQuery .DepartmentFilter}}Найдено: <b>{{.AccountsFound}}</b>{{else}}Учётных записей: <b>{{.AccountsTotal}}</b>{{end}}
+        {{if gt .AccountsFound 0}}· Показано: <b>{{.AccountShownFrom}}–{{.AccountShownTo}}</b>{{end}}
+      </p>
+
+      <form class="page-size" method="get" action="/accounts">
+        <input type="hidden" name="q" value="{{.AccountQuery}}">
+        <input type="hidden" name="department" value="{{.DepartmentFilter}}">
+        <label>На странице
+          <select name="size">
+            {{range .AccountPageSizes}}
+            <option value="{{.}}" {{if eq . $.AccountPageSize}}selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </label>
+        <button class="secondary compact" type="submit">Применить</button>
+      </form>
 
       <section class="card">
         <table>
@@ -77,7 +94,7 @@
               <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>
               <td>{{if .Position}}{{.Position}}{{else}}—{{end}}</td>
               <td>{{if .Department}}{{.Department}}{{else}}—{{end}}</td>
-              <td>{{.Role}}</td>
+              <td>{{.Role.Label}}</td>
               <td>
                 {{if .Active}}
                 <span class="status status-active">Активна</span>
@@ -89,12 +106,36 @@
             </tr>
             {{else}}
             <tr>
-              <td colspan="7" class="empty">В этой компании пока нет учётных записей.</td>
+              <td colspan="7" class="empty">
+                {{if or .AccountQuery .DepartmentFilter}}Ничего не найдено.{{else}}В этой компании пока нет учётных записей.{{end}}
+              </td>
             </tr>
             {{end}}
           </tbody>
         </table>
       </section>
+
+      {{if gt .AccountTotalPages 1}}
+      <nav class="pagination" aria-label="Страницы учётных записей">
+        {{if .AccountPrevPageURL}}
+        <a class="secondary" href="{{.AccountPrevPageURL}}">← Назад</a>
+        {{end}}
+
+        {{range .AccountPagination}}
+        {{if .Gap}}
+        <span class="page-gap" aria-hidden="true">…</span>
+        {{else}}
+        <a class="page-number{{if .Current}} active{{end}}"
+          href="{{.URL}}"
+          {{if .Current}}aria-current="page"{{end}}>{{.Number}}</a>
+        {{end}}
+        {{end}}
+
+        {{if .AccountNextPageURL}}
+        <a class="secondary" href="{{.AccountNextPageURL}}">Вперёд →</a>
+        {{end}}
+      </nav>
+      {{end}}
 </main>
   </div>
   {{template "footer.html" .}}

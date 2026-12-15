@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -409,40 +410,78 @@ func TestApplyImportNothingSelected(t *testing.T) {
 	}
 }
 
-func newLimitRecords() []ImportRecord {
-	return []ImportRecord{
-		{Line: 2, LastName: "Первый", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n1@alpha.example"},
-		{Line: 3, LastName: "Второй", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n2@alpha.example"},
-		{Line: 4, LastName: "Третий", FirstName: "Новый", Position: "Аналитик", WorkEmail: "n3@alpha.example"},
+func newLimitRecords(count int) []ImportRecord {
+	records := make([]ImportRecord, 0, count)
+
+	for i := 1; i <= count; i++ {
+		records = append(records, ImportRecord{
+			Line:      i + 1,
+			LastName:  "Новый",
+			FirstName: fmt.Sprintf("Сотрудник %d", i),
+			Position:  "Аналитик",
+			WorkEmail: fmt.Sprintf("n%d@alpha.example", i),
+		})
 	}
+
+	return records
 }
 
 func TestBuildImportPlanNewLimit(t *testing.T) {
+	limit := domain.ImportMaxNewMin
+
+	store := &fakeImportStore{
+		positions: []domain.Position{{ID: 2, Name: "Аналитик"}},
+		maxNew:    limit,
+	}
+
+	plan, err := NewImportService(store, nil).BuildPlan(
+		context.Background(), sessionWithRole(domain.RoleHR), newLimitRecords(limit+1),
+	)
+	if err != nil {
+		t.Fatalf("BuildPlan() = %v", err)
+	}
+
+	for i := 0; i < limit; i++ {
+		if plan.Rows[i].Action != ImportActionCreate {
+			t.Errorf("row %d: action = %s, want create (%v)", i+1, plan.Rows[i].Action, plan.Rows[i].Errors)
+		}
+	}
+
+	last := plan.Rows[limit]
+
+	if last.Action != ImportActionDeferred {
+		t.Errorf("row %d: action = %s, want deferred", limit+1, last.Action)
+	}
+
+	if plan.Creates != limit || plan.Deferred != 1 || plan.MaxNew != limit ||
+		plan.NewTotal() != limit+1 || plan.Failures != 0 {
+		t.Errorf("counters: %+v", plan)
+	}
+
+	if !strings.Contains(last.Note, "лимит") {
+		t.Errorf("deferred note = %q", last.Note)
+	}
+}
+
+func TestBuildImportPlanRaisesTooLowLimit(t *testing.T) {
 	store := &fakeImportStore{
 		positions: []domain.Position{{ID: 2, Name: "Аналитик"}},
 		maxNew:    2,
 	}
 
 	plan, err := NewImportService(store, nil).BuildPlan(
-		context.Background(), sessionWithRole(domain.RoleHR), newLimitRecords(),
+		context.Background(), sessionWithRole(domain.RoleHR), newLimitRecords(1),
 	)
 	if err != nil {
 		t.Fatalf("BuildPlan() = %v", err)
 	}
 
-	want := []ImportAction{ImportActionCreate, ImportActionCreate, ImportActionDeferred}
-	for i, action := range want {
-		if plan.Rows[i].Action != action {
-			t.Errorf("row %d: action = %s, want %s (%v)", i+1, plan.Rows[i].Action, action, plan.Rows[i].Errors)
-		}
+	if plan.MaxNew != domain.ImportMaxNewDefault {
+		t.Fatalf("MaxNew = %d, want %d", plan.MaxNew, domain.ImportMaxNewDefault)
 	}
 
-	if plan.Creates != 2 || plan.Deferred != 1 || plan.MaxNew != 2 || plan.NewTotal() != 3 || plan.Failures != 0 {
-		t.Errorf("counters: %+v", plan)
-	}
-
-	if !strings.Contains(plan.Rows[2].Note, "лимит") {
-		t.Errorf("deferred note = %q", plan.Rows[2].Note)
+	if plan.Rows[0].Action != ImportActionCreate {
+		t.Fatalf("row action = %s, want create", plan.Rows[0].Action)
 	}
 }
 
@@ -453,7 +492,7 @@ func TestBuildImportPlanNoSite(t *testing.T) {
 
 	noSite := NewImportService(&fakeImportStore{positions: positions, noSite: true}, nil)
 
-	plan, err := noSite.BuildPlan(ctx, actor, newLimitRecords()[:1])
+	plan, err := noSite.BuildPlan(ctx, actor, newLimitRecords(1))
 	if err != nil || !plan.NoSite {
 		t.Fatalf("new employee without a site address must warn: %+v, %v", plan, err)
 	}
@@ -465,7 +504,7 @@ func TestBuildImportPlanNoSite(t *testing.T) {
 
 	withSite := NewImportService(&fakeImportStore{positions: positions}, nil)
 
-	plan, err = withSite.BuildPlan(ctx, actor, newLimitRecords()[:1])
+	plan, err = withSite.BuildPlan(ctx, actor, newLimitRecords(1))
 	if err != nil || plan.NoSite {
 		t.Fatalf("site address is set, no warning expected: %+v, %v", plan, err)
 	}
@@ -476,13 +515,16 @@ func TestApplyImportRespectsLimitLoweredAfterPreview(t *testing.T) {
 	store, sender, svc := newApplyFixture()
 	actor := sessionWithRole(domain.RoleHR)
 
-	plan, err := svc.BuildPlan(ctx, actor, newLimitRecords()[:2])
+	limit := domain.ImportMaxNewMin
+	records := newLimitRecords(limit + 1)
+
+	plan, err := svc.BuildPlan(ctx, actor, records)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if plan.Creates != 2 || plan.Deferred != 0 {
-		t.Fatalf("both rows must be creates at the default limit: %+v", plan)
+	if plan.Creates != limit+1 || plan.Deferred != 0 {
+		t.Fatalf("all rows must be creates at the default limit: %+v", plan)
 	}
 
 	id, err := svc.SaveBatch(ctx, actor, ImportBatch{Plan: plan})
@@ -490,30 +532,32 @@ func TestApplyImportRespectsLimitLoweredAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store.maxNew = 1
+	store.maxNew = limit
 
 	report, _, err := svc.Apply(ctx, actor, id, nil)
 	if err != nil {
 		t.Fatalf("Apply() = %v", err)
 	}
 
-	if len(store.ops) != 1 || store.ops[0].WorkEmail != "n1@alpha.example" {
-		t.Fatalf("only the first new employee must be created: %+v", store.ops)
+	if len(store.ops) != limit || store.ops[0].WorkEmail != "n1@alpha.example" {
+		t.Fatalf("only %d new employees must be created: %+v", limit, store.ops)
 	}
 
-	if len(sender.sent) != 1 || report.Created != 1 || report.Skipped != 1 {
+	if len(sender.sent) != limit || report.Created != limit || report.Skipped != 1 {
 		t.Errorf("report: %+v invitations=%d", report, len(sender.sent))
 	}
 
-	var second ImportOutcome
+	lastLine := limit + 2
+
+	var last ImportOutcome
 
 	for _, outcome := range report.Outcomes {
-		if outcome.Line == 3 {
-			second = outcome
+		if outcome.Line == lastLine {
+			last = outcome
 		}
 	}
 
-	if second.Result != importResultSkipped || !strings.Contains(second.Message, "лимит") {
-		t.Errorf("second row must be skipped by the limit: %+v", second)
+	if last.Result != importResultSkipped || !strings.Contains(last.Message, "лимит") {
+		t.Errorf("the last row must be skipped by the limit: %+v", last)
 	}
 }

@@ -1,0 +1,60 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>ИМПОРТ</p>
+          <h1>Результат импорта</h1>
+        </div>
+        <div class="header-actions">
+          <a class="button secondary" href="/management/vacations/import?year={{.VacationYear}}">Ещё файл</a>
+          <a class="button" href="/management/vacations?year={{.VacationYear}}">К управлению отпусками</a>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+
+      <section class="vacation-kpis">
+        <article class="card"><small>Добавлено</small><strong>{{.VacationImportReport.Created}}</strong></article>
+        <article class="card"><small>Пропущено</small><strong>{{.VacationImportReport.Skipped}}</strong></article>
+        <article class="card"><small>Ошибок</small><strong>{{.VacationImportReport.Failed}}</strong></article>
+      </section>
+
+      <section class="card">
+        <h2>{{.VacationImportReport.FileName}}</h2>
+        <div class="table-wrap">
+          <table class="vacation-table">
+            <thead>
+              <tr>
+                <th>Строка</th>
+                <th>Email</th>
+                <th>Сотрудник</th>
+                <th>Период</th>
+                <th>Результат</th>
+                <th>Сообщение</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .VacationImportReport.Rows}}
+              <tr class="import-{{.Status}}">
+                <td>{{.Line}}</td>
+                <td>{{.Email}}</td>
+                <td>{{.Employee}}</td>
+                <td>{{.Start}} — {{.End}}</td>
+                <td>{{if eq .Status "created"}}добавлено{{else if eq .Status "skipped"}}пропущено{{else}}ошибка{{end}}</td>
+                <td>{{.Message}}</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

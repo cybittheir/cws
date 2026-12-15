@@ -13,7 +13,9 @@
 </aside>
 {{else}}
 <aside>
-  <div class="brand">◫ Workspace</div>
+  <div class="brand">
+    {{if .CompanyLogoURL}}<img class="brand-logo" src="{{.CompanyLogoURL}}" alt="Логотип организации">{{else}}◫ Workspace{{end}}
+  </div>
 
   {{if gt (len .User.Memberships) 1}}
   <div class="company">
@@ -44,14 +46,8 @@
 
   <nav>
     <a href="/directory" {{if eq .ActivePage "directory"}}class="active"{{end}}>♧ Справочник</a>
-
-    {{if .CanManageAccounts}}
-    <a href="/accounts" {{if eq .ActivePage "accounts"}}class="active"{{end}}>Аккаунты</a>
-    {{end}}
-
-        {{if .CanManage}}
-    <a href="/services" {{if eq .ActivePage "services"}}class="active"{{end}}>Сервисы</a>
-    {{end}}
+    <a href="/calendar" {{if eq .ActivePage "calendar"}}class="active"{{end}}>▦ Календарь</a>
+    <a href="/vacations" {{if eq .ActivePage "vacations"}}class="active"{{end}}>Отпуск</a>
 
     {{if .CanManage}}
     <a href="/management" {{if eq .ActivePage "management"}}class="active"{{end}}>Управление</a>

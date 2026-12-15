@@ -1,0 +1,66 @@
+package http
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/service"
+)
+
+func TestCalendarTemplatesExecuteInEveryView(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	settings := domain.DefaultCalendarSettings(1)
+	page := Page{
+		Title:            "Календарь",
+		User:             domain.User{ID: 1, FirstName: "Анна", LastName: "Петрова"},
+		ActiveCompanyID:  1,
+		CSRFToken:        "token",
+		CalendarSettings: settings,
+		CalendarYear:     2026,
+		CalendarPrevYear: 2025,
+		CalendarNextYear: 2027,
+		CalendarDayKinds: calendarDayKindOptions(),
+		CalendarKindOptions: []CalendarKindOption{
+			{Value: domain.CalendarEventPersonal, Label: "Личное событие"},
+		},
+		CalendarEvent: &domain.CalendarEvent{
+			DateStart: "2026-12-16",
+			DateEnd:   "2026-12-16",
+			Kind:      domain.CalendarEventPersonal,
+		},
+	}
+	page.CalendarDays = []domain.CalendarDay{
+		{ID: 1, Date: "2026-01-01", Kind: domain.CalendarDayPublicHoliday, Name: "Новый год"},
+	}
+
+	for _, view := range []string{
+		domain.CalendarViewYear,
+		domain.CalendarViewMonth,
+		domain.CalendarViewWeek,
+	} {
+		calendar := service.BuildCalendar(service.CalendarInput{
+			View:     view,
+			Anchor:   time.Date(2026, time.December, 16, 0, 0, 0, 0, time.UTC),
+			Today:    time.Date(2026, time.December, 16, 0, 0, 0, 0, time.UTC),
+			Location: time.UTC,
+			Settings: settings,
+			UserID:   1,
+		})
+		page.Calendar = &calendar
+
+		var buffer bytes.Buffer
+		if err := h.t.ExecuteTemplate(&buffer, "calendar.html", page); err != nil {
+			t.Fatalf("calendar.html (%s) = %v", view, err)
+		}
+	}
+
+	for _, name := range []string{"calendar_event_form.html", "calendar_settings.html"} {
+		var buffer bytes.Buffer
+		if err := h.t.ExecuteTemplate(&buffer, name, page); err != nil {
+			t.Fatalf("%s = %v", name, err)
+		}
+	}
+}

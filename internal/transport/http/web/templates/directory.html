@@ -9,6 +9,9 @@
         </div>
       </header>
 
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
       <form class="filters" method="get" action="/directory">
         <input name="q" value="{{.Query}}" placeholder="Поиск по ФИО или должности" autocomplete="off">
 
@@ -30,10 +33,28 @@
       <p class="hint" role="status">
         Активных сотрудников: <b>{{.Total}}</b>
         {{if or .Query .DepartmentFilter}}· Найдено: <b>{{.Found}}</b>{{end}}
-      </p>      
-      
-      <section class="selection" aria-live="polite">
-        <span class="hint">Выбор сотрудников доступен для будущих рассылок на Этапе 4.</span>
+        {{if gt .Found 0}}· Показано: <b>{{.DirectoryShownFrom}}–{{.DirectoryShownTo}}</b>{{end}}
+      </p>
+
+      <form class="page-size" method="get" action="/directory">
+        <input type="hidden" name="q" value="{{.Query}}">
+        <input type="hidden" name="department" value="{{.DepartmentFilter}}">
+        <label>На странице
+          <select name="size">
+            {{range .DirectoryPageSizes}}
+            <option value="{{.}}" {{if eq . $.DirectoryPageSize}}selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </label>
+        <button class="secondary compact" type="submit">Применить</button>
+      </form>
+
+      <section class="selection" aria-live="polite"
+        data-all-ids="{{.DirectoryAllEmployeeIDs}}"
+        data-storage-key="{{.DirectorySelectionKey}}">
+        <span class="hint">Отметьте двух или более сотрудников, чтобы отправить им письмо.</span>
+        <button class="secondary compact" type="button" id="select-all">Выбрать всех</button>
+        <button class="secondary compact" type="button" id="select-none">Снять выбор</button>
         <strong id="count">Выбрано: 0</strong>
       </section>
 
@@ -90,7 +111,7 @@
                   aria-label="Выбрать {{.User.LastName}} {{.User.FirstName}}">
               </td>
               <td>
-                <b>{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</b>
+                <b><a href="/directory/employees/{{.Employee.ID}}">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</a></b>
                 {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
               </td>
               <td>{{.Employee.Position}}</td>
@@ -121,7 +142,53 @@
         </table>
       </section>
 
+      {{if gt .DirectoryTotalPages 1}}
+      <nav class="pagination" aria-label="Страницы справочника">
+        {{if .DirectoryPrevPageURL}}
+        <a class="secondary" href="{{.DirectoryPrevPageURL}}">← Назад</a>
+        {{end}}
+
+        {{range .DirectoryPagination}}
+        {{if .Gap}}
+        <span class="page-gap" aria-hidden="true">…</span>
+        {{else}}
+        <a class="page-number{{if .Current}} active{{end}}"
+          href="{{.URL}}"
+          {{if .Current}}aria-current="page"{{end}}>{{.Number}}</a>
+        {{end}}
+        {{end}}
+
+        {{if .DirectoryNextPageURL}}
+        <a class="secondary" href="{{.DirectoryNextPageURL}}">Вперёд →</a>
+        {{end}}
+      </nav>
+      {{end}}
+
       <p class="hint">Город появляется только если активные сотрудники находятся в разных городах.</p>
+
+      <form class="form-card" id="mailing-form" method="post" action="/directory/mailing" hidden>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <h2>Рассылка выбранным сотрудникам</h2>
+
+        <label>Тема
+          <input type="text" name="subject" maxlength="200" required autocomplete="off">
+        </label>
+
+        <label>Сообщение
+          <textarea name="message" rows="6" maxlength="10000" required></textarea>
+        </label>
+
+        <div id="mailing-recipients"></div>
+
+        <p class="hint">
+          Письмо отправляется от имени организации. Ответы на него придут автору сообщения — вам.
+          Получатели увидят эту информацию в письме.
+        </p>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Отправить выбранным</button>
+        </div>
+      </form>
 </main>
   </div>
 

@@ -1,0 +1,75 @@
+{{define "offboardingtemplates.html"}}
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header>
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Offboarding-шаблоны</h1>
+        </div>
+
+        <div class="header-actions">
+          <a class="button" href="/management/offboarding-templates/new">+ Новый шаблон</a>
+        </div>
+      </header>
+
+      {{if .Notice}}
+      <div class="notice" role="status">{{.Notice}}</div>
+      {{end}}
+
+      {{if .Error}}
+      <div class="notice error" role="alert">{{.Error}}</div>
+      {{end}}
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Шаблон</th>
+              <th scope="col">Подписанты</th>
+              <th scope="col">Обновлён</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .OffboardingTemplates}}
+            <tr>
+              <td><b>{{.TemplateName}}</b>{{if .Comment}}<br><small>{{.Comment}}</small>{{end}}</td>
+              <td>{{len .Signers}}</td>
+              <td>{{.UpdatedAt.Format "02.01.2006 15:04"}}</td>
+<td class="row-actions">
+  <a
+    class="button secondary compact"
+    href="/management/offboarding-templates/{{.ID}}/edit"
+  >Изменить</a>
+
+  <form
+    method="post"
+    action="/management/offboarding-templates/{{.ID}}/delete"
+    class="inline-form"
+  >
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <button type="submit" class="button secondary compact">Удалить</button>
+  </form>
+</td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="4" class="empty">Offboarding-шаблонов пока нет.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>
+{{end}}

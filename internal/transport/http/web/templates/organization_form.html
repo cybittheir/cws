@@ -28,8 +28,9 @@
 
 			<label>Тема по умолчанию
 				<select name="default_theme">
-					<option value="mist" {{if eq .Company.DefaultTheme "mist"}}selected{{end}}>Mist</option>
-					<option value="sage" {{if eq .Company.DefaultTheme "sage"}}selected{{end}}>Sage</option>
+					{{range .Themes}}
+					<option value="{{.Code}}" {{if eq .Code $.Company.DefaultTheme}}selected{{end}}>{{.Title}}</option>
+					{{end}}
 				</select>
 			</label>
 

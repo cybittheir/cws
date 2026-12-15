@@ -22,7 +22,8 @@ type organizationSettingsView struct {
 }
 
 // requireSuperAdmin allows only the super admin panel host with a super admin
-// session: these pages hold domains and mail credentials.
+// session. It guards organization administration that stays with the super
+// administrator: creating organizations and assigning their administrators.
 func (h *Handler) requireSuperAdmin(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -30,6 +31,66 @@ func (h *Handler) requireSuperAdmin(
 	session := h.currentUser(r)
 
 	if !onAdminHost(r) || !session.IsSystemAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return session, false
+	}
+
+	return session, true
+}
+
+// canManageOrganization reports whether the session may change the given
+// organization. System administrators manage every organization; company
+// administrators manage only the organization they are currently signed in to.
+func (h *Handler) canManageOrganization(
+	session domain.SessionContext,
+	companyID int,
+) bool {
+	if session.IsSystemAdmin {
+		return true
+	}
+
+	if companyID < 1 ||
+		session.Membership == nil ||
+		!session.Membership.Active ||
+		session.Membership.Role != domain.RoleCompanyAdmin {
+		return false
+	}
+
+	return session.Membership.CompanyID == companyID &&
+		session.ActiveCompanyID == companyID
+}
+
+// organizationAccess also enforces where the request came from: the super
+// administrator works in the admin panel, a company administrator works on
+// the host of that same company.
+func (h *Handler) organizationAccess(
+	session domain.SessionContext,
+	r *http.Request,
+	companyID int,
+) bool {
+	if !h.canManageOrganization(session, companyID) {
+		return false
+	}
+
+	if session.IsSystemAdmin {
+		return onAdminHost(r)
+	}
+
+	hostCompanyID, onCompanyHost := companyHostID(r)
+
+	return onCompanyHost && hostCompanyID == companyID
+}
+
+// requireOrganizationAccess guards organization pages shared by the super
+// administrator and the administrator of the organization itself.
+func (h *Handler) requireOrganizationAccess(
+	w http.ResponseWriter,
+	r *http.Request,
+	companyID int,
+) (domain.SessionContext, bool) {
+	session := h.currentUser(r)
+
+	if !h.organizationAccess(session, r, companyID) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return session, false
 	}
@@ -143,14 +204,14 @@ func formInt(r *http.Request, name string) int {
 }
 
 func (h *Handler) organizationSettings(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.requireSuperAdmin(w, r)
-	if !ok {
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -173,20 +234,24 @@ func (h *Handler) organizationSettings(w http.ResponseWriter, r *http.Request) {
 		notice = "Ссылки справочника обновлены. Старые ссылки больше не работают."
 	case "phonebook-disabled":
 		notice = "Телефонный справочник выключен."
+	case "logo-saved":
+		notice = "Логотип организации сохранён."
+	case "logo-deleted":
+		notice = "Логотип организации удалён."
 	}
 
 	h.renderOrganizationSettings(w, r, session, http.StatusOK, view, "", notice)
 }
 
 func (h *Handler) organizationHostSave(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.requireSuperAdmin(w, r)
-	if !ok {
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -210,14 +275,14 @@ func (h *Handler) organizationHostSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) organizationMailSave(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.requireSuperAdmin(w, r)
-	if !ok {
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -228,16 +293,18 @@ func (h *Handler) organizationMailSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	input := service.SettingsInput{
-		SMTPEnabled:     r.FormValue("smtp_enabled") == "1",
-		SMTPHost:        r.FormValue("smtp_host"),
-		SMTPPort:        formInt(r, "smtp_port"),
-		SMTPSecurity:    r.FormValue("smtp_security"),
-		SMTPUsername:    r.FormValue("smtp_username"),
-		SMTPPassword:    r.FormValue("smtp_password"),
-		ClearPassword:   r.FormValue("clear_password") == "1",
-		SMTPFromAddress: r.FormValue("smtp_from_address"),
-		SMTPFromName:    r.FormValue("smtp_from_name"),
-		ImportMaxNew:    formInt(r, "import_max_new"),
+		SMTPEnabled:            r.FormValue("smtp_enabled") == "1",
+		SMTPHost:               r.FormValue("smtp_host"),
+		SMTPPort:               formInt(r, "smtp_port"),
+		SMTPSecurity:           r.FormValue("smtp_security"),
+		SMTPUsername:           r.FormValue("smtp_username"),
+		SMTPPassword:           r.FormValue("smtp_password"),
+		ClearPassword:          r.FormValue("clear_password") == "1",
+		SMTPFromAddress:        r.FormValue("smtp_from_address"),
+		SMTPFromName:           r.FormValue("smtp_from_name"),
+		ImportMaxNew:           formInt(r, "import_max_new"),
+		BirthdayDigestWeekends: r.FormValue("birthday_digest_weekends") == "1",
+		DailyDigestTime:        r.FormValue("daily_digest_time"),
 	}
 
 	if err := h.settings.Update(r.Context(), id, session.User.Name, input); err != nil {
@@ -249,6 +316,8 @@ func (h *Handler) organizationMailSave(w http.ResponseWriter, r *http.Request) {
 		view.Settings.SMTPFromAddress = input.SMTPFromAddress
 		view.Settings.SMTPFromName = input.SMTPFromName
 		view.Settings.ImportMaxNew = input.ImportMaxNew
+		view.Settings.BirthdayDigestWeekends = input.BirthdayDigestWeekends
+		view.Settings.DailyDigestTime = input.DailyDigestTime
 		h.organizationSettingsFailure(w, r, session, view, err)
 
 		return
@@ -258,14 +327,14 @@ func (h *Handler) organizationMailSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) organizationMailTest(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.requireSuperAdmin(w, r)
-	if !ok {
-		return
-	}
-
 	id, err := organizationIDFromPath(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
 		return
 	}
 

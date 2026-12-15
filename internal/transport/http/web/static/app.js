@@ -1,15 +1,59 @@
 (() => {
-  const selected = new Set();
+  const selection = document.querySelector(".selection");
   const people = [...document.querySelectorAll(".person")];
   const count = document.getElementById("count");
+  const mailingForm = document.getElementById("mailing-form");
+  const mailingRecipients = document.getElementById("mailing-recipients");
+
+  const allIDs = (selection?.dataset.allIds || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const storageKey = selection?.dataset.storageKey || "";
+  const selected = new Set();
+
+  if (storageKey) {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
+      stored.forEach((id) => selected.add(String(id)));
+    } catch (error) {
+      // Storage can be unavailable or contain old data; start with an empty set.
+    }
+  }
+
+  function save() {
+    if (!storageKey) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify([...selected]));
+    } catch (error) {
+      // Selection still works for the current page without storage.
+    }
+  }
+
+  function selectedInGroup(groupID) {
+    return [...document.querySelectorAll(`[data-group-row="${groupID}"]`)];
+  }
 
   function draw() {
     people.forEach((checkbox) => {
-      checkbox.checked = selected.has(checkbox.closest("tr").dataset.id);
+      const id = checkbox.closest("tr").dataset.id;
+      checkbox.checked = selected.has(id);
+    });
+
+    document.querySelectorAll("input.group-toggle[data-group]").forEach((toggle) => {
+      const rows = selectedInGroup(toggle.dataset.group);
+      toggle.checked = rows.length > 0 && rows.every((row) => selected.has(row.dataset.id));
     });
 
     if (count) {
       count.textContent = `Выбрано: ${selected.size}`;
+    }
+
+    if (mailingForm) {
+      mailingForm.hidden = selected.size < 2;
     }
   }
 
@@ -21,6 +65,7 @@
       } else {
         selected.delete(id);
       }
+      save();
       draw();
     });
   });
@@ -28,21 +73,57 @@
   document.querySelectorAll("[data-group]").forEach((control) => {
     control.addEventListener("click", () => {
       const groupID = control.dataset.group;
-      const rows = [...document.querySelectorAll(`[data-group-row="${groupID}"]`)];
       const shouldSelect = control.matches("input") ? control.checked : true;
 
-      rows.forEach((row) => {
-        const id = row.dataset.id;
+      selectedInGroup(groupID).forEach((row) => {
         if (shouldSelect) {
-          selected.add(id);
+          selected.add(row.dataset.id);
         } else {
-          selected.delete(id);
+          selected.delete(row.dataset.id);
         }
       });
 
+      save();
       draw();
     });
   });
+
+  const selectAll = document.getElementById("select-all");
+  if (selectAll) {
+    selectAll.addEventListener("click", () => {
+      allIDs.forEach((id) => selected.add(id));
+      save();
+      draw();
+    });
+  }
+
+  const selectNone = document.getElementById("select-none");
+  if (selectNone) {
+    selectNone.addEventListener("click", () => {
+      selected.clear();
+      save();
+      draw();
+    });
+  }
+
+  if (mailingForm && mailingRecipients) {
+    mailingForm.addEventListener("submit", (event) => {
+      if (selected.size < 2) {
+        event.preventDefault();
+        window.alert("Выберите хотя бы двух сотрудников для рассылки.");
+        return;
+      }
+
+      mailingRecipients.innerHTML = "";
+      selected.forEach((id) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "employee_ids";
+        input.value = id;
+        mailingRecipients.appendChild(input);
+      });
+    });
+  }
 
   draw();
 })();

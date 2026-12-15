@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"time"
 
 	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/mailer"
@@ -36,6 +37,11 @@ type SettingsInput struct {
 	SMTPFromAddress string
 	SMTPFromName    string
 	ImportMaxNew    int
+	// BirthdayDigestWeekends keeps the daily birthday digest running on
+	// Saturday and Sunday.
+	BirthdayDigestWeekends bool
+	// DailyDigestTime is the company-local time of the daily digest, "HH:MM".
+	DailyDigestTime string
 }
 
 type SettingsService struct {
@@ -64,20 +70,31 @@ func (s *SettingsService) Update(
 	}
 
 	settings := domain.CompanySettings{
-		CompanyID:       companyID,
-		SMTPEnabled:     input.SMTPEnabled,
-		SMTPHost:        strings.TrimSpace(input.SMTPHost),
-		SMTPPort:        input.SMTPPort,
-		SMTPSecurity:    strings.TrimSpace(input.SMTPSecurity),
-		SMTPUsername:    strings.TrimSpace(input.SMTPUsername),
-		SMTPPasswordEnc: current.SMTPPasswordEnc,
-		SMTPFromAddress: strings.TrimSpace(input.SMTPFromAddress),
-		SMTPFromName:    strings.TrimSpace(input.SMTPFromName),
-		ImportMaxNew:    input.ImportMaxNew,
+		CompanyID:              companyID,
+		SMTPEnabled:            input.SMTPEnabled,
+		SMTPHost:               strings.TrimSpace(input.SMTPHost),
+		SMTPPort:               input.SMTPPort,
+		SMTPSecurity:           strings.TrimSpace(input.SMTPSecurity),
+		SMTPUsername:           strings.TrimSpace(input.SMTPUsername),
+		SMTPPasswordEnc:        current.SMTPPasswordEnc,
+		SMTPFromAddress:        strings.TrimSpace(input.SMTPFromAddress),
+		SMTPFromName:           strings.TrimSpace(input.SMTPFromName),
+		ImportMaxNew:           input.ImportMaxNew,
+		BirthdayDigestWeekends: input.BirthdayDigestWeekends,
+		DailyDigestTime:        strings.TrimSpace(input.DailyDigestTime),
+		LastBirthdayDigestDate: current.LastBirthdayDigestDate,
 	}
 
 	if settings.SMTPPort == 0 {
 		settings.SMTPPort = 587
+	}
+
+	if settings.DailyDigestTime == "" {
+		settings.DailyDigestTime = domain.DefaultCompanySettings(companyID).DailyDigestTime
+	}
+
+	if parsed, err := time.Parse("15:04", settings.DailyDigestTime); err == nil {
+		settings.DailyDigestTime = parsed.Format("15:04")
 	}
 
 	if err := validateSettings(settings); err != nil {
@@ -107,8 +124,13 @@ func (s *SettingsService) Update(
 }
 
 func validateSettings(settings domain.CompanySettings) error {
-	if settings.ImportMaxNew < 1 || settings.ImportMaxNew > 2000 {
-		return settingsError("лимит новых сотрудников за один импорт: от 1 до 2000")
+	if settings.ImportMaxNew < domain.ImportMaxNewMin ||
+		settings.ImportMaxNew > domain.ImportMaxNewMax {
+		return settingsError(fmt.Sprintf(
+			"лимит новых сотрудников за один импорт: от %d до %d",
+			domain.ImportMaxNewMin,
+			domain.ImportMaxNewMax,
+		))
 	}
 
 	switch settings.SMTPSecurity {
@@ -119,6 +141,10 @@ func validateSettings(settings domain.CompanySettings) error {
 
 	if settings.SMTPPort < 1 || settings.SMTPPort > 65535 {
 		return settingsError("порт SMTP: от 1 до 65535")
+	}
+
+	if _, err := time.Parse("15:04", settings.DailyDigestTime); err != nil {
+		return settingsError("укажите время ежедневных рассылок в формате ЧЧ:ММ")
 	}
 
 	for _, value := range []string{

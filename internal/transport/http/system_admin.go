@@ -30,10 +30,8 @@ func removeRoleOptions() []RoleOption {
 }
 
 func (h *Handler) organizationAdmins(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	session, ok := h.requireSuperAdmin(w, r)
+	if !ok {
 		return
 	}
 
@@ -55,10 +53,8 @@ func (h *Handler) organizationAdmins(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) organizationAssignAdmin(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	session, ok := h.requireSuperAdmin(w, r)
+	if !ok {
 		return
 	}
 
@@ -107,10 +103,8 @@ func (h *Handler) organizationAssignAdmin(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) organizationAdminCreate(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	session, ok := h.requireSuperAdmin(w, r)
+	if !ok {
 		return
 	}
 
@@ -182,10 +176,8 @@ func (h *Handler) organizationAdminCreate(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) organizationAdminRemove(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	session, ok := h.requireSuperAdmin(w, r)
+	if !ok {
 		return
 	}
 
@@ -229,10 +221,8 @@ func (h *Handler) organizationAdminRemove(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) organizationAdminResetPassword(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !session.IsSystemAdmin {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	session, ok := h.requireSuperAdmin(w, r)
+	if !ok {
 		return
 	}
 

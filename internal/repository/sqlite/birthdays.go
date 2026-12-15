@@ -43,3 +43,39 @@ WHERE u.status = 'active'
 
 	return records, rows.Err()
 }
+
+// BirthdayDigestRecipients returns e-mails of active company members who
+// subscribed to the birthday digest.
+func (s *Store) BirthdayDigestRecipients(
+	ctx context.Context,
+	companyID int,
+) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT u.email
+FROM users AS u
+JOIN company_memberships AS m
+  ON m.user_id = u.id AND m.company_id = ? AND m.status = 'active'
+WHERE u.status = 'active'
+  AND u.calendar_digest_birthdays = 1
+  AND u.email <> ''
+ORDER BY u.id
+`, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var recipients []string
+
+	for rows.Next() {
+		var email string
+
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+
+		recipients = append(recipients, email)
+	}
+
+	return recipients, rows.Err()
+}
