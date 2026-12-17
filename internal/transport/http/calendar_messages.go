@@ -17,4 +17,13 @@ const (
 	msgCalendarDayDeleted         = "День календаря удалён."
 	msgCalendarHolidaysSeeded     = "Государственные праздники добавлены в календарь."
 	msgCalendarLayersSaved        = "Набор слоёв календаря сохранён."
+
+	msgCalendarBookingSaved           = "Бронирование сохранено."
+	msgCalendarBookingDeleted         = "Бронирование удалено."
+	msgCalendarBookingSaveFailed      = "Не удалось сохранить бронирование."
+	msgCalendarBookingResourceInvalid = "Выберите ресурс для бронирования."
+	msgCalendarBookingDateInvalid     = "Укажите корректную дату бронирования."
+	msgCalendarBookingTimeInvalid     = "Укажите время с шагом 30 минут; окончание должно быть позже начала."
+	msgCalendarBookingRouteRequired   = "Укажите маршрут."
+	msgCalendarBookingRouteInvalid    = "Маршрут должен содержать хотя бы одно слово из трёх и более букв."
 )

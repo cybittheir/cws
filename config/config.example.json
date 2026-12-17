@@ -1,1 +1,47 @@
-{"app":{"name":"Corporate Workspace","version":"0.2.1-dev"},"server":{"address":":8080","base_url":"http://localhost:8080"},"database":{"driver":"sqlite","sqlite":{"path":"data/corporate-workspace.db"},"postgres":{"dsn":""},"mysql":{"dsn":""}},"paths":{"data":"data","logs":"logs","backups":"backups","uploads":"uploads"},"security":{"cookie_secure":false}}
+{
+  "app": {
+    "name": "Corporate Workspace",
+    "version": "0.2.2-dev"
+  },
+  "server": {
+    "address": "192.168.1.10",
+    "public_port": 8080,
+    "admin_hosts": [
+      "localhost",
+      "127.0.0.1",
+      "::1"
+    ]
+  },
+  "database": {
+    "driver": "sqlite",
+    "sqlite": {
+      "path": "data/corporate-workspace.db"
+    },
+    "postgres": {
+      "dsn": ""
+    },
+    "mysql": {
+      "dsn": ""
+    }
+  },
+  "paths": {
+    "data": "data",
+    "logs": "logs",
+    "backups": "backups",
+    "uploads": "uploads"
+  },
+  "security": {
+    "cookie_secure": false,
+    "session_ttl_seconds": 28800,
+    "secret_key": ""
+  },
+  "calendar": {
+    "week_start": "monday"
+  },
+  "bootstrap": {
+    "seed_demo_data": false
+  },
+  "integrations": {
+    "mattermost_base_url": ""
+  }
+}

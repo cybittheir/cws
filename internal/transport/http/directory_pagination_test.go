@@ -39,9 +39,9 @@ func TestPaginateDirectory(t *testing.T) {
 }
 
 func TestDirectoryPageURLKeepsSearchAndDepartment(t *testing.T) {
-	url := directoryPageURL("Иван Петров", 2, 3, 20)
+	url := directoryPageURL("Иван Петров", 2, 4, 3, 20)
 
-	for _, fragment := range []string{"q=%D0%98%D0%B2%D0%B0%D0%BD", "department=2", "page=3", "size=20"} {
+	for _, fragment := range []string{"q=%D0%98%D0%B2%D0%B0%D0%BD", "department=2", "tag=4", "page=3", "size=20"} {
 		if !strings.Contains(url, fragment) {
 			t.Errorf("URL %q does not contain %q", url, fragment)
 		}
@@ -49,7 +49,7 @@ func TestDirectoryPageURLKeepsSearchAndDepartment(t *testing.T) {
 }
 
 func TestDirectoryPaginationLinks(t *testing.T) {
-	links, prev, next := directoryPagination("", 0, 5, 10, 50)
+	links, prev, next := directoryPagination("", 0, 0, 5, 10, 50)
 
 	if prev == "" || next == "" {
 		t.Fatalf("expected previous and next links, got %q and %q", prev, next)

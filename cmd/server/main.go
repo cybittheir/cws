@@ -2,14 +2,16 @@ package main
 
 import (
 	"context"
-	"corporate-workspace/internal/app"
-	"corporate-workspace/internal/config"
 	"flag"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
+
+	"corporate-workspace/internal/app"
+	"corporate-workspace/internal/config"
 )
 
 func main() {
@@ -62,7 +64,7 @@ func main() {
 	}
 	defer a.Close()
 	go func() {
-		logger.Printf("starting %s on %s", cfg.App.Name, cfg.Server.Address)
+		logger.Printf("starting %s", cfg.App.Name)
 		if err := a.ListenAndServe(); err != nil && err.Error() != "http: Server closed" {
 			logger.Fatal(err)
 		}

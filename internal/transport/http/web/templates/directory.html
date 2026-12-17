@@ -23,22 +23,30 @@
           {{end}}
         </select>
 
+        <select name="tag" aria-label="Тег">
+          <option value="0">Все теги</option>
+          {{range .Tags}}
+          <option value="{{.ID}}" {{if eq .ID $.TagFilter}}selected{{end}}>{{.Name}}</option>
+          {{end}}
+        </select>
+
         <button class="secondary" type="submit">Найти</button>
 
-        {{if or .Query .DepartmentFilter}}
+        {{if or .Query .DepartmentFilter .TagFilter}}
         <a class="secondary" href="/directory">Сбросить</a>
         {{end}}
       </form>
       
       <p class="hint" role="status">
         Активных сотрудников: <b>{{.Total}}</b>
-        {{if or .Query .DepartmentFilter}}· Найдено: <b>{{.Found}}</b>{{end}}
+        {{if or .Query .DepartmentFilter .TagFilter}}· Найдено: <b>{{.Found}}</b>{{end}}
         {{if gt .Found 0}}· Показано: <b>{{.DirectoryShownFrom}}–{{.DirectoryShownTo}}</b>{{end}}
       </p>
 
       <form class="page-size" method="get" action="/directory">
         <input type="hidden" name="q" value="{{.Query}}">
         <input type="hidden" name="department" value="{{.DepartmentFilter}}">
+        <input type="hidden" name="tag" value="{{.TagFilter}}">
         <label>На странице
           <select name="size">
             {{range .DirectoryPageSizes}}
@@ -113,6 +121,7 @@
               <td>
                 <b><a href="/directory/employees/{{.Employee.ID}}">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</a></b>
                 {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
+                {{range index $.EmployeeTags .Employee.ID}} <span class="tag-badge">#{{.Name}}</span>{{end}}
               </td>
               <td>{{.Employee.Position}}</td>
               <td>

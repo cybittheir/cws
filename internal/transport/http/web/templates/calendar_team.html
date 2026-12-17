@@ -20,9 +20,9 @@
 
       <div class="calendar-toolbar">
         <div class="calendar-nav">
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.PrevDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}" aria-label="Предыдущий год">←</a>
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.TodayDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}">Текущий год</a>
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.NextDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}" aria-label="Следующий год">→</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.PrevDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}" aria-label="Предыдущий год">←</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.TodayDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}">Текущий год</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.NextDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}" aria-label="Следующий год">→</a>
         </div>
 
         <nav class="calendar-views" aria-label="Режим просмотра">
@@ -30,6 +30,7 @@
           <a href="/calendar?view=month&date={{.Calendar.Anchor}}">Месяц</a>
           <a href="/calendar?view=week&date={{.Calendar.Anchor}}">Неделя</a>
           <a class="active" href="/calendar?view=team&date={{.Calendar.Anchor}}">Отпуска компании</a>
+          <a href="/calendar/bookings?date={{.Calendar.Anchor}}">Бронирования</a>
         </nav>
       </div>
 
@@ -71,6 +72,15 @@
                 {{end}}
               </select>
             </label>
+            <label>
+              <span class="sr-only">Тег</span>
+              <select name="tag" onchange="this.form.requestSubmit()">
+                <option value="">Все теги</option>
+                {{range .Tags}}
+                <option value="{{.ID}}" {{if eq .ID $.VacationTagFilter}}selected{{end}}>{{.Name}}</option>
+                {{end}}
+              </select>
+            </label>
           </form>
         </div>
 
@@ -92,7 +102,7 @@
           <div class="vacation-gantt-row">
             <div class="vacation-gantt-person">
               <strong>{{.Employee.FullName}}</strong>
-              <small>{{.Employee.DepartmentName}}{{if .Employee.Position}} · {{.Employee.Position}}{{end}}</small>
+              <small>{{.Employee.DepartmentName}}{{if .Employee.Position}} · {{.Employee.Position}}{{end}}{{range index $.EmployeeTags .Employee.EmployeeID}} · #{{.Name}}{{end}}</small>
             </div>
             <div class="vacation-gantt-track">
               <div class="vacation-gantt-grid" aria-hidden="true">

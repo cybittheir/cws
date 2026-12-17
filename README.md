@@ -34,6 +34,23 @@ embedded migrations and, when `bootstrap.seed_demo_data` is enabled, creates dem
 
 ## Configuration
 
+`server.address` accepts either a bare IP/hostname or `host:port`. When the port
+is omitted, `server.public_port` is used as the listening port (default `8080`).
+If the main address is bound to a specific interface, the addresses from
+`server.admin_hosts` (hostnames are resolved, `localhost` expands to `127.0.0.1`
+and `::1`) are opened as additional listeners on the same port, so the admin
+panel stays reachable locally. Failures to bind an additional address are
+logged and do not stop the main listener. A wildcard address (`0.0.0.0`, `::`
+or an empty host) already covers all interfaces and needs no extra listeners.
+
+```json
+"server": {
+  "address": "192.168.1.10",
+  "public_port": 8080,
+  "admin_hosts": ["localhost", "127.0.0.1", "::1"]
+}
+```
+
 `security.session_ttl_seconds` defaults to `28800` seconds if it is missing from an
 existing configuration file. For local HTTP development keep `cookie_secure` set to
 `false`; set it to `true` behind HTTPS.

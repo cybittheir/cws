@@ -3,14 +3,31 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/repository"
 )
 
 var ErrOrganizationInvalid = errors.New("organization data is invalid")
+
+// OrganizationError explains which organization field is invalid. The message
+// is safe to show to the administrator; errors.Is still matches
+// ErrOrganizationInvalid through Unwrap.
+type OrganizationError struct {
+	Message string
+}
+
+func (e *OrganizationError) Error() string { return e.Message }
+
+func (e *OrganizationError) Unwrap() error { return ErrOrganizationInvalid }
+
+func organizationError(message string) error {
+	return &OrganizationError{Message: message}
+}
 
 type OrganizationService struct {
 	store repository.Store
@@ -69,17 +86,24 @@ func validateCompany(c domain.Company) error {
 	if c.ID < 0 {
 		return ErrOrganizationInvalid
 	}
-	if len(c.Name) < 2 || len(c.Name) > 120 {
-		return ErrOrganizationInvalid
+
+	// Names and logo letters are user-visible text, so the limits are counted
+	// in characters rather than bytes: a Cyrillic letter takes two bytes and
+	// must not count as two characters.
+	if nameLength := utf8.RuneCountInString(c.Name); nameLength < 2 || nameLength > 120 {
+		return organizationError("название организации: от 2 до 120 символов")
 	}
-	if len(c.LogoText) > 4 {
-		return ErrOrganizationInvalid
+	if utf8.RuneCountInString(c.LogoText) > 4 {
+		return organizationError("буква логотипа: не больше 4 символов")
 	}
 	if _, err := time.LoadLocation(c.TimeZone); err != nil {
-		return ErrOrganizationInvalid
+		return organizationError(fmt.Sprintf(
+			"неизвестный часовой пояс %q: укажите, например, Europe/Moscow",
+			c.TimeZone,
+		))
 	}
 	if !domain.ValidTheme(c.DefaultTheme) {
-		return ErrOrganizationInvalid
+		return organizationError("выберите тему оформления из списка")
 	}
 
 	return nil

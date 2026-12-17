@@ -394,6 +394,76 @@ func TestParseVacationImportXLSX(t *testing.T) {
 	}
 }
 
+func TestParseVacationImportLegacyCSV(t *testing.T) {
+	data := []byte("№ Отдела;Сотрудник;Раб. дн.;Клнд. дн.;Клнд. дн.(ТК РФ);Даты (с - по)\n" +
+		"13;Петров Иван;=10+10;=14+14;=14+14;05/04/2027 - 18/04/2027;11/10/2027 - 24/10/2027\n")
+
+	rows, err := ParseVacationImportFile("old-vacations.csv", data)
+	if err != nil {
+		t.Fatalf("ParseVacationImportFile(legacy) = %v, want nil", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+
+	first := rows[0]
+	if first.EmployeeName != "Петров Иван" || first.DepartmentNo != 13 ||
+		first.Start != "2027-04-05" || first.End != "2027-04-18" {
+		t.Errorf("first row = %+v", first)
+	}
+
+	second := rows[1]
+	if second.EmployeeName != "Петров Иван" || second.DepartmentNo != 13 ||
+		second.Start != "2027-10-11" || second.End != "2027-10-24" {
+		t.Errorf("second row = %+v", second)
+	}
+}
+
+func TestParseVacationImportLegacyMultilineDates(t *testing.T) {
+	data := []byte("№ Отдела;Сотрудник;Раб. дн.;Клнд. дн.;Клнд. дн.(ТК РФ);Даты (с - по)\n" +
+		"13;Петров Иван;=10+10;=14+14;=14+14;\"05/04/2027 - 18/04/2027\n" +
+		"11/10/2027 - 24/10/2027\"\n")
+
+	rows, err := ParseVacationImportFile("old-vacations.csv", data)
+	if err != nil {
+		t.Fatalf("ParseVacationImportFile(legacy multiline) = %v, want nil", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+	if rows[1].Start != "2027-10-11" || rows[1].End != "2027-10-24" {
+		t.Errorf("second row = %+v", rows[1])
+	}
+}
+
+func TestVacationServiceImportByLegacyName(t *testing.T) {
+	svc, store := newVacationTestService(t)
+	ctx := context.Background()
+
+	report, err := svc.ImportPlanned(ctx, 1, 1, "old-vacations.csv", []ImportVacationRow{
+		{Line: 2, EmployeeName: "Петров Иван", DepartmentNo: 13, Start: "2027-04-05", End: "2027-04-18"},
+		{Line: 2, EmployeeName: "Петров Иван", DepartmentNo: 13, Start: "2027-10-11", End: "2027-10-24"},
+		{Line: 3, EmployeeName: "Неизвестный Сотрудник", DepartmentNo: 13, Start: "2027-05-01", End: "2027-05-10"},
+	})
+	if err != nil {
+		t.Fatalf("ImportPlanned() = %v, want nil", err)
+	}
+	if report.Created != 2 || report.Failed != 1 {
+		t.Errorf("report = %+v, want 2 created and 1 failed", report)
+	}
+
+	periods, err := store.VacationPeriods(ctx, 1, 2027, 2)
+	if err != nil {
+		t.Fatalf("VacationPeriods() = %v, want nil", err)
+	}
+	if len(periods) != 2 {
+		t.Fatalf("stored periods = %d, want 2", len(periods))
+	}
+	if periods[0].FullName() != "Петров Иван Алексеевич" {
+		t.Errorf("employee = %q, want resolved full name", periods[0].FullName())
+	}
+}
+
 func TestVacationServiceImportPlanned(t *testing.T) {
 	svc, store := newVacationTestService(t)
 	ctx := context.Background()

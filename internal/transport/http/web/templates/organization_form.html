@@ -15,7 +15,7 @@
 			<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
 			<label>Название
-				<input type="text" name="name" value="{{.Company.Name}}" required>
+				<input type="text" name="name" value="{{.Company.Name}}" maxlength="120" required>
 			</label>
 
 			<label>Буква логотипа

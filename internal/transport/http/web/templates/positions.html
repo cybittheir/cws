@@ -56,6 +56,56 @@
           </tbody>
         </table>
       </section>
+
+      <section class="card form-panel">
+        <h2>Теги сотрудников</h2>
+        <p class="hint">
+          Теги назначаются в карточке учётной записи и используются для фильтрации
+          в Справочнике и Диаграмме отпусков.
+        </p>
+
+        <form method="post" action="/management/positions/tags" class="tag-create-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <label>Новый тег
+            <input type="text" name="name" maxlength="60" placeholder="Например, топ" required>
+          </label>
+          <button class="primary" type="submit">Добавить тег</button>
+        </form>
+
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Тег</th>
+              <th scope="col">Сотрудников</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Tags}}
+            <tr>
+              <td>
+                <form method="post" action="/management/positions/tags/{{.ID}}/rename" class="tag-rename-form">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="text" name="name" value="{{.Name}}" maxlength="60" aria-label="Название тега" required>
+                  <button class="secondary compact" type="submit">Переименовать</button>
+                </form>
+              </td>
+              <td>{{.Employees}}</td>
+              <td>
+                <form method="post" action="/management/positions/tags/{{.ID}}/delete" style="display:inline">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <button class="secondary compact" type="submit">Удалить</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr>
+              <td colspan="3" class="empty">Тегов пока нет.</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
     </main>
   </div>
   {{template "footer.html" .}}

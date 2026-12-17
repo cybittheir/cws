@@ -75,8 +75,16 @@ func (h *Handler) renderPositionList(
 		return
 	}
 
+	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("list tags: %v", err)
+		http.Error(w, "tags error", http.StatusInternalServerError)
+		return
+	}
+
 	page := h.positionPage(r, session, msgPositionsTitle)
 	page.Positions = positions
+	page.Tags = tags
 	page.Notice = notice
 	page.Error = message
 
@@ -329,6 +337,12 @@ func positionNotice(status string) string {
 		return msgPositionUpdated
 	case "deleted":
 		return msgPositionDeleted
+	case "tag_created":
+		return msgTagCreated
+	case "tag_renamed":
+		return msgTagRenamed
+	case "tag_deleted":
+		return msgTagDeleted
 	default:
 		return ""
 	}

@@ -457,11 +457,13 @@ func VacationYears(today time.Time) []int {
 
 // ImportVacationRow is one parsed row of a planned-vacations file.
 type ImportVacationRow struct {
-	Line    int
-	Email   string
-	Start   string
-	End     string
-	Comment string
+	Line         int
+	Email        string
+	EmployeeName string
+	DepartmentNo int
+	Start        string
+	End          string
+	Comment      string
 }
 
 // VacationImportResult is the outcome of one imported row.
@@ -499,7 +501,14 @@ func (s *VacationService) ImportPlanned(
 	}
 
 	emails := make([]string, 0, len(rows))
+	nameLookupNeeded := false
+
 	for _, row := range rows {
+		if strings.TrimSpace(row.Email) == "" {
+			nameLookupNeeded = true
+			continue
+		}
+
 		emails = append(emails, row.Email)
 	}
 
@@ -508,12 +517,24 @@ func (s *VacationService) ImportPlanned(
 		return report, err
 	}
 
+	var nameIndex map[string][]domain.VacationEmployee
+
+	if nameLookupNeeded {
+		allEmployees, err := s.store.VacationEmployees(ctx, companyID)
+		if err != nil {
+			return report, err
+		}
+
+		nameIndex = vacationEmployeeNameIndex(allEmployees)
+	}
+
 	for _, row := range rows {
 		result := VacationImportResult{
-			Line:  row.Line,
-			Email: row.Email,
-			Start: row.Start,
-			End:   row.End,
+			Line:     row.Line,
+			Email:    row.Email,
+			Employee: row.EmployeeName,
+			Start:    row.Start,
+			End:      row.End,
 		}
 
 		input := domain.VacationPeriodInput{
@@ -530,16 +551,48 @@ func (s *VacationService) ImportPlanned(
 			continue
 		}
 
-		employee, ok := employees[normalizeVacationEmail(row.Email)]
-		if !ok {
+		var (
+			employee  domain.VacationEmployee
+			found     bool
+			ambiguous bool
+		)
+
+		if strings.TrimSpace(row.Email) == "" {
+			employee, found, ambiguous = matchVacationEmployeeByName(
+				nameIndex, row.EmployeeName, row.DepartmentNo,
+			)
+		} else {
+			employee, found = employees[normalizeVacationEmail(row.Email)]
+		}
+
+		if ambiguous {
+			result.Employee = row.EmployeeName
 			result.Status = "failed"
-			result.Message = "сотрудник с таким email не найден"
+			result.Message = "несколько сотрудников с таким именем — уточните вручную"
+			report.Failed++
+			report.Rows = append(report.Rows, result)
+			continue
+		}
+
+		if !found {
+			result.Employee = row.EmployeeName
+			result.Status = "failed"
+
+			if strings.TrimSpace(row.Email) == "" {
+				result.Message = "сотрудник с таким именем не найден"
+			} else {
+				result.Message = "сотрудник с таким email не найден"
+			}
+
 			report.Failed++
 			report.Rows = append(report.Rows, result)
 			continue
 		}
 
 		result.Employee = employee.FullName()
+		if employee.Email != "" {
+			result.Email = employee.Email
+		}
 
 		if _, err := s.store.CreateVacationPeriod(
 			ctx, actorUserID, companyID, employee.EmployeeID, input,

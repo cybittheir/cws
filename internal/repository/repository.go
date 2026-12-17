@@ -22,6 +22,10 @@ var (
 	ErrPositionNameInvalid     = errors.New("invalid position name")
 	ErrPositionNameTaken       = errors.New("position name taken")
 	ErrPositionInUse           = errors.New("position in use")
+	ErrTagNotFound             = errors.New("tag not found")
+	ErrTagNameInvalid          = errors.New("invalid tag name")
+	ErrTagNameTaken            = errors.New("tag name taken")
+	ErrEmployeeNotFound        = errors.New("employee not found")
 	ErrLoginEmailTaken         = errors.New("login email already in use")
 	ErrAccountNotInvited       = errors.New("account is not waiting for activation")
 	ErrLinkInvalid             = errors.New("link is invalid, expired or already used")
@@ -40,6 +44,8 @@ var (
 	ErrCalendarDayNotFound     = errors.New("calendar day not found")
 	ErrCalendarEventInvalid    = errors.New("invalid calendar event")
 	ErrCalendarEventNotFound   = errors.New("calendar event not found")
+	ErrCalendarBookingInvalid  = errors.New("invalid calendar booking")
+	ErrCalendarBookingNotFound = errors.New("calendar booking not found")
 	ErrVacationInvalid         = errors.New("invalid vacation period")
 	ErrVacationNotFound        = errors.New("vacation period not found")
 	ErrVacationTransition      = errors.New("vacation transition is not allowed")
@@ -181,6 +187,19 @@ type Store interface {
 	CreatePosition(ctx context.Context, actorUserID, companyID int, name string) (int, error)
 	RenamePosition(ctx context.Context, actorUserID, companyID, positionID int, name string) error
 	DeletePosition(ctx context.Context, actorUserID, companyID, positionID int) error
+
+	// Tags manages company-scoped labels assigned to employees.
+	Tags(ctx context.Context, companyID int) ([]domain.Tag, error)
+	CreateTag(ctx context.Context, actorUserID, companyID int, name string) (int, error)
+	RenameTag(ctx context.Context, actorUserID, companyID, tagID int, name string) error
+	DeleteTag(ctx context.Context, actorUserID, companyID, tagID int) error
+	// EmployeeTags returns the tags assigned to one employee of a company.
+	EmployeeTags(ctx context.Context, companyID, employeeID int) ([]domain.Tag, error)
+	// EmployeeTagsByCompany returns tags keyed by employee ID for all
+	// employees of a company that have at least one tag.
+	EmployeeTagsByCompany(ctx context.Context, companyID int) (map[int][]domain.Tag, error)
+	// SetEmployeeTags replaces all tags of an employee atomically.
+	SetEmployeeTags(ctx context.Context, actorUserID, companyID, employeeID int, tagIDs []int) error
 
 	Birthdays(ctx context.Context, companyID int) ([]BirthdayRecord, error)
 
@@ -360,6 +379,25 @@ type Store interface {
 		input domain.CalendarEventInput,
 	) (domain.CalendarEvent, error)
 	DeleteCalendarEvent(ctx context.Context, actorUserID, companyID, userID, eventID int) error
+
+	// CalendarBookings returns car and meeting-room bookings in the inclusive
+	// [from, to] date range, ordered by date and start time.
+	CalendarBookings(ctx context.Context, companyID int, from, to string) ([]domain.CalendarBooking, error)
+	CalendarBooking(ctx context.Context, companyID, bookingID int) (domain.CalendarBooking, error)
+	// CreateCalendarBooking stores a booking owned by actorUserID.
+	CreateCalendarBooking(
+		ctx context.Context,
+		actorUserID, companyID int,
+		input domain.CalendarBookingInput,
+	) (domain.CalendarBooking, error)
+	// UpdateCalendarBooking changes the resource, date, time, companion flag
+	// and route of a booking; the original booker is preserved.
+	UpdateCalendarBooking(
+		ctx context.Context,
+		actorUserID, companyID, bookingID int,
+		input domain.CalendarBookingInput,
+	) (domain.CalendarBooking, error)
+	DeleteCalendarBooking(ctx context.Context, actorUserID, companyID, bookingID int) error
 
 	// VacationSettings returns company planning options and whether they were
 	// explicitly saved. The caller applies the global defaults when found is false.

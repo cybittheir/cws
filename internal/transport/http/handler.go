@@ -85,6 +85,11 @@ type Page struct {
 	Positions                       []domain.Position
 	Position                        *domain.Position
 	CanManagePositions              bool
+	Tags                            []domain.Tag
+	TagFilter                       int
+	AccountTagIDs                   map[int]bool
+	EmployeeTags                    map[int][]domain.Tag
+	VacationTagFilter               int
 	Services                        []domain.Service
 	Service                         *domain.Service
 	SignerSlots                     []SignerSlot
@@ -93,6 +98,12 @@ type Page struct {
 	Total, Cities                   int
 	Employee                        *domain.DirectoryEntry
 	EmployeeCard                    domain.EmployeeCard
+	EmployeeCardPersonalEmail       bool
+	EmployeeCardBirthday            bool
+	EmployeeCardLastWorkDay         bool
+	EmployeeCardDateHired           bool
+	EmployeeCardIsSelf              bool
+	ShowServicesLink                bool
 	Error                           string
 	Notice                          string
 	Query                           string
@@ -144,6 +155,19 @@ type Page struct {
 	CalendarMonths                  []domain.CalendarOption
 	CalendarLayers                  []CalendarLayerOption
 	CalendarReturn                  string
+	Booking                         *domain.CalendarBooking
+	BookingDate                     string
+	BookingDateLabel                string
+	BookingPrevDate                 string
+	BookingNextDate                 string
+	BookingToday                    string
+	Bookings                        []BookingListView
+	BookingCarBlocks                []BookingBlockView
+	BookingMeetingBlocks            []BookingBlockView
+	BookingResourceOptions          []domain.CalendarOption
+	BookingStartOptions             []domain.CalendarOption
+	BookingEndOptions               []domain.CalendarOption
+	BookingTimeLabels               []string
 	VacationYear                    int
 	VacationYears                   []int
 	VacationSettings                domain.VacationSettings
@@ -311,6 +335,9 @@ func NewHandler(
 	mux.HandleFunc("GET /management/positions/{id}/edit", h.auth(h.positionEdit))
 	mux.HandleFunc("POST /management/positions/{id}/edit", h.auth(h.csrf(h.positionUpdate)))
 	mux.HandleFunc("POST /management/positions/{id}/delete", h.auth(h.csrf(h.positionDelete)))
+	mux.HandleFunc("POST /management/positions/tags", h.auth(h.csrf(h.tagCreate)))
+	mux.HandleFunc("POST /management/positions/tags/{id}/rename", h.auth(h.csrf(h.tagRename)))
+	mux.HandleFunc("POST /management/positions/tags/{id}/delete", h.auth(h.csrf(h.tagDelete)))
 
 	mux.HandleFunc("GET /management/services", h.auth(h.servicesList))
 	mux.HandleFunc("GET /management/services/new", h.auth(h.serviceNew))
@@ -354,6 +381,12 @@ func NewHandler(
 	mux.HandleFunc("GET /calendar/events/{id}/edit", h.auth(h.calendarEventEdit))
 	mux.HandleFunc("POST /calendar/events/{id}/edit", h.auth(h.csrf(h.calendarEventUpdate)))
 	mux.HandleFunc("POST /calendar/events/{id}/delete", h.auth(h.csrf(h.calendarEventDelete)))
+	mux.HandleFunc("GET /calendar/bookings", h.auth(h.calendarBookingsPage))
+	mux.HandleFunc("GET /calendar/bookings/new", h.auth(h.calendarBookingNew))
+	mux.HandleFunc("POST /calendar/bookings/new", h.auth(h.csrf(h.calendarBookingCreate)))
+	mux.HandleFunc("GET /calendar/bookings/{id}/edit", h.auth(h.calendarBookingEdit))
+	mux.HandleFunc("POST /calendar/bookings/{id}/edit", h.auth(h.csrf(h.calendarBookingUpdate)))
+	mux.HandleFunc("POST /calendar/bookings/{id}/delete", h.auth(h.csrf(h.calendarBookingDelete)))
 	mux.HandleFunc("GET /management/calendar", h.auth(h.calendarSettingsPage))
 	mux.HandleFunc("POST /management/calendar/settings", h.auth(h.csrf(h.calendarSettingsSave)))
 	mux.HandleFunc("POST /management/calendar/days", h.auth(h.csrf(h.calendarDaySave)))
@@ -593,6 +626,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	notice, message := directoryMailNotice(r.URL.Query())
 
 	selectedDepartment, _ := strconv.Atoi(r.URL.Query().Get("department"))
+	selectedTag, _ := strconv.Atoi(r.URL.Query().Get("tag"))
 
 	pageSize, explicitPageSize := directoryPageSizeFromRequest(r)
 	if explicitPageSize {
@@ -610,6 +644,25 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load directory tags: %v", err)
+		http.Error(w, "directory error", http.StatusInternalServerError)
+		return
+	}
+	if _, ok := findTag(tags, selectedTag); !ok {
+		selectedTag = 0
+	}
+
+	employeeTags, err := h.store.EmployeeTagsByCompany(
+		r.Context(), session.ActiveCompanyID,
+	)
+	if err != nil {
+		h.logger.Printf("load directory employee tags: %v", err)
+		http.Error(w, "directory error", http.StatusInternalServerError)
+		return
+	}
+
 	// Search happens in the repository, the department filter comes next, and
 	// only then is the result split into pages.
 	filtered := entries
@@ -623,6 +676,8 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 			selectedDepartment,
 		)
 	}
+
+	filtered = filterEntriesByTag(filtered, employeeTags, selectedTag)
 
 	found := len(filtered)
 	totalPages := pageCount(found, pageSize)
@@ -643,6 +698,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	pagination, prevURL, nextURL := directoryPagination(
 		query,
 		selectedDepartment,
+		selectedTag,
 		page,
 		totalPages,
 		pageSize,
@@ -661,6 +717,9 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		DirectoryGroups:         groups,
 		Departments:             departments,
 		DepartmentFilter:        selectedDepartment,
+		Tags:                    tags,
+		TagFilter:               selectedTag,
+		EmployeeTags:            employeeTags,
 		Total:                   total,
 		Cities:                  cities,
 		Query:                   query,
@@ -682,7 +741,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		DirectoryPrevPageURL:    prevURL,
 		DirectoryNextPageURL:    nextURL,
 		DirectoryAllEmployeeIDs: directoryEmployeeIDs(filtered),
-		DirectorySelectionKey:   directorySelectionKey(session.ActiveCompanyID, selectedDepartment, query),
+		DirectorySelectionKey:   directorySelectionKey(session.ActiveCompanyID, selectedDepartment, selectedTag, query),
 	})
 }
 
@@ -1279,6 +1338,32 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		problem = msgInvitationResendFailed
 	}
 
+	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load tags for account form: %v", err)
+		http.Error(w, "tags error", http.StatusInternalServerError)
+		return
+	}
+
+	selectedTags := make(map[int]bool)
+	if account.EmployeeID > 0 {
+		employeeTags, err := h.store.EmployeeTags(
+			r.Context(), session.ActiveCompanyID, account.EmployeeID,
+		)
+		if err != nil {
+			h.logger.Printf("load employee tags for account form: %v", err)
+			http.Error(w, "tags error", http.StatusInternalServerError)
+			return
+		}
+		for _, tag := range employeeTags {
+			selectedTags[tag.ID] = true
+		}
+	}
+
+	if r.URL.Query().Get("tags") == "error" {
+		problem = msgTagAssignmentFailed
+	}
+
 	h.render(w, r, http.StatusOK, "account_form.html", Page{
 		Title:             msgAccountEditTitle,
 		ActivePage:        "accounts",
@@ -1287,6 +1372,8 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		Account:           &account,
 		Departments:       departments,
 		AvailableRoles:    h.availableRoles(session),
+		Tags:              tags,
+		AccountTagIDs:     selectedTags,
 		FormAction:        "/accounts/" + strconv.Itoa(targetUserID) + "/edit",
 		SubmitLabel:       msgAccountUpdateSubmit,
 		Notice:            notice,
@@ -1386,12 +1473,13 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.accounts.Update(
+	updated, err := h.accounts.Update(
 		r.Context(),
 		session,
 		targetUserID,
 		input,
-	); err != nil {
+	)
+	if err != nil {
 		h.accountFormError(
 			w, r, session, &targetUserID,
 			accountUserMessage(err),
@@ -1401,11 +1489,26 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(
-		w, r,
-		"/accounts/"+strconv.Itoa(targetUserID)+"/edit?updated=1",
-		http.StatusSeeOther,
-	)
+	tagsFailed := false
+	if updated.EmployeeID > 0 {
+		if err := h.store.SetEmployeeTags(
+			r.Context(),
+			session.User.ID,
+			session.ActiveCompanyID,
+			updated.EmployeeID,
+			tagIDsFromForm(r),
+		); err != nil {
+			h.logger.Printf("save employee tags: employee=%d: %v", updated.EmployeeID, err)
+			tagsFailed = true
+		}
+	}
+
+	target := "/accounts/" + strconv.Itoa(targetUserID) + "/edit?updated=1"
+	if tagsFailed {
+		target += "&tags=error"
+	}
+
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (h *Handler) accountResetPassword(w http.ResponseWriter, r *http.Request) {
@@ -1593,6 +1696,34 @@ func (h *Handler) accountFormError(
 		account = &domain.Account{Active: true, Role: domain.RoleEmployee}
 	}
 
+	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load tags for account form error: %v", err)
+		http.Error(w, "tags error", http.StatusInternalServerError)
+		return
+	}
+
+	selectedTags := make(map[int]bool)
+	if targetUserID != nil {
+		if r.Method == http.MethodPost {
+			for _, tagID := range tagIDsFromForm(r) {
+				selectedTags[tagID] = true
+			}
+		} else if account.EmployeeID > 0 {
+			employeeTags, err := h.store.EmployeeTags(
+				r.Context(), session.ActiveCompanyID, account.EmployeeID,
+			)
+			if err != nil {
+				h.logger.Printf("load employee tags for account form error: %v", err)
+				http.Error(w, "tags error", http.StatusInternalServerError)
+				return
+			}
+			for _, tag := range employeeTags {
+				selectedTags[tag.ID] = true
+			}
+		}
+	}
+
 	h.render(w, r, http.StatusBadRequest, "account_form.html", Page{
 		Title:             "Учётная запись",
 		ActivePage:        "accounts",
@@ -1601,6 +1732,8 @@ func (h *Handler) accountFormError(
 		Account:           account,
 		Departments:       departments,
 		AvailableRoles:    h.availableRoles(session),
+		Tags:              tags,
+		AccountTagIDs:     selectedTags,
 		FormAction:        action,
 		SubmitLabel:       submitLabel,
 		Error:             message,
@@ -1685,6 +1818,23 @@ func (h *Handler) fillChrome(r *http.Request, p *Page) {
 	p.CanManageAccounts = p.CanManageAccounts || h.canManageAccounts(session)
 	p.CanManageCalendar = p.CanManageCalendar || h.canManageCalendar(session)
 	p.Widgets = h.sidebarWidgets(r.Context(), session)
+
+	// The service catalog is the only entry point to service accounts for a
+	// responsible employee, who usually has no access to management pages.
+	if session.ActiveCompanyID > 0 && !session.IsSystemAdmin {
+		if h.canViewAllServices(session) {
+			p.ShowServicesLink = true
+		} else if session.User.ID > 0 && session.Membership != nil && session.Membership.Active {
+			ids, err := h.store.ResponsibleServiceIDs(
+				r.Context(), session.ActiveCompanyID, session.User.ID,
+			)
+			if err != nil {
+				h.logger.Printf("sidebar services: %v", err)
+			} else {
+				p.ShowServicesLink = len(ids) > 0
+			}
+		}
+	}
 
 	if c, err := r.Cookie("cw_session"); err == nil {
 		p.LinkLogin, _ = h.store.SessionViaLink(r.Context(), c.Value)

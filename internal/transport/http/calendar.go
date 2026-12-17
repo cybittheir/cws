@@ -182,6 +182,15 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	bookings, err := h.store.CalendarBookings(
+		r.Context(), session.ActiveCompanyID, fromKey, toKey,
+	)
+	if err != nil {
+		h.logger.Printf("load calendar bookings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
 	if hiddenLayers[domain.CalendarLayerDays] {
 		days = nil
 	}
@@ -216,6 +225,7 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		Events:    events,
 		Birthdays: birthdays,
 		Vacations: vacations,
+		Bookings:  bookings,
 		UserID:    session.User.ID,
 		CanManage: h.canManageCalendar(session),
 	})
@@ -264,6 +274,10 @@ func (h *Handler) calendarTeamPage(
 	if departmentID < 0 {
 		departmentID = 0
 	}
+	tagID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("tag")))
+	if tagID < 0 {
+		tagID = 0
+	}
 
 	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
@@ -283,6 +297,29 @@ func (h *Handler) calendarTeamPage(
 		departmentID = 0
 	}
 
+	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load tags for vacation chart: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
+	tagName := ""
+	if tag, ok := findTag(tags, tagID); ok {
+		tagName = tag.Name
+	} else {
+		tagID = 0
+	}
+
+	employeeTags, err := h.store.EmployeeTagsByCompany(
+		r.Context(), session.ActiveCompanyID,
+	)
+	if err != nil {
+		h.logger.Printf("load employee tags for vacation chart: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
 	employees, err := h.store.VacationEmployees(r.Context(), session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load employees for vacation chart: %v", err)
@@ -299,15 +336,20 @@ func (h *Handler) calendarTeamPage(
 		return
 	}
 
-	if departmentID > 0 {
+	if departmentID > 0 || tagID > 0 {
 		filteredEmployees := make([]domain.VacationEmployee, 0, len(employees))
 		allowed := make(map[int]bool)
 
 		for _, employee := range employees {
-			if employee.DepartmentID == departmentID {
-				allowed[employee.EmployeeID] = true
-				filteredEmployees = append(filteredEmployees, employee)
+			if departmentID > 0 && employee.DepartmentID != departmentID {
+				continue
 			}
+			if !employeeHasTag(employeeTags, employee.EmployeeID, tagID) {
+				continue
+			}
+
+			allowed[employee.EmployeeID] = true
+			filteredEmployees = append(filteredEmployees, employee)
 		}
 
 		filteredPeriods := make([]domain.VacationPeriod, 0, len(periods))
@@ -330,8 +372,13 @@ func (h *Handler) calendarTeamPage(
 	timeline := service.BuildVacationTimeline(year, employees, periods)
 
 	title := "Отпуска компании · " + strconv.Itoa(year)
-	if departmentName != "" {
+	switch {
+	case departmentName != "" && tagName != "":
+		title = "Отпуска: " + departmentName + " · тег «" + tagName + "» · " + strconv.Itoa(year)
+	case departmentName != "":
 		title = "Отпуска: " + departmentName + " · " + strconv.Itoa(year)
+	case tagName != "":
+		title = "Отпуска: тег «" + tagName + "» · " + strconv.Itoa(year)
 	}
 
 	calendar := service.CalendarView{
@@ -360,6 +407,9 @@ func (h *Handler) calendarTeamPage(
 	if departmentID > 0 {
 		returnPath += "&department=" + strconv.Itoa(departmentID)
 	}
+	if tagID > 0 {
+		returnPath += "&tag=" + strconv.Itoa(tagID)
+	}
 
 	h.render(w, r, http.StatusOK, "calendar_team.html", Page{
 		Title:                    "Отпуска компании",
@@ -377,6 +427,9 @@ func (h *Handler) calendarTeamPage(
 		VacationTimeline:         &timeline,
 		VacationDepartments:      departments,
 		VacationDepartmentFilter: departmentID,
+		VacationTagFilter:        tagID,
+		Tags:                     tags,
+		EmployeeTags:             employeeTags,
 		VacationCanManage:        h.canManageVacations(session),
 	})
 }

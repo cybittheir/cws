@@ -660,33 +660,45 @@ func (s *Store) EmployeeCard(
 ) (domain.EmployeeCard, error) {
 	var card domain.EmployeeCard
 	var dateHired string
-	var lastWorkDay sql.NullString
-	var department sql.NullString
+	var showBirthday int
 
 	err := s.db.QueryRowContext(ctx, `
 		SELECT
     e.id,
+    coalesce(e.user_id, 0),
     e.company_id,
-    u.last_name,
-    u.first_name,
-    u.middle_name,
-    p.name,
-    e.work_email,
-    e.internal_phone,
-    e.primary_department_id,
+    coalesce(u.last_name, ''),
+    coalesce(u.first_name, ''),
+    coalesce(u.middle_name, ''),
+    coalesce(p.name, ''),
+    coalesce(e.work_email, ''),
+    coalesce(e.internal_phone, ''),
+    coalesce(e.primary_department_id, 0),
     coalesce(d.name, ''),
     e.role,
+    e.status,
     e.date_hired,
-    e.last_work_day,
-    e.version
+    coalesce(e.last_work_day, ''),
+    coalesce(e.mattermost_username, ''),
+    e.show_personal_email,
+    e.show_in_directory,
+    e.version,
+    coalesce(u.id, 0),
+    coalesce(u.city, ''),
+    coalesce(u.mobile_phone, ''),
+    coalesce(u.personal_email, ''),
+    coalesce(u.telegram_username, ''),
+    coalesce(u.birthday, ''),
+    coalesce(u.show_birthday, 0)
 FROM employees AS e
-JOIN users AS u ON u.id = e.user_id
-JOIN positions AS p ON p.id = e.position_id
+LEFT JOIN users AS u ON u.id = e.user_id
+LEFT JOIN positions AS p ON p.id = e.position_id
 LEFT JOIN departments AS d ON d.id = e.primary_department_id
 WHERE e.id = ?
     AND e.company_id = ?
 	`, employeeID, companyID).Scan(
 		&card.Employee.ID,
+		&card.Employee.UserID,
 		&card.Employee.CompanyID,
 		&card.User.LastName,
 		&card.User.FirstName,
@@ -695,11 +707,22 @@ WHERE e.id = ?
 		&card.Employee.WorkEmail,
 		&card.Employee.InternalPhone,
 		&card.Employee.PrimaryDepartmentID,
-		&department,
+		&card.Department,
 		&card.Employee.Role,
+		&card.Employee.Status,
 		&dateHired,
-		&lastWorkDay,
+		&card.Employee.LastWorkDay,
+		&card.Employee.MattermostUsername,
+		&card.Employee.ShowPersonalEmail,
+		&card.Employee.ShowInDirectory,
 		&card.Employee.Version,
+		&card.User.ID,
+		&card.User.City,
+		&card.User.MobilePhone,
+		&card.User.PersonalEmail,
+		&card.User.TelegramUsername,
+		&card.User.Birthday,
+		&showBirthday,
 	)
 
 	if err != nil {
@@ -715,8 +738,7 @@ WHERE e.id = ?
 	}
 
 	card.Employee.DateHired = parsedDateHired
-	card.Employee.LastWorkDay = lastWorkDay.String
-	card.Department = department.String
+	card.User.ShowBirthday = showBirthday != 0
 
 	return card, nil
 }

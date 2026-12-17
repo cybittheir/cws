@@ -49,6 +49,10 @@
     <a href="/calendar" {{if eq .ActivePage "calendar"}}class="active"{{end}}>▦ Календарь</a>
     <a href="/vacations" {{if eq .ActivePage "vacations"}}class="active"{{end}}>Отпуск</a>
 
+    {{if .ShowServicesLink}}
+    <a href="/services" {{if eq .ActivePage "services"}}class="active"{{end}}>Сервисы</a>
+    {{end}}
+
     {{if .CanManage}}
     <a href="/management" {{if eq .ActivePage "management"}}class="active"{{end}}>Управление</a>
     {{end}}

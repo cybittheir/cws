@@ -2,22 +2,28 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+
 	"corporate-workspace/internal/config"
 	"corporate-workspace/internal/repository/sqlite"
 	"corporate-workspace/internal/service"
 	web "corporate-workspace/internal/transport/http"
-	"fmt"
-	"io"
-	"log"
-	"net/http"
-	"os"
-	"path/filepath"
 )
 
 type App struct {
-	server    *http.Server
-	store     *sqlite.Store
-	scheduler *service.DigestScheduler
+	server               *http.Server
+	logger               *log.Logger
+	primaryListenAddress string
+	extraListenAddresses []string
+	store                *sqlite.Store
+	scheduler            *service.DigestScheduler
 }
 
 func New(c config.Config, l *log.Logger) (*App, error) {
@@ -70,15 +76,82 @@ func New(c config.Config, l *log.Logger) (*App, error) {
 	scheduler := service.NewDigestScheduler(s, service.NewSettingsService(s, box), l)
 	scheduler.Start()
 
+	primaryAddr, extraAddrs := c.ListenAddresses()
+
 	return &App{
-		server:    &http.Server{Addr: c.Server.Address, Handler: h},
-		store:     s,
-		scheduler: scheduler,
+		server:               &http.Server{Addr: primaryAddr, Handler: h},
+		logger:               l,
+		primaryListenAddress: primaryAddr,
+		extraListenAddresses: extraAddrs,
+		store:                s,
+		scheduler:            scheduler,
 	}, nil
 }
 
 func (a *App) ListenAndServe() error {
-	return a.server.ListenAndServe()
+	primary, err := net.Listen("tcp", a.primaryListenAddress)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", a.primaryListenAddress, err)
+	}
+
+	a.logListening("HTTP", primary)
+	listeners := []net.Listener{primary}
+
+	for _, addr := range a.extraListenAddresses {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			// An extra admin address is optional: the main listener keeps
+			// serving even when one loopback family is unavailable or occupied.
+			if a.logger != nil {
+				a.logger.Printf("admin listener %s skipped: %v", addr, err)
+			}
+
+			continue
+		}
+
+		a.logListening("admin", ln)
+		listeners = append(listeners, ln)
+	}
+
+	primaryErr := make(chan error, 1)
+
+	for i, ln := range listeners {
+		if i == 0 {
+			go func(ln net.Listener) {
+				primaryErr <- serveHTTP(a.server, ln)
+			}(ln)
+
+			continue
+		}
+
+		go func(ln net.Listener) {
+			if err := serveHTTP(a.server, ln); err != nil && a.logger != nil {
+				a.logger.Printf("admin listener %s stopped: %v", ln.Addr(), err)
+			}
+		}(ln)
+	}
+
+	return <-primaryErr
+}
+
+func (a *App) logListening(kind string, ln net.Listener) {
+	if a.logger == nil {
+		return
+	}
+
+	a.logger.Printf("listening on %s (%s)", ln.Addr(), kind)
+}
+
+func serveHTTP(server *http.Server, ln net.Listener) error {
+	err := server.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("serve %s: %w", ln.Addr(), err)
+	}
+
+	return nil
 }
 
 func (a *App) Shutdown(c context.Context) error {

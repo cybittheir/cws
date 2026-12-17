@@ -31,6 +31,24 @@ func TestCalendarTemplatesExecuteInEveryView(t *testing.T) {
 			DateEnd:   "2026-12-16",
 			Kind:      domain.CalendarEventPersonal,
 		},
+		Booking: &domain.CalendarBooking{
+			Resource:    domain.BookingResourceCar,
+			Date:        "2026-12-16",
+			StartTime:   "09:00",
+			EndTime:     "10:00",
+			BookerName:  "Анна Петрова",
+			BookerEmail: "admin@alpha.example",
+			Route:       "Аэропорт",
+		},
+		BookingDate:            "2026-12-16",
+		BookingDateLabel:       bookingDateLabel("2026-12-16"),
+		BookingPrevDate:        "2026-12-15",
+		BookingNextDate:        "2026-12-17",
+		BookingToday:           "2026-12-16",
+		BookingResourceOptions: domain.BookingResourceOptions(),
+		BookingStartOptions:    domain.BookingStartTimeOptions(),
+		BookingEndOptions:      domain.BookingEndTimeOptions(),
+		BookingTimeLabels:      bookingTimeLabels(),
 	}
 	page.CalendarDays = []domain.CalendarDay{
 		{ID: 1, Date: "2026-01-01", Kind: domain.CalendarDayPublicHoliday, Name: "Новый год"},
@@ -57,7 +75,10 @@ func TestCalendarTemplatesExecuteInEveryView(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"calendar_event_form.html", "calendar_settings.html"} {
+	for _, name := range []string{
+		"calendar_event_form.html", "calendar_settings.html",
+		"calendar_booking_form.html", "calendar_bookings.html",
+	} {
 		var buffer bytes.Buffer
 		if err := h.t.ExecuteTemplate(&buffer, name, page); err != nil {
 			t.Fatalf("%s = %v", name, err)

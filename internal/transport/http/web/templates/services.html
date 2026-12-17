@@ -43,6 +43,7 @@
               <td>{{range $i, $s := .Signers}}{{if $i}} → {{end}}{{$s.PositionName}}{{else}}не назначены{{end}}</td>
               <td>{{if .Active}}Активен{{else}}Отключён{{end}}</td>
               <td>
+                <a class="button secondary compact" href="/services/{{.ID}}/accounts">Учётные записи</a>
                 <a class="button secondary compact" href="/management/services/{{.ID}}/edit">Изменить</a>
               </td>
             </tr>

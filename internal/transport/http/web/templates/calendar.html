@@ -19,6 +19,9 @@
       {{range .Vacations}}
       <a class="cal-pill vacation status-{{.Status}}" href="/calendar?view=team&date={{.DateStart}}" title="{{.Employee}} · {{.StatusLabel}} · {{.DateStart}} — {{.DateEnd}}">🏖 {{if .Own}}Мой отпуск{{else}}{{.Employee}}{{end}}</a>
       {{end}}
+      {{range .Bookings}}
+      <a class="cal-pill booking resource-{{.Resource}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}} · {{.Route}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{.Route}}</a>
+      {{end}}
     </div>
     {{end}}
   </div>
@@ -62,6 +65,7 @@
           {{if .Calendar.CanManage}}
           <a class="button secondary" href="/management/calendar">Настройки</a>
           {{end}}
+          <a class="button secondary" href="/calendar/bookings?date={{.Calendar.Anchor}}">Бронирования</a>
           <a class="button" href="/calendar/events/new?date={{.Calendar.TodayDate}}">+ Событие</a>
         </div>
       </header>
@@ -80,6 +84,7 @@
           <a class="{{if eq .Calendar.View "month"}}active{{end}}" href="/calendar?view=month&date={{.Calendar.Anchor}}">Месяц</a>
           <a class="{{if eq .Calendar.View "week"}}active{{end}}" href="/calendar?view=week&date={{.Calendar.Anchor}}">Неделя</a>
           <a class="{{if eq .Calendar.View "team"}}active{{end}}" href="/calendar?view=team&date={{.Calendar.Anchor}}">Отпуска компании</a>
+          <a href="/calendar/bookings?date={{.Calendar.Anchor}}">Бронирования</a>
         </nav>
       </div>
 
@@ -177,6 +182,16 @@
               <small>{{.KindLabel}}{{if .SpansDays}} · {{.DateStart}} – {{.DateEnd}}{{end}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
             </div>
             {{end}}
+            {{range .Bookings}}
+            <div class="cal-event booking resource-{{.Resource}}">
+              {{if .Editable}}
+              <a href="/calendar/bookings/{{.ID}}/edit">{{.Route}}</a>
+              {{else}}
+              <span>{{.Route}}</span>
+              {{end}}
+              <small>{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .WithCompanion}} · можно с попутчиком{{end}}</small>
+            </div>
+            {{end}}
           </article>
           {{end}}
         </div>
@@ -189,6 +204,8 @@
         <span><i class="legend-swatch working"></i> Рабочий день по переносу</span>
         <span><i class="legend-swatch birthday"></i> День рождения</span>
         <span><i class="legend-swatch vacation"></i> Отпуск</span>
+        <span><i class="legend-swatch booking-car"></i> Корпоративное авто</span>
+        <span><i class="legend-swatch booking-room"></i> Переговорная комната</span>
       </div>
     </main>
   </div>

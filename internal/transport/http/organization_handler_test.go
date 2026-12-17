@@ -297,6 +297,42 @@ func TestOrganizationUpdateAllowsCompanyAdminOwnOrganization(t *testing.T) {
 	}
 }
 
+func TestOrganizationUpdateAllowsSuperAdminWithLongCyrillicName(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	name := strings.Repeat("А", 80)
+
+	form := organizationForm(name)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/management/organizations/1/edit",
+		strings.NewReader(form.Encode()),
+	)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetPathValue("id", "1")
+
+	session := sessionForUser(testUser())
+	session.IsSystemAdmin = true
+	req = addTestUser(withAdminHost(req), session, "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.organizationUpdate(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusSeeOther, rec.Body.String())
+	}
+
+	company, err := h.store.GetCompany(req.Context(), 1)
+	if err != nil {
+		t.Fatalf("GetCompany() = %v", err)
+	}
+
+	if company.Name != name {
+		t.Fatal("a long Cyrillic organization name was not saved")
+	}
+}
+
 func TestOrganizationUpdateRejectsCompanyAdminOtherOrganization(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 

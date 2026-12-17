@@ -32,7 +32,7 @@ func paginateDirectory(
 	return paginateEntries(entries, page, size)
 }
 
-func directoryPageURL(query string, department, page, size int) string {
+func directoryPageURL(query string, department, tag, page, size int) string {
 	values := url.Values{}
 
 	if query != "" {
@@ -40,6 +40,9 @@ func directoryPageURL(query string, department, page, size int) string {
 	}
 	if department != 0 {
 		values.Set("department", strconv.Itoa(department))
+	}
+	if tag != 0 {
+		values.Set("tag", strconv.Itoa(tag))
 	}
 	if page > 1 {
 		values.Set("page", strconv.Itoa(page))
@@ -51,10 +54,10 @@ func directoryPageURL(query string, department, page, size int) string {
 
 func directoryPagination(
 	query string,
-	department, page, totalPages, size int,
+	department, tag, page, totalPages, size int,
 ) (links []PaginationLink, prevURL, nextURL string) {
 	return buildPagination(func(number int) string {
-		return directoryPageURL(query, department, number, size)
+		return directoryPageURL(query, department, tag, number, size)
 	}, page, totalPages)
 }
 
@@ -68,6 +71,6 @@ func directoryEmployeeIDs(entries []domain.DirectoryEntry) string {
 	return strings.Join(ids, ",")
 }
 
-func directorySelectionKey(companyID, department int, query string) string {
-	return fmt.Sprintf("directory:%d:%d:%s", companyID, department, query)
+func directorySelectionKey(companyID, department, tag int, query string) string {
+	return fmt.Sprintf("directory:%d:%d:%d:%s", companyID, department, tag, query)
 }

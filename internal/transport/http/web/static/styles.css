@@ -1188,3 +1188,38 @@ button.danger {
   .calendar-form-dates{grid-template-columns:1fr}
   .calendar-form-recurrence{grid-template-columns:1fr}
 }
+.tag-badge{display:inline-block;font-size:11px;line-height:1.5;padding:0 6px;border-radius:10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.tag-create-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:12px 0}
+.tag-create-form label{flex:1 1 240px}
+.tag-rename-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tag-rename-form input[type="text"]{min-width:160px;flex:1 1 160px}
+.tag-options{border:0;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:6px}
+.tag-options legend{font-weight:600;margin-bottom:4px}
+
+/* Calendar bookings: corporate car and meeting room */
+.cal-pill.booking.resource-car, .cal-event.booking.resource-car, .cal-allday-item.booking.resource-car{border-left-color:var(--warn)}
+.cal-pill.booking.resource-meeting_room, .cal-event.booking.resource-meeting_room, .cal-allday-item.booking.resource-meeting_room{border-left-color:var(--success)}
+.legend-swatch.booking-car{background:var(--warn)}
+.legend-swatch.booking-room{background:var(--success)}
+.booking-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.booking-card-head h2{margin:0}
+.booking-grid-wrap{overflow-x:auto;margin-top:12px}
+.booking-grid{display:grid;grid-template-columns:60px minmax(200px,1fr) minmax(200px,1fr);min-width:520px}
+.booking-axis-head,.booking-col-head{background:var(--surface-alt);border-bottom:1px solid var(--border);padding:7px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:bold}
+.booking-axis-head,.booking-axis{border-right:1px solid var(--border)}
+.booking-axis{display:flex;flex-direction:column;background:var(--surface)}
+.booking-axis-slot{height:22px;padding:0 6px;font-size:10px;line-height:22px;color:var(--muted);border-bottom:1px solid var(--border);box-sizing:border-box}
+.booking-track{position:relative;height:1056px;background:var(--surface);border-right:1px solid var(--border)}
+.booking-track:last-child{border-right:0}
+.booking-track-grid{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none}
+.booking-track-grid span{display:block;height:22px;border-bottom:1px solid var(--border);box-sizing:border-box}
+.booking-track-grid span:nth-child(2n){border-bottom-color:var(--border-strong,var(--border))}
+.booking-block{position:absolute;box-sizing:border-box;padding:2px 4px;border-radius:4px;background:var(--accent-soft);border-left:3px solid var(--accent);color:var(--text);text-decoration:none;overflow:hidden;font-size:10px;line-height:1.25;display:flex;flex-direction:column;gap:1px}
+.booking-block.resource-car{background:var(--warn-bg,var(--accent-soft));border-left-color:var(--warn)}
+.booking-block.resource-meeting_room{background:var(--success-bg);border-left-color:var(--success)}
+.booking-block:hover,.booking-block:focus{z-index:2;box-shadow:0 2px 8px var(--shadow)}
+.booking-block-time{font-weight:bold;white-space:nowrap}
+.booking-block strong{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.booking-block small{color:var(--muted);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.booking-list-card{margin-top:16px}
+.booking-table td small{display:block;color:var(--muted);font-size:11px}

@@ -1,21 +1,22 @@
 package http
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
+// employeeCard is available to every signed-in member of the company that
+// owns the card. Personal fields are then filtered by the viewer's role and
+// by the card owner's privacy settings in the directory.
 func (h *Handler) employeeCard(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
 	session := h.currentUser(r)
-
-	if !h.canManageAccounts(session) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
 
 	employeeID, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || employeeID <= 0 {
@@ -28,19 +29,55 @@ func (h *Handler) employeeCard(
 		session.ActiveCompanyID,
 		employeeID,
 	)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
 	if err != nil {
 		h.logger.Printf("load employee card: %v", err)
 		http.Error(w, "employee card error", http.StatusInternalServerError)
 		return
 	}
 
+	isSelf := session.User.ID > 0 && card.User.ID == session.User.ID
+	canManage := h.canManageAccounts(session)
+
+	// Colleagues only see cards that the owner keeps in the directory and
+	// that belong to active employees.
+	if !isSelf && !canManage &&
+		(!card.Employee.ShowInDirectory || card.Employee.Status != "active") {
+		http.NotFound(w, r)
+		return
+	}
+
+	fullAccess := isSelf || canManage
+	showPersonalEmail := fullAccess || card.Employee.ShowPersonalEmail
+	showBirthday := fullAccess || card.User.ShowBirthday
+
+	if !showPersonalEmail {
+		card.User.PersonalEmail = ""
+	}
+	if !showBirthday {
+		card.User.Birthday = ""
+	}
+	if !fullAccess {
+		card.Employee.LastWorkDay = ""
+	}
+
 	h.render(w, r, http.StatusOK, "employeecard.html", Page{
-		Title:             "Карточка сотрудника",
-		ActivePage:        "directory",
-		EmployeeCard:      card,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
+		Title:                     "Карточка сотрудника",
+		ActivePage:                "directory",
+		EmployeeCard:              card,
+		EmployeeCardPersonalEmail: showPersonalEmail && card.User.PersonalEmail != "",
+		EmployeeCardBirthday:      showBirthday && card.User.Birthday != "",
+		EmployeeCardLastWorkDay:   fullAccess && card.Employee.LastWorkDay != "",
+		EmployeeCardDateHired:     fullAccess,
+		EmployeeCardIsSelf:        isSelf,
+		CanManage:                 h.canManage(session),
+		CanManageAccounts:         canManage,
+		VacationCanManage:         h.canManageVacations(session),
+		MattermostEnabled:         h.cfg.MattermostEnabled(),
+		MattermostBaseURL:         strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 	})
 }
 

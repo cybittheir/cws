@@ -136,6 +136,20 @@
             {{end}}
           </div>
 
+          {{if .Account.UserID}}
+          <fieldset class="checkbox-group tag-options">
+            <legend>Теги сотрудника</legend>
+            {{range .Tags}}
+            <label class="checkbox-label">
+              <input type="checkbox" name="tag_ids" value="{{.ID}}" {{if index $.AccountTagIDs .ID}}checked{{end}}>
+              {{.Name}}
+            </label>
+            {{else}}
+            <small>Теги пока не созданы. Добавьте их в разделе «Должности».</small>
+            {{end}}
+          </fieldset>
+          {{end}}
+
           <div class="form-actions">
             <button class="primary" type="submit">{{.SubmitLabel}}</button>
             <a class="secondary" href="/accounts">Отмена</a>

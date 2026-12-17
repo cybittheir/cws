@@ -126,6 +126,7 @@ type Employee struct {
 	ShowInDirectory     bool
 	PrimaryDepartmentID int
 	Role                Role
+	Status              string
 	Version             int
 	DateHired           time.Time
 	LastWorkDay         string

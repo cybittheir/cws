@@ -1,0 +1,79 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/calendar/bookings?date={{.Booking.Date}}">← Бронирования</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      <form class="form-card calendar-form" method="post" action="{{.FormAction}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label>Ресурс
+          <select name="resource" required>
+            {{range .BookingResourceOptions}}
+            <option value="{{.Value}}" {{if eq $.Booking.Resource .Value}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <label>Дата
+          <input type="date" name="date" value="{{.Booking.Date}}" required>
+        </label>
+
+        <div class="calendar-form-dates">
+          <label>Начало
+            <select name="start_time" required>
+              {{range .BookingStartOptions}}
+              <option value="{{.Value}}" {{if eq $.Booking.StartTime .Value}}selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </select>
+          </label>
+
+          <label>Окончание
+            <select name="end_time" required>
+              {{range .BookingEndOptions}}
+              <option value="{{.Value}}" {{if eq $.Booking.EndTime .Value}}selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </select>
+          </label>
+        </div>
+
+        <p class="form-hint">
+          Шкала времени — 30 минут. Время бронирования по умолчанию — один час.
+        </p>
+
+        <label>Маршрут
+          <input type="text" name="route" value="{{.Booking.Route}}" maxlength="200"
+                 placeholder="Например: Аэропорт" required>
+        </label>
+
+        <p class="form-hint">
+          Обязательное поле: достаточно одного слова из трёх и более букв.
+        </p>
+
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="with_companion" value="1" {{if .Booking.WithCompanion}}checked{{end}}>
+            Можно с попутчиком
+          </label>
+        </div>
+
+        <p class="hint">
+          Забронировал: <b>{{.Booking.BookerName}}</b>{{if .Booking.BookerEmail}} · {{.Booking.BookerEmail}}{{end}}
+        </p>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">{{.SubmitLabel}}</button>
+          <a class="secondary" href="/calendar/bookings?date={{.Booking.Date}}">Отмена</a>
+        </div>
+      </form>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

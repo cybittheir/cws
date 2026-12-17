@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -122,6 +123,10 @@ func vacationRowsFromMatrix(matrix [][]string) ([]ImportVacationRow, error) {
 		return nil, importFileError("в файле нет строк с данными")
 	}
 
+	if columns, headerRow, ok := detectLegacyVacationHeader(matrix); ok {
+		return vacationRowsFromLegacyMatrix(matrix, columns, headerRow)
+	}
+
 	headerRow := -1
 	columns := make(map[string]int)
 
@@ -205,6 +210,303 @@ func vacationRowsFromMatrix(matrix [][]string) ([]ImportVacationRow, error) {
 
 func normalizeVacationHeader(value string) string {
 	return strings.ToLower(strings.Join(strings.Fields(value), " "))
+}
+
+// legacyVacationColumns are the positions of the columns in the CSV export of
+// the previous portal version.
+type legacyVacationColumns struct {
+	Department int
+	Employee   int
+	Dates      int
+}
+
+// detectLegacyVacationHeader recognizes the "№ Отдела;Сотрудник;...;Даты"
+// layout used by the old site export. The columns with day counts are ignored,
+// because the periods are defined by the date ranges.
+func detectLegacyVacationHeader(
+	matrix [][]string,
+) (legacyVacationColumns, int, bool) {
+	for index, row := range matrix {
+		if vacationRowEmpty(row) {
+			continue
+		}
+
+		candidate := legacyVacationColumns{Department: -1, Employee: -1, Dates: -1}
+
+		for i, cell := range row {
+			key := normalizeVacationHeader(cell)
+
+			switch {
+			case candidate.Department < 0 && strings.Contains(key, "отдел"):
+				candidate.Department = i
+			case candidate.Employee < 0 && strings.Contains(key, "сотрудник"):
+				candidate.Employee = i
+			case candidate.Dates < 0 && strings.HasPrefix(key, "даты"):
+				candidate.Dates = i
+			}
+		}
+
+		if candidate.Employee >= 0 && candidate.Dates >= 0 {
+			return candidate, index, true
+		}
+	}
+
+	return legacyVacationColumns{}, -1, false
+}
+
+var (
+	legacyVacationDatePattern       = regexp.MustCompile(`(\d{1,2})[./](\d{1,2})[./](\d{4})`)
+	legacyVacationDepartmentPattern = regexp.MustCompile(`\d+`)
+)
+
+func vacationRowsFromLegacyMatrix(
+	matrix [][]string,
+	columns legacyVacationColumns,
+	headerRow int,
+) ([]ImportVacationRow, error) {
+	var rows []ImportVacationRow
+
+	for index := headerRow + 1; index < len(matrix); index++ {
+		row := matrix[index]
+		if vacationRowEmpty(row) {
+			continue
+		}
+
+		get := func(position int) string {
+			if position < 0 || position >= len(row) {
+				return ""
+			}
+
+			return strings.TrimSpace(row[position])
+		}
+
+		name := cleanImportCell(get(columns.Employee))
+		lowerName := strings.ToLower(name)
+		if name == "" || lowerName == "сотрудник" || strings.HasPrefix(lowerName, "сотрудник ") {
+			continue
+		}
+
+		departmentNo := 0
+		if digits := legacyVacationDepartmentPattern.FindString(get(columns.Department)); digits != "" {
+			departmentNo, _ = strconv.Atoi(digits)
+		}
+
+		var dateParts []string
+		for i := columns.Dates; i < len(row); i++ {
+			if value := strings.TrimSpace(row[i]); value != "" {
+				dateParts = append(dateParts, value)
+			}
+		}
+
+		dates := legacyVacationDates(strings.Join(dateParts, "\n"))
+
+		appendRow := func(start, end string) error {
+			if len(rows) >= MaxVacationImportRows {
+				return importFileError("в файле больше %d строк", MaxVacationImportRows)
+			}
+
+			rows = append(rows, ImportVacationRow{
+				Line:         index + 1,
+				EmployeeName: name,
+				DepartmentNo: departmentNo,
+				Start:        start,
+				End:          end,
+			})
+
+			return nil
+		}
+
+		if len(dates) == 0 {
+			if len(dateParts) > 0 {
+				// Keep one row so the report points at the malformed cell.
+				if err := appendRow(strings.Join(dateParts, " "), ""); err != nil {
+					return nil, err
+				}
+			}
+
+			continue
+		}
+
+		for i := 0; i+1 < len(dates); i += 2 {
+			if err := appendRow(dates[i], dates[i+1]); err != nil {
+				return nil, err
+			}
+		}
+
+		if len(dates)%2 != 0 {
+			if err := appendRow(dates[len(dates)-1], ""); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if len(rows) == 0 {
+		return nil, importFileError("в файле нет строк с данными")
+	}
+
+	return rows, nil
+}
+
+// legacyVacationDates extracts date pairs from a cell that may contain one or
+// more "DD/MM/YYYY - DD/MM/YYYY" ranges separated by spaces, dashes or line
+// breaks. Only the dates themselves are used, so the surrounding punctuation
+// of the old export does not matter.
+func legacyVacationDates(value string) []string {
+	matches := legacyVacationDatePattern.FindAllStringSubmatch(value, -1)
+	dates := make([]string, 0, len(matches))
+
+	for _, match := range matches {
+		day, errDay := strconv.Atoi(match[1])
+		month, errMonth := strconv.Atoi(match[2])
+		year, errYear := strconv.Atoi(match[3])
+		if errDay != nil || errMonth != nil || errYear != nil {
+			continue
+		}
+
+		date := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+		if date.Year() != year || int(date.Month()) != month || date.Day() != day {
+			continue
+		}
+
+		dates = append(dates, date.Format("2006-01-02"))
+	}
+
+	return dates
+}
+
+func normalizeVacationImportName(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	value = strings.ReplaceAll(value, "ё", "е")
+	value = strings.NewReplacer(".", " ", ",", " ").Replace(value)
+
+	return strings.Join(strings.Fields(value), " ")
+}
+
+func vacationImportNameKey(parts ...string) string {
+	nonEmpty := make([]string, 0, len(parts))
+
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			nonEmpty = append(nonEmpty, part)
+		}
+	}
+
+	return strings.Join(nonEmpty, " ")
+}
+
+func vacationEmployeeNameKeys(employee domain.VacationEmployee) []string {
+	last := normalizeVacationImportName(employee.LastName)
+	first := normalizeVacationImportName(employee.FirstName)
+	middle := normalizeVacationImportName(employee.MiddleName)
+
+	keys := make(map[string]bool)
+	add := func(parts ...string) {
+		if key := vacationImportNameKey(parts...); key != "" {
+			keys[key] = true
+		}
+	}
+
+	add(last, first, middle)
+	add(first, last, middle)
+
+	if last != "" && first != "" {
+		add(last, first)
+		add(first, last)
+	}
+
+	result := make([]string, 0, len(keys))
+	for key := range keys {
+		result = append(result, key)
+	}
+
+	return result
+}
+
+func vacationEmployeeNameIndex(
+	employees []domain.VacationEmployee,
+) map[string][]domain.VacationEmployee {
+	index := make(map[string][]domain.VacationEmployee)
+
+	for _, employee := range employees {
+		for _, key := range vacationEmployeeNameKeys(employee) {
+			duplicate := false
+
+			for _, existing := range index[key] {
+				if existing.EmployeeID == employee.EmployeeID {
+					duplicate = true
+					break
+				}
+			}
+
+			if !duplicate {
+				index[key] = append(index[key], employee)
+			}
+		}
+	}
+
+	return index
+}
+
+// matchVacationEmployeeByName resolves the "Фамилия Имя" value from the old
+// export. The department number is used only to disambiguate equal names,
+// because the old numbering is not guaranteed to match the current database.
+func matchVacationEmployeeByName(
+	index map[string][]domain.VacationEmployee,
+	name string,
+	departmentNo int,
+) (domain.VacationEmployee, bool, bool) {
+	normalized := normalizeVacationImportName(name)
+	if normalized == "" {
+		return domain.VacationEmployee{}, false, false
+	}
+
+	tokens := strings.Fields(normalized)
+	candidates := make(map[int]domain.VacationEmployee)
+
+	addCandidates := func(key string) {
+		for _, employee := range index[key] {
+			candidates[employee.EmployeeID] = employee
+		}
+	}
+
+	addCandidates(normalized)
+
+	if len(tokens) >= 3 {
+		addCandidates(vacationImportNameKey(tokens[0], tokens[1]))
+		addCandidates(vacationImportNameKey(tokens[1], tokens[0]))
+		addCandidates(vacationImportNameKey(tokens[1], tokens[0], tokens[2]))
+	} else if len(tokens) == 2 {
+		addCandidates(vacationImportNameKey(tokens[1], tokens[0]))
+	}
+
+	if len(candidates) == 0 {
+		return domain.VacationEmployee{}, false, false
+	}
+
+	matches := make([]domain.VacationEmployee, 0, len(candidates))
+	for _, employee := range candidates {
+		matches = append(matches, employee)
+	}
+
+	if len(matches) == 1 {
+		return matches[0], true, false
+	}
+
+	if departmentNo > 0 {
+		var inDepartment []domain.VacationEmployee
+
+		for _, employee := range matches {
+			if employee.DepartmentID == departmentNo {
+				inDepartment = append(inDepartment, employee)
+			}
+		}
+
+		if len(inDepartment) == 1 {
+			return inDepartment[0], true, false
+		}
+	}
+
+	return domain.VacationEmployee{}, false, true
 }
 
 func vacationRowEmpty(row []string) bool {

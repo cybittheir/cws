@@ -27,6 +27,7 @@
           Импортированные периоды создаются как плановые. Пересекающиеся периоды
           и строки с неизвестными сотрудниками пропускаются с отчётом.
           За один импорт можно загрузить до 5000 строк.
+          Формат старой версии сайта распознаётся автоматически.
         </p>
 
         <form method="post" action="/management/vacations/import" enctype="multipart/form-data" class="vacation-form">
@@ -37,6 +38,32 @@
             <input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
           </label>
           <button class="primary" type="submit">Импортировать</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Импорт из старой версии сайта</h2>
+        <p>
+          Для перехода со старой версии портала загрузите CSV-файл с экспортом отпусков.
+          Формат определяется автоматически по заголовку:
+        </p>
+        <pre class="vacation-sample">№ Отдела;Сотрудник;Раб. дн.;Клнд. дн.;Клнд. дн.(ТК РФ);Даты (с - по)
+13;Фамилия Имя;=10+10;=14+14;=14+14;05/04/2027 - 18/04/2027;11/10/2027 - 24/10/2027</pre>
+        <p class="muted">
+          Сотрудник определяется по ФИО, колонки с количеством дней игнорируются.
+          Если в строке указано несколько диапазонов дат, будет создано несколько периодов.
+          Периоды добавляются как плановые — после импорта проверьте и зафиксируйте их
+          в управлении отпусками.
+        </p>
+
+        <form method="post" action="/management/vacations/import" enctype="multipart/form-data" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+          <label class="wide">
+            <span>Файл старой версии</span>
+            <input type="file" name="file" accept=".csv,text/csv" required>
+          </label>
+          <button class="secondary" type="submit">Импортировать старый формат</button>
         </form>
       </section>
 

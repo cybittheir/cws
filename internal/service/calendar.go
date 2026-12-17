@@ -73,7 +73,21 @@ type CalendarDayView struct {
 	PersonalEvents []CalendarEventView
 	SharedEvents   []CalendarEventView
 	Vacations      []CalendarVacationView
+	Bookings       []CalendarBookingView
 	HasItems       bool
+}
+
+// CalendarBookingView is one car or meeting-room booking shown in a day cell.
+type CalendarBookingView struct {
+	ID            int
+	Date          string
+	Resource      string
+	ResourceLabel string
+	TimeRange     string
+	BookerName    string
+	Route         string
+	WithCompanion bool
+	Editable      bool
 }
 
 // CalendarVacationView is one vacation segment shown in a calendar cell.
@@ -135,6 +149,7 @@ type CalendarInput struct {
 	Events    []domain.CalendarEvent
 	Birthdays []repository.BirthdayRecord
 	Vacations []domain.VacationPeriod
+	Bookings  []domain.CalendarBooking
 	UserID    int
 	CanManage bool
 }
@@ -153,6 +168,7 @@ type calendarBuilder struct {
 	events    []preparedCalendarEvent
 	birthdays []repository.BirthdayRecord
 	vacations []domain.VacationPeriod
+	bookings  []domain.CalendarBooking
 	userID    int
 	canManage bool
 }
@@ -247,6 +263,7 @@ func BuildCalendar(in CalendarInput) CalendarView {
 		events:    prepareCalendarEvents(in.Events, location, expandFrom, expandTo),
 		birthdays: in.Birthdays,
 		vacations: in.Vacations,
+		bookings:  in.Bookings,
 		userID:    in.UserID,
 		canManage: in.CanManage,
 	}
@@ -380,9 +397,42 @@ func (b calendarBuilder) buildDay(date time.Time, inMonth bool) CalendarDayView 
 	}
 
 	day.Vacations = b.vacationsOn(date)
-	day.HasItems = len(day.Birthdays) > 0 || len(day.Events) > 0 || len(day.Vacations) > 0
+	day.Bookings = b.bookingsOn(date)
+	day.HasItems = len(day.Birthdays) > 0 || len(day.Events) > 0 ||
+		len(day.Vacations) > 0 || len(day.Bookings) > 0
 
 	return day
+}
+
+func (b calendarBuilder) bookingsOn(date time.Time) []CalendarBookingView {
+	key := domain.CalendarDateKey(date)
+
+	var views []CalendarBookingView
+
+	for _, booking := range b.bookings {
+		if booking.Date != key {
+			continue
+		}
+
+		booker := booking.BookerName
+		if booker == "" {
+			booker = booking.BookerEmail
+		}
+
+		views = append(views, CalendarBookingView{
+			ID:            booking.ID,
+			Date:          booking.Date,
+			Resource:      booking.Resource,
+			ResourceLabel: booking.ResourceLabel(),
+			TimeRange:     booking.TimeRangeLabel(),
+			BookerName:    booker,
+			Route:         booking.Route,
+			WithCompanion: booking.WithCompanion,
+			Editable:      booking.UserID == b.userID || b.canManage,
+		})
+	}
+
+	return views
 }
 
 func (b calendarBuilder) vacationsOn(date time.Time) []CalendarVacationView {

@@ -31,11 +31,13 @@
           </div>
 
           <div class="form-actions">
-            <button type="button" class="secondary" disabled title="Раздел в разработке">
-              Отпуск
-            </button>
+            {{if .EmployeeCardIsSelf}}
+            <a class="secondary" href="/vacations">Отпуск</a>
+            {{else if .VacationCanManage}}
+            <a class="secondary" href="/management/vacations">Отпуск</a>
+            {{end}}
 
-            {{if .EmployeeCard.Employee.LastWorkDay}}
+            {{if and .CanManageAccounts .EmployeeCard.Employee.LastWorkDay}}
             <a
               class="primary"
               href="/management/offboarding-sheets?employee_id={{.EmployeeCard.Employee.ID}}"
@@ -47,11 +49,6 @@
         </div>
 
         <div class="profile-grid">
-          <div class="profile-field">
-            <small>ДОЛЖНОСТЬ</small>
-            <span>{{.EmployeeCard.Employee.Position}}</span>
-          </div>
-
           <div class="profile-field">
             <small>ПОДРАЗДЕЛЕНИЕ</small>
             {{if .EmployeeCard.Department}}
@@ -72,16 +69,14 @@
             {{end}}
           </div>
 
+          {{if .EmployeeCardPersonalEmail}}
           <div class="profile-field">
             <small>ЛИЧНЫЙ EMAIL</small>
-            {{if .EmployeeCard.User.PersonalEmail}}
             <a href="mailto:{{.EmployeeCard.User.PersonalEmail}}">
               {{.EmployeeCard.User.PersonalEmail}}
             </a>
-            {{else}}
-            <span class="muted">Не указан</span>
-            {{end}}
           </div>
+          {{end}}
 
           <div class="profile-field">
             <small>ВНУТРЕННИЙ ТЕЛЕФОН</small>
@@ -101,40 +96,50 @@
             {{end}}
           </div>
 
+          {{if .EmployeeCardBirthday}}
+          <div class="profile-field">
+            <small>ДЕНЬ РОЖДЕНИЯ</small>
+            <span>{{.EmployeeCard.User.BirthdayText}}</span>
+          </div>
+          {{end}}
+
           <div class="profile-field">
             <small>TELEGRAM</small>
             {{if .EmployeeCard.User.TelegramUsername}}
-            <span>{{.EmployeeCard.User.TelegramUsername}}</span>
+            <a href="https://t.me/{{.EmployeeCard.User.TelegramUsername}}" rel="noopener noreferrer">{{.EmployeeCard.User.TelegramUsername}}</a>
             {{else}}
             <span class="muted">Не указан</span>
             {{end}}
           </div>
 
+          {{if .MattermostEnabled}}
           <div class="profile-field">
             <small>MATTERMOST</small>
             {{if .EmployeeCard.Employee.MattermostUsername}}
-            <span>{{.EmployeeCard.Employee.MattermostUsername}}</span>
+            <a href="{{.MattermostBaseURL}}/@{{.EmployeeCard.Employee.MattermostUsername}}" rel="noopener noreferrer">{{.EmployeeCard.Employee.MattermostUsername}}</a>
             {{else}}
             <span class="muted">Не указан</span>
             {{end}}
           </div>
+          {{end}}
 
+          {{if .EmployeeCardDateHired}}
           <div class="profile-field">
             <small>ДАТА ПРИЁМА</small>
             <span>{{.EmployeeCard.Employee.DateHired.Format "02.01.2006"}}</span>
           </div>
+          {{end}}
 
+          {{if .EmployeeCardLastWorkDay}}
           <div class="profile-field">
             <small>ПОСЛЕДНИЙ РАБОЧИЙ ДЕНЬ</small>
-            {{if .EmployeeCard.Employee.LastWorkDay}}
             <span>{{.EmployeeCard.Employee.LastWorkDay}}</span>
-            {{else}}
-            <span class="muted">Не указан</span>
-            {{end}}
           </div>
+          {{end}}
         </div>
       </section>
 
+      {{if .CanManageAccounts}}
       <section class="card form-panel">
         <h2>Последний рабочий день</h2>
         <p class="hint">
@@ -164,6 +169,7 @@
           </div>
         </form>
       </section>
+      {{end}}
     </main>
   </div>
 

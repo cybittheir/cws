@@ -298,6 +298,88 @@ func TestVacationImportUploadCSV(t *testing.T) {
 	}
 }
 
+func TestVacationImportPageOffersLegacyFormat(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	user, err := h.store.UserByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/management/vacations/import?year=2027", nil)
+	req = addTestUser(req, sessionForUser(user), "csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.vacationImportPage(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "Импорт из старой версии сайта") {
+		t.Error("import page does not describe the legacy format")
+	}
+	if !strings.Contains(body, "Импортировать старый формат") {
+		t.Error("import page does not contain the legacy import button")
+	}
+}
+
+func TestVacationImportUploadLegacyCSV(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	user, err := h.store.UserByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	if err = writer.WriteField("year", "2027"); err != nil {
+		t.Fatalf("WriteField() = %v", err)
+	}
+
+	file, err := writer.CreateFormFile("file", "old-vacations.csv")
+	if err != nil {
+		t.Fatalf("CreateFormFile() = %v", err)
+	}
+	if _, err = file.Write([]byte(
+		"№ Отдела;Сотрудник;Раб. дн.;Клнд. дн.;Клнд. дн.(ТК РФ);Даты (с - по)\n" +
+			"13;Петров Иван;=10+10;=14+14;=14+14;05/04/2027 - 18/04/2027;11/10/2027 - 24/10/2027\n",
+	)); err != nil {
+		t.Fatalf("file write = %v", err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatalf("multipart close = %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/management/vacations/import", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req = addTestUser(req, sessionForUser(user), "csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.vacationImportUpload(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Результат импорта") {
+		t.Error("import report page was not rendered")
+	}
+	if !strings.Contains(rec.Body.String(), "Петров") {
+		t.Error("import report does not contain the matched employee")
+	}
+
+	periods, err := h.store.VacationPeriods(context.Background(), 1, 2027, 2)
+	if err != nil {
+		t.Fatalf("VacationPeriods() = %v", err)
+	}
+	if len(periods) != 2 {
+		t.Errorf("stored periods = %d, want 2", len(periods))
+	}
+}
+
 func TestVacationImportRejectsUnknownFileType(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"corporate-workspace/internal/domain"
@@ -115,6 +116,40 @@ func TestOrganizationServiceRejectsInvalidCompany(t *testing.T) {
 	})
 	if !errors.Is(err, ErrOrganizationInvalid) {
 		t.Fatalf("Create() error = %v, want ErrOrganizationInvalid", err)
+	}
+}
+
+func TestOrganizationServiceCountsCyrillicInCharacters(t *testing.T) {
+	svc := newOrganizationTestService(t)
+	ctx := context.Background()
+
+	// 80 Cyrillic characters take 160 bytes but are a valid 80-character name.
+	name := strings.Repeat("А", 80)
+
+	created, err := svc.Create(ctx, 1, domain.Company{
+		Name:     name,
+		LogoText: "АЛЬФ",
+		TimeZone: "Europe/Moscow",
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	if created.LogoText != "АЛЬФ" {
+		t.Errorf("LogoText = %q, want АЛЬФ", created.LogoText)
+	}
+
+	_, err = svc.Create(ctx, 1, domain.Company{
+		Name:     "ООО «Пять букв»",
+		LogoText: "АЛЬФА",
+	})
+	if !errors.Is(err, ErrOrganizationInvalid) {
+		t.Fatalf("five-letter logo: error = %v, want ErrOrganizationInvalid", err)
+	}
+
+	var orgErr *OrganizationError
+	if !errors.As(err, &orgErr) || !strings.Contains(orgErr.Message, "логотипа") {
+		t.Fatalf("five-letter logo: error = %v, want a logo message", err)
 	}
 }
 
