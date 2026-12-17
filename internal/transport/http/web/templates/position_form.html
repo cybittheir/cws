@@ -17,6 +17,11 @@
           <input type="text" name="name" value="{{.Position.Name}}" maxlength="120" required>
         </label>
 
+        <label>Ранг должности
+          <input type="number" name="rank" value="{{.Position.Rank}}" min="1" max="9999" required>
+        </label>
+        <p class="hint">От 1 до 9999. Меньше — выше; по умолчанию 100. При равном ранге порядок по имени.</p>
+
         <div class="form-actions">
           <button class="primary" type="submit">{{.SubmitLabel}}</button>
           <a class="secondary" href="/management/positions">Отмена</a>

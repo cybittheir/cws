@@ -19,7 +19,12 @@ func (s *Store) CompanySettings(ctx context.Context, companyID int) (domain.Comp
 SELECT
 	smtp_enabled, smtp_host, smtp_port, smtp_security, smtp_username,
 	smtp_password_enc, smtp_from_address, smtp_from_name, import_max_new,
-	birthday_digest_weekends, daily_digest_time, last_birthday_digest_date
+	birthday_digest_weekends, daily_digest_time, last_birthday_digest_date,
+	car_booking_start_time, car_booking_end_time, car_booking_step_minutes,
+	car_booking_default_duration_minutes,
+	meeting_room_booking_start_time, meeting_room_booking_end_time,
+	meeting_room_booking_step_minutes,
+	meeting_room_booking_default_duration_minutes
 FROM company_settings
 WHERE company_id = ?
 `, companyID).Scan(
@@ -35,6 +40,14 @@ WHERE company_id = ?
 		&weekends,
 		&settings.DailyDigestTime,
 		&settings.LastBirthdayDigestDate,
+		&settings.CarBookingStartTime,
+		&settings.CarBookingEndTime,
+		&settings.CarBookingStepMinutes,
+		&settings.CarBookingDefaultDurationMinutes,
+		&settings.MeetingRoomBookingStartTime,
+		&settings.MeetingRoomBookingEndTime,
+		&settings.MeetingRoomBookingStepMinutes,
+		&settings.MeetingRoomBookingDefaultDurationMinutes,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
@@ -70,8 +83,14 @@ INSERT INTO company_settings (
 	company_id, smtp_enabled, smtp_host, smtp_port, smtp_security,
 	smtp_username, smtp_password_enc, smtp_from_address, smtp_from_name,
 	import_max_new, birthday_digest_weekends, daily_digest_time,
-	last_birthday_digest_date, updated_by
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	last_birthday_digest_date,
+	car_booking_start_time, car_booking_end_time, car_booking_step_minutes,
+	car_booking_default_duration_minutes,
+	meeting_room_booking_start_time, meeting_room_booking_end_time,
+	meeting_room_booking_step_minutes,
+	meeting_room_booking_default_duration_minutes,
+	updated_by
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(company_id) DO UPDATE SET
 	smtp_enabled = excluded.smtp_enabled,
 	smtp_host = excluded.smtp_host,
@@ -85,6 +104,14 @@ ON CONFLICT(company_id) DO UPDATE SET
 	birthday_digest_weekends = excluded.birthday_digest_weekends,
 	daily_digest_time = excluded.daily_digest_time,
 	last_birthday_digest_date = excluded.last_birthday_digest_date,
+	car_booking_start_time = excluded.car_booking_start_time,
+	car_booking_end_time = excluded.car_booking_end_time,
+	car_booking_step_minutes = excluded.car_booking_step_minutes,
+	car_booking_default_duration_minutes = excluded.car_booking_default_duration_minutes,
+	meeting_room_booking_start_time = excluded.meeting_room_booking_start_time,
+	meeting_room_booking_end_time = excluded.meeting_room_booking_end_time,
+	meeting_room_booking_step_minutes = excluded.meeting_room_booking_step_minutes,
+	meeting_room_booking_default_duration_minutes = excluded.meeting_room_booking_default_duration_minutes,
 	updated_at = CURRENT_TIMESTAMP,
 	updated_by = excluded.updated_by
 `,
@@ -101,6 +128,14 @@ ON CONFLICT(company_id) DO UPDATE SET
 		weekends,
 		settings.DailyDigestTime,
 		settings.LastBirthdayDigestDate,
+		settings.CarBookingStartTime,
+		settings.CarBookingEndTime,
+		settings.CarBookingStepMinutes,
+		settings.CarBookingDefaultDurationMinutes,
+		settings.MeetingRoomBookingStartTime,
+		settings.MeetingRoomBookingEndTime,
+		settings.MeetingRoomBookingStepMinutes,
+		settings.MeetingRoomBookingDefaultDurationMinutes,
 		updatedBy,
 	)
 

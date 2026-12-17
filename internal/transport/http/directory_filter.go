@@ -1,6 +1,7 @@
 package http
 
 import (
+	"sort"
 	"strings"
 
 	"corporate-workspace/internal/domain"
@@ -60,6 +61,39 @@ func filterEntriesByDepartment(
 	}
 
 	return filtered, id
+}
+
+// sortDirectoryEntries orders employees by position rank (lower is more
+// senior), then by full name.
+func sortDirectoryEntries(entries []domain.DirectoryEntry) {
+	rankOf := func(entry domain.DirectoryEntry) int {
+		if !domain.ValidPositionRank(entry.Employee.PositionRank) {
+			return domain.PositionRankDefault
+		}
+
+		return entry.Employee.PositionRank
+	}
+	nameOf := func(entry domain.DirectoryEntry) string {
+		return strings.ToLower(strings.Join([]string{
+			entry.User.LastName,
+			entry.User.FirstName,
+			entry.User.MiddleName,
+		}, " "))
+	}
+
+	sort.SliceStable(entries, func(i, j int) bool {
+		ri, rj := rankOf(entries[i]), rankOf(entries[j])
+		if ri != rj {
+			return ri < rj
+		}
+
+		ni, nj := nameOf(entries[i]), nameOf(entries[j])
+		if ni != nj {
+			return ni < nj
+		}
+
+		return entries[i].Employee.ID < entries[j].Employee.ID
+	})
 }
 
 // departmentFilterHeads is the special department filter value that lists

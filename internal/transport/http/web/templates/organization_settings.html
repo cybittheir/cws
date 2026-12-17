@@ -159,6 +159,60 @@
       </div>
 
       <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/bookings">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Шкалы времени бронирований</h2>
+
+          <h3>Корпоративное авто</h3>
+          <label>Начало рабочего дня
+            <input type="time" name="car_booking_start_time" value="{{.Settings.CarBookingStartTime}}" required>
+          </label>
+          <label>Окончание рабочего дня
+            <input type="time" name="car_booking_end_time" value="{{.Settings.CarBookingEndTime}}" required>
+          </label>
+          <label>Шаг, минут (от 5 до 120)
+            <input type="number" name="car_booking_step_minutes" value="{{.Settings.CarBookingStepMinutes}}" min="5" max="120" required>
+          </label>
+          <label>Длительность по умолчанию, минут
+            <input type="number" name="car_booking_default_duration_minutes" value="{{.Settings.CarBookingDefaultDurationMinutes}}" min="5" max="1440" required>
+          </label>
+
+          <h3>Переговорная комната</h3>
+          <label>Начало рабочего дня
+            <input type="time" name="meeting_room_booking_start_time" value="{{.Settings.MeetingRoomBookingStartTime}}" required>
+          </label>
+          <label>Окончание рабочего дня
+            <input type="time" name="meeting_room_booking_end_time" value="{{.Settings.MeetingRoomBookingEndTime}}" required>
+          </label>
+          <label>Шаг, минут (от 5 до 120)
+            <input type="number" name="meeting_room_booking_step_minutes" value="{{.Settings.MeetingRoomBookingStepMinutes}}" min="5" max="120" required>
+          </label>
+          <label>Длительность по умолчанию, минут
+            <input type="number" name="meeting_room_booking_default_duration_minutes" value="{{.Settings.MeetingRoomBookingDefaultDurationMinutes}}" min="5" max="1440" required>
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить шкалы</button>
+          </div>
+        </form>
+
+        <div class="form-card">
+          <h2>Как работают шкалы</h2>
+          <p class="hint">
+            Шкала задаёт видимые часы и шаг времени для бронирований. Начало и окончание
+            брони выбираются из шкалы, а окончание должно быть позже начала.
+          </p>
+          <p class="hint">
+            Шаг должен делить рабочий день нацело. Длительность по умолчанию кратна шагу
+            и не превышает рабочий день; она подставляется при создании брони.
+          </p>
+          <p class="hint">
+            Для переговорной комнаты попутчик недоступен. Цель бронирования необязательна.
+          </p>
+        </div>
+      </div>
+
+      <div class="settings-grid">
         <div class="form-card">
           <h2>Ограничения на импорт</h2>
 

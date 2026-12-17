@@ -20,7 +20,7 @@
       <a class="cal-pill vacation status-{{.Status}}" href="/calendar?view=team&date={{.DateStart}}" title="{{.Employee}} · {{.StatusLabel}} · {{.DateStart}} — {{.DateEnd}}">🏖 {{if .Own}}Мой отпуск{{else}}{{.Employee}}{{end}}</a>
       {{end}}
       {{range .Bookings}}
-      <a class="cal-pill booking resource-{{.Resource}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}} · {{.Route}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{.Route}}</a>
+      <a class="cal-pill booking resource-{{.Resource}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{if eq .Resource "car"}}car{{else}}meeting-room{{end}}?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
       {{end}}
     </div>
     {{end}}
@@ -65,7 +65,7 @@
           {{if .Calendar.CanManage}}
           <a class="button secondary" href="/management/calendar">Настройки</a>
           {{end}}
-          <a class="button secondary" href="/calendar/bookings?date={{.Calendar.Anchor}}">Бронирования</a>
+          <a class="button secondary" href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
           <a class="button" href="/calendar/events/new?date={{.Calendar.TodayDate}}">+ Событие</a>
         </div>
       </header>
@@ -84,7 +84,7 @@
           <a class="{{if eq .Calendar.View "month"}}active{{end}}" href="/calendar?view=month&date={{.Calendar.Anchor}}">Месяц</a>
           <a class="{{if eq .Calendar.View "week"}}active{{end}}" href="/calendar?view=week&date={{.Calendar.Anchor}}">Неделя</a>
           <a class="{{if eq .Calendar.View "team"}}active{{end}}" href="/calendar?view=team&date={{.Calendar.Anchor}}">Отпуска компании</a>
-          <a href="/calendar/bookings?date={{.Calendar.Anchor}}">Бронирования</a>
+          <a href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
         </nav>
       </div>
 
@@ -185,9 +185,9 @@
             {{range .Bookings}}
             <div class="cal-event booking resource-{{.Resource}}">
               {{if .Editable}}
-              <a href="/calendar/bookings/{{.ID}}/edit">{{.Route}}</a>
+              <a href="/calendar/bookings/{{.ID}}/edit">{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
               {{else}}
-              <span>{{.Route}}</span>
+              <span>{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</span>
               {{end}}
               <small>{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .WithCompanion}} · можно с попутчиком{{end}}</small>
             </div>

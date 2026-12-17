@@ -21,6 +21,7 @@ var (
 	ErrPositionNotFound        = errors.New("position not found")
 	ErrPositionNameInvalid     = errors.New("invalid position name")
 	ErrPositionNameTaken       = errors.New("position name taken")
+	ErrPositionRankInvalid     = errors.New("invalid position rank")
 	ErrPositionInUse           = errors.New("position in use")
 	ErrTagNotFound             = errors.New("tag not found")
 	ErrTagNameInvalid          = errors.New("invalid tag name")
@@ -184,8 +185,18 @@ type Store interface {
 	) error
 
 	Positions(ctx context.Context, companyID int) ([]domain.Position, error)
-	CreatePosition(ctx context.Context, actorUserID, companyID int, name string) (int, error)
-	RenamePosition(ctx context.Context, actorUserID, companyID, positionID int, name string) error
+	CreatePosition(
+		ctx context.Context,
+		actorUserID, companyID int,
+		name string,
+		rank int,
+	) (int, error)
+	RenamePosition(
+		ctx context.Context,
+		actorUserID, companyID, positionID int,
+		name string,
+		rank int,
+	) error
 	DeletePosition(ctx context.Context, actorUserID, companyID, positionID int) error
 
 	// Tags manages company-scoped labels assigned to employees.

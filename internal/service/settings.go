@@ -44,6 +44,20 @@ type SettingsInput struct {
 	DailyDigestTime string
 }
 
+// BookingScalesInput edits the visible time scales of the bookable resources
+// in the organization settings.
+type BookingScalesInput struct {
+	CarStartTime              string
+	CarEndTime                string
+	CarStepMinutes            int
+	CarDefaultDurationMinutes int
+
+	MeetingRoomStartTime              string
+	MeetingRoomEndTime                string
+	MeetingRoomStepMinutes            int
+	MeetingRoomDefaultDurationMinutes int
+}
+
 type SettingsService struct {
 	store repository.Store
 	box   *SecretBox
@@ -83,6 +97,15 @@ func (s *SettingsService) Update(
 		BirthdayDigestWeekends: input.BirthdayDigestWeekends,
 		DailyDigestTime:        strings.TrimSpace(input.DailyDigestTime),
 		LastBirthdayDigestDate: current.LastBirthdayDigestDate,
+		// Booking scales are edited by a separate form; keep stored values.
+		CarBookingStartTime:                      current.CarBookingStartTime,
+		CarBookingEndTime:                        current.CarBookingEndTime,
+		CarBookingStepMinutes:                    current.CarBookingStepMinutes,
+		CarBookingDefaultDurationMinutes:         current.CarBookingDefaultDurationMinutes,
+		MeetingRoomBookingStartTime:              current.MeetingRoomBookingStartTime,
+		MeetingRoomBookingEndTime:                current.MeetingRoomBookingEndTime,
+		MeetingRoomBookingStepMinutes:            current.MeetingRoomBookingStepMinutes,
+		MeetingRoomBookingDefaultDurationMinutes: current.MeetingRoomBookingDefaultDurationMinutes,
 	}
 
 	if settings.SMTPPort == 0 {
@@ -123,7 +146,109 @@ func (s *SettingsService) Update(
 	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
 }
 
+func bookingScaleFromInput(
+	label, startRaw, endRaw string,
+	step, duration int,
+) (domain.BookingScale, error) {
+	start, ok := domain.ParseBookingMinutes(strings.TrimSpace(startRaw))
+	if !ok {
+		return domain.BookingScale{}, settingsError(label + ": укажите начало в формате ЧЧ:ММ")
+	}
+
+	end, ok := domain.ParseBookingMinutes(strings.TrimSpace(endRaw))
+	if !ok {
+		return domain.BookingScale{}, settingsError(label + ": укажите окончание в формате ЧЧ:ММ")
+	}
+
+	scale := domain.BookingScale{
+		StartMinutes:           start,
+		EndMinutes:             end,
+		StepMinutes:            step,
+		DefaultDurationMinutes: duration,
+	}
+	if !scale.Valid() {
+		return domain.BookingScale{}, settingsError(fmt.Sprintf(
+			"%s: проверьте шкалу — окончание позже начала, шаг от %d до %d мин. делит рабочий день, длительность кратна шагу и не больше рабочего дня",
+			label, domain.BookingMinStepMinutes, domain.BookingMaxStepMinutes,
+		))
+	}
+
+	return scale, nil
+}
+
+func validateBookingScales(settings domain.CompanySettings) error {
+	if _, err := bookingScaleFromInput(
+		"Шкала авто",
+		settings.CarBookingStartTime,
+		settings.CarBookingEndTime,
+		settings.CarBookingStepMinutes,
+		settings.CarBookingDefaultDurationMinutes,
+	); err != nil {
+		return err
+	}
+
+	if _, err := bookingScaleFromInput(
+		"Шкала переговорной",
+		settings.MeetingRoomBookingStartTime,
+		settings.MeetingRoomBookingEndTime,
+		settings.MeetingRoomBookingStepMinutes,
+		settings.MeetingRoomBookingDefaultDurationMinutes,
+	); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// UpdateBookingScales saves only the booking time scales and keeps the mail
+// settings and digest schedule untouched.
+func (s *SettingsService) UpdateBookingScales(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input BookingScalesInput,
+) error {
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	settings := current
+	settings.CompanyID = companyID
+	settings.CarBookingStartTime = strings.TrimSpace(input.CarStartTime)
+	settings.CarBookingEndTime = strings.TrimSpace(input.CarEndTime)
+	settings.CarBookingStepMinutes = input.CarStepMinutes
+	settings.CarBookingDefaultDurationMinutes = input.CarDefaultDurationMinutes
+	settings.MeetingRoomBookingStartTime = strings.TrimSpace(input.MeetingRoomStartTime)
+	settings.MeetingRoomBookingEndTime = strings.TrimSpace(input.MeetingRoomEndTime)
+	settings.MeetingRoomBookingStepMinutes = input.MeetingRoomStepMinutes
+	settings.MeetingRoomBookingDefaultDurationMinutes = input.MeetingRoomDefaultDurationMinutes
+
+	if err := validateBookingScales(settings); err != nil {
+		return err
+	}
+
+	if parsed, err := time.Parse("15:04", settings.CarBookingStartTime); err == nil {
+		settings.CarBookingStartTime = parsed.Format("15:04")
+	}
+	if parsed, err := time.Parse("15:04", settings.CarBookingEndTime); err == nil {
+		settings.CarBookingEndTime = parsed.Format("15:04")
+	}
+	if parsed, err := time.Parse("15:04", settings.MeetingRoomBookingStartTime); err == nil {
+		settings.MeetingRoomBookingStartTime = parsed.Format("15:04")
+	}
+	if parsed, err := time.Parse("15:04", settings.MeetingRoomBookingEndTime); err == nil {
+		settings.MeetingRoomBookingEndTime = parsed.Format("15:04")
+	}
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
+}
+
 func validateSettings(settings domain.CompanySettings) error {
+	if err := validateBookingScales(settings); err != nil {
+		return err
+	}
+
 	if settings.ImportMaxNew < domain.ImportMaxNewMin ||
 		settings.ImportMaxNew > domain.ImportMaxNewMax {
 		return settingsError(fmt.Sprintf(

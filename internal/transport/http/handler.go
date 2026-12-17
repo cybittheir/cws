@@ -162,12 +162,17 @@ type Page struct {
 	BookingNextDate                 string
 	BookingToday                    string
 	Bookings                        []BookingListView
-	BookingCarBlocks                []BookingBlockView
-	BookingMeetingBlocks            []BookingBlockView
-	BookingResourceOptions          []domain.CalendarOption
+	BookingBlocks                   []BookingBlockView
+	BookingResource                 string
+	BookingResourceSlug             string
+	BookingResourceLabel            string
+	BookingCanCompanion             bool
+	BookingScale                    domain.BookingScale
+	BookingScaleHint                string
 	BookingStartOptions             []domain.CalendarOption
 	BookingEndOptions               []domain.CalendarOption
 	BookingTimeLabels               []string
+	BookingTrackHeight              int
 	VacationYear                    int
 	VacationYears                   []int
 	VacationSettings                domain.VacationSettings
@@ -202,6 +207,12 @@ type Page struct {
 	DirectoryNextPageURL            string
 	DirectoryAllEmployeeIDs         string
 	DirectorySelectionKey           string
+	DirectoryPrintSheets            []DirectoryPrintSheet
+	DirectoryPrintTotal             int
+	DirectoryPrintShown             int
+	DirectoryPrintLimit             int
+	DirectoryPrintCompany           string
+	DirectoryPrintDate              string
 	Widgets                         []SidebarWidget
 	MattermostEnabled               bool
 	MattermostBaseURL               string
@@ -314,6 +325,7 @@ func NewHandler(
 	mux.HandleFunc("GET /management/organizations/{id}/settings", h.authManagement(h.organizationSettings))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/host", h.authManagement(h.csrf(h.organizationHostSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/mail", h.authManagement(h.csrf(h.organizationMailSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/bookings", h.authManagement(h.csrf(h.organizationBookingSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/phonebook", h.authManagement(h.csrf(h.organizationPhonebook)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/logo", h.authManagement(h.csrf(limitBody(maxCompanyLogoBytes+1<<20, h.organizationLogoUpload))))
@@ -373,6 +385,7 @@ func NewHandler(
 
 	mux.HandleFunc("GET /directory", h.auth(h.directory))
 	mux.HandleFunc("POST /directory/mailing", h.auth(h.csrf(h.directoryMailing)))
+	mux.HandleFunc("POST /directory/print", h.auth(h.csrf(h.directoryPrint)))
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
 	mux.HandleFunc("GET /calendar", h.auth(h.calendarPage))
 	mux.HandleFunc("POST /calendar/layers", h.auth(h.csrf(h.calendarLayersSave)))
@@ -381,9 +394,10 @@ func NewHandler(
 	mux.HandleFunc("GET /calendar/events/{id}/edit", h.auth(h.calendarEventEdit))
 	mux.HandleFunc("POST /calendar/events/{id}/edit", h.auth(h.csrf(h.calendarEventUpdate)))
 	mux.HandleFunc("POST /calendar/events/{id}/delete", h.auth(h.csrf(h.calendarEventDelete)))
-	mux.HandleFunc("GET /calendar/bookings", h.auth(h.calendarBookingsPage))
-	mux.HandleFunc("GET /calendar/bookings/new", h.auth(h.calendarBookingNew))
-	mux.HandleFunc("POST /calendar/bookings/new", h.auth(h.csrf(h.calendarBookingCreate)))
+	mux.HandleFunc("GET /calendar/bookings", h.auth(h.calendarBookingsIndex))
+	mux.HandleFunc("GET /calendar/bookings/{resource}", h.auth(h.calendarBookingsPage))
+	mux.HandleFunc("GET /calendar/bookings/{resource}/new", h.auth(h.calendarBookingNew))
+	mux.HandleFunc("POST /calendar/bookings/{resource}/new", h.auth(h.csrf(h.calendarBookingCreate)))
 	mux.HandleFunc("GET /calendar/bookings/{id}/edit", h.auth(h.calendarBookingEdit))
 	mux.HandleFunc("POST /calendar/bookings/{id}/edit", h.auth(h.csrf(h.calendarBookingUpdate)))
 	mux.HandleFunc("POST /calendar/bookings/{id}/delete", h.auth(h.csrf(h.calendarBookingDelete)))
@@ -624,6 +638,12 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	notice, message := directoryMailNotice(r.URL.Query())
+	if r.URL.Query().Get("print") == "none" {
+		if message != "" {
+			message += " "
+		}
+		message += msgDirectoryPrintNone
+	}
 
 	selectedDepartment, _ := strconv.Atoi(r.URL.Query().Get("department"))
 	selectedTag, _ := strconv.Atoi(r.URL.Query().Get("tag"))
@@ -678,6 +698,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filtered = filterEntriesByTag(filtered, employeeTags, selectedTag)
+	sortDirectoryEntries(filtered)
 
 	found := len(filtered)
 	totalPages := pageCount(found, pageSize)
@@ -865,6 +886,8 @@ func groupDirectoryEntries(
 			continue
 		}
 
+		sortDirectoryEntries(entriesForDepartment)
+
 		department := department
 		groups = append(groups, DirectoryGroup{
 			Department: &department,
@@ -873,6 +896,7 @@ func groupDirectoryEntries(
 	}
 
 	if len(noDepartment) > 0 {
+		sortDirectoryEntries(noDepartment)
 		groups = append(groups, DirectoryGroup{
 			Department: nil,
 			Entries:    noDepartment,

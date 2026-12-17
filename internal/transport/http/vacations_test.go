@@ -489,6 +489,76 @@ func TestCalendarVacationLayerCanBeHidden(t *testing.T) {
 	}
 }
 
+func TestVacationResolveAllowsDepartmentManager(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	if err := h.store.SetDepartmentHead(ctx, 1, 1, 1, 1); err != nil {
+		t.Fatalf("SetDepartmentHead() = %v", err)
+	}
+
+	user, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+	user.Memberships = []domain.Membership{{
+		CompanyID: 1,
+		Role:      domain.RoleDepartmentManager,
+		Active:    true,
+	}}
+
+	period, err := h.store.CreateVacationPeriod(
+		ctx, 1, 1, 3,
+		domain.VacationPeriodInput{
+			PlannedStart: "2027-06-01",
+			PlannedEnd:   "2027-06-14",
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreateVacationPeriod() = %v", err)
+	}
+	if _, err = h.store.FixVacationPeriods(ctx, 1, 1, []int{period.ID}); err != nil {
+		t.Fatalf("FixVacationPeriods() = %v", err)
+	}
+	if err = h.store.RequestVacationCancel(
+		ctx, 2, 1, 3, period.ID, "отпуск",
+	); err != nil {
+		t.Fatalf("RequestVacationCancel() = %v", err)
+	}
+
+	form := url.Values{
+		"decision": {"approve"},
+		"comment":  {"Согласовано"},
+		"year":     {"2027"},
+	}
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/management/vacations/"+strconv.Itoa(period.ID)+"/resolve",
+		strings.NewReader(form.Encode()),
+	)
+	req.SetPathValue("id", strconv.Itoa(period.ID))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, sessionForUser(user), "csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.vacationResolve(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303; body: %s", rec.Code, rec.Body.String())
+	}
+
+	resolved, err := h.store.VacationPeriod(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationPeriod() = %v", err)
+	}
+	if resolved.Status != domain.VacationStatusCancelled {
+		t.Errorf("status = %q, want cancelled", resolved.Status)
+	}
+	if resolved.ManagerComment != "Согласовано" {
+		t.Errorf("ManagerComment = %q, want Согласовано", resolved.ManagerComment)
+	}
+}
+
 func TestVacationResolveRejectsOtherDepartmentManager(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
@@ -539,5 +609,114 @@ func TestVacationResolveRejectsOtherDepartmentManager(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestVacationManagementShowsComments(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	user, err := h.store.UserByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+	ctx := context.Background()
+
+	period, err := h.store.CreateVacationPeriod(
+		ctx, 1, 1, 2,
+		domain.VacationPeriodInput{
+			PlannedStart: "2027-06-01",
+			PlannedEnd:   "2027-06-14",
+			Comment:      "Планирую летом",
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreateVacationPeriod() = %v", err)
+	}
+	if _, err = h.store.FixVacationPeriods(ctx, 1, 1, []int{period.ID}); err != nil {
+		t.Fatalf("FixVacationPeriods() = %v", err)
+	}
+	if err = h.store.RequestVacationCancel(
+		ctx, 2, 1, 2, period.ID, "Нужно перенести",
+	); err != nil {
+		t.Fatalf("RequestVacationCancel() = %v", err)
+	}
+	if err = h.store.ResolveVacationRequest(
+		ctx, 1, 1, period.ID, false, "Оставить как есть",
+	); err != nil {
+		t.Fatalf("ResolveVacationRequest() = %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/management/vacations?year=2027", nil)
+	req = addTestUser(req, sessionForUser(user), "csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.vacationManagementPage(rec, req)
+
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, body)
+	}
+	for _, comment := range []string{
+		"Планирую летом",
+		"Нужно перенести",
+		"Оставить как есть",
+	} {
+		if !strings.Contains(body, comment) {
+			t.Errorf("management page does not contain comment %q", comment)
+		}
+	}
+}
+
+func TestVacationManagementDepartmentManagerSeesOwnDepartmentsOnly(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	if err := h.store.SetDepartmentHead(ctx, 1, 1, 1, 1); err != nil {
+		t.Fatalf("SetDepartmentHead() = %v", err)
+	}
+
+	for _, employeeID := range []int{2, 5} {
+		if _, err := h.store.CreateVacationPeriod(
+			ctx, 1, 1, employeeID,
+			domain.VacationPeriodInput{
+				PlannedStart: "2027-06-01",
+				PlannedEnd:   "2027-06-14",
+			},
+		); err != nil {
+			t.Fatalf("CreateVacationPeriod(employee %d) = %v", employeeID, err)
+		}
+	}
+
+	user, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+	user.Memberships = []domain.Membership{{
+		CompanyID: 1,
+		Role:      domain.RoleDepartmentManager,
+		Active:    true,
+	}}
+
+	req := httptest.NewRequest(http.MethodGet, "/management/vacations?year=2027", nil)
+	req = addTestUser(req, sessionForUser(user), "csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.vacationManagementPage(rec, req)
+
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, body)
+	}
+	if !strings.Contains(body, "Петров") {
+		t.Error("manager page does not contain an employee of the managed department")
+	}
+	if strings.Contains(body, "Ким") {
+		t.Error("manager page contains an employee of another department")
+	}
+	if !strings.Contains(body, "ИТ-служба") {
+		t.Error("manager page does not list the managed department")
+	}
+	if strings.Contains(body, "Отдел продаж") {
+		t.Error("manager page lists a department they do not manage")
 	}
 }

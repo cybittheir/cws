@@ -4,6 +4,8 @@
   const count = document.getElementById("count");
   const mailingForm = document.getElementById("mailing-form");
   const mailingRecipients = document.getElementById("mailing-recipients");
+  const printForm = document.getElementById("print-form");
+  const printRecipients = document.getElementById("print-recipients");
 
   const allIDs = (selection?.dataset.allIds || "")
     .split(",")
@@ -121,6 +123,25 @@
         input.name = "employee_ids";
         input.value = id;
         mailingRecipients.appendChild(input);
+      });
+    });
+  }
+
+  if (printForm && printRecipients) {
+    printForm.addEventListener("submit", (event) => {
+      if (selected.size < 1) {
+        event.preventDefault();
+        window.alert("Выберите хотя бы одного сотрудника для печати.");
+        return;
+      }
+
+      printRecipients.innerHTML = "";
+      selected.forEach((id) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "employee_ids";
+        input.value = id;
+        printRecipients.appendChild(input);
       });
     });
   }

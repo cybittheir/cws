@@ -929,6 +929,7 @@ button.danger {
 }
 
 @media print {
+  aside,
   .sidebar,
   header,
   .form-actions,
@@ -1105,6 +1106,8 @@ button.danger {
 .vacation-dates dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .vacation-dates dd{margin:2px 0 0}
 .vacation-comment{margin:0;color:var(--text-soft)}
+.vacation-comments div{margin:2px 0}
+.vacation-comments small{color:var(--muted)}
 .vacation-inline-form{border:1px solid var(--border);border-radius:7px;padding:10px 12px;background:var(--surface-alt)}
 .vacation-inline-form summary{cursor:pointer;font-weight:600}
 .vacation-inline-form[open] summary{margin-bottom:10px}
@@ -1205,6 +1208,8 @@ button.danger {
 .booking-card-head h2{margin:0}
 .booking-grid-wrap{overflow-x:auto;margin-top:12px}
 .booking-grid{display:grid;grid-template-columns:60px minmax(200px,1fr) minmax(200px,1fr);min-width:520px}
+.booking-grid.single{grid-template-columns:60px minmax(200px,1fr);min-width:280px}
+.booking-grid.single .booking-track{border-right:0}
 .booking-axis-head,.booking-col-head{background:var(--surface-alt);border-bottom:1px solid var(--border);padding:7px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:bold}
 .booking-axis-head,.booking-axis{border-right:1px solid var(--border)}
 .booking-axis{display:flex;flex-direction:column;background:var(--surface)}
@@ -1223,3 +1228,37 @@ button.danger {
 .booking-block small{color:var(--muted);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .booking-list-card{margin-top:16px}
 .booking-table td small{display:block;color:var(--muted);font-size:11px}
+
+/* Printable directory */
+.directory-print{padding:18px 20px}
+.directory-print-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.directory-print-toolbar p{margin:0 0 8px}
+.directory-print-sheets{display:grid;gap:24px}
+.directory-print-sheet{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px 20px}
+.directory-print-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:12px}
+.directory-print-heading h2{margin:0;font-size:16px}
+.directory-print-heading small{color:var(--muted);white-space:nowrap}
+.directory-print-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.directory-print-column{display:flex;flex-direction:column}
+.directory-print-entry{padding:5px 0;border-bottom:1px solid var(--border);break-inside:avoid}
+.directory-print-name{font-weight:bold}
+.directory-print-meta{display:flex;justify-content:space-between;align-items:baseline;gap:10px;color:var(--text-soft);font-size:12px}
+.directory-print-position{min-width:0}
+.directory-print-phones{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;white-space:nowrap;color:var(--muted)}
+
+@media print {
+  @page{size:A4 portrait;margin:10mm}
+  body{background:#fff}
+  .directory-print{padding:0 !important}
+  .directory-print-sheets{display:block}
+  .directory-print-sheet{border:0;border-radius:0;padding:0;margin:0;box-shadow:none;background:#fff}
+  .directory-print-sheet + .directory-print-sheet{break-before:page;page-break-before:always}
+  .directory-print-heading{margin-bottom:2.5mm;padding-bottom:1.5mm}
+  .directory-print-heading h2{font-size:12pt}
+  .directory-print-heading small{font-size:8.5pt}
+  .directory-print-columns{gap:8mm}
+  .directory-print-entry{padding:1.2mm 0}
+  .directory-print-name{font-size:9pt;line-height:1.15}
+  .directory-print-meta{font-size:7.8pt;line-height:1.15;gap:3mm}
+  .directory-print-phones{gap:2.5mm}
+}

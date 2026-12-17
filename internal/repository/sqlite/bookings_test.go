@@ -19,7 +19,7 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 		StartTime:     "09:00",
 		EndTime:       "10:00",
 		WithCompanion: true,
-		Route:         "  Аэропорт  ",
+		Goal:          "  Аэропорт  ",
 	})
 	if err != nil {
 		t.Fatalf("CreateCalendarBooking() = %v", err)
@@ -33,7 +33,7 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 	if created.BookerPhone != "101" {
 		t.Errorf("booker phone = %q, want 101", created.BookerPhone)
 	}
-	if !created.WithCompanion || created.Route != "Аэропорт" {
+	if !created.WithCompanion || created.Goal != "Аэропорт" {
 		t.Errorf("booking flags = %+v", created)
 	}
 
@@ -42,7 +42,7 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 		Date:      "2026-12-20",
 		StartTime: "10:00",
 		EndTime:   "11:30",
-		Route:     "Переговоры",
+		Goal:      "Переговоры",
 	})
 	if err != nil {
 		t.Fatalf("CreateCalendarBooking(meeting) = %v", err)
@@ -85,14 +85,14 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 		StartTime:     "09:30",
 		EndTime:       "11:00",
 		WithCompanion: false,
-		Route:         "Офис",
+		Goal:          "Офис",
 	})
 	if err != nil {
 		t.Fatalf("UpdateCalendarBooking() = %v", err)
 	}
 	if updated.Resource != domain.BookingResourceMeetingRoom || updated.Date != "2026-12-21" ||
 		updated.StartTime != "09:30" || updated.EndTime != "11:00" ||
-		updated.WithCompanion || updated.Route != "Офис" {
+		updated.WithCompanion || updated.Goal != "Офис" {
 		t.Errorf("updated booking = %+v", updated)
 	}
 	if updated.UserID != 1 {
@@ -104,7 +104,7 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 		Date:      "2026-12-21",
 		StartTime: "09:00",
 		EndTime:   "10:00",
-		Route:     "Офис",
+		Goal:      "Офис",
 	}); !errors.Is(err, repository.ErrCalendarBookingNotFound) {
 		t.Fatalf("foreign update error = %v, want ErrCalendarBookingNotFound", err)
 	}
@@ -120,6 +120,24 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 	}
 }
 
+func TestCalendarBookingOptionalGoal(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	meeting, err := store.CreateCalendarBooking(ctx, 1, 1, domain.CalendarBookingInput{
+		Resource:  domain.BookingResourceMeetingRoom,
+		Date:      "2026-12-20",
+		StartTime: "10:00",
+		EndTime:   "11:00",
+	})
+	if err != nil {
+		t.Fatalf("CreateCalendarBooking(without goal) = %v", err)
+	}
+	if meeting.Goal != "" || meeting.WithCompanion {
+		t.Errorf("meeting without goal = %+v", meeting)
+	}
+}
+
 func TestCalendarBookingValidationErrors(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
@@ -130,28 +148,43 @@ func TestCalendarBookingValidationErrors(t *testing.T) {
 			Date:      "2026-12-20",
 			StartTime: "09:00",
 			EndTime:   "10:00",
-			Route:     "Аэропорт",
+			Goal:      "Аэропорт",
 		},
 		{
 			Resource:  domain.BookingResourceCar,
 			Date:      "2026-12-20",
 			StartTime: "09:15",
 			EndTime:   "10:00",
-			Route:     "Аэропорт",
+			Goal:      "Аэропорт",
 		},
 		{
 			Resource:  domain.BookingResourceCar,
 			Date:      "2026-12-20",
 			StartTime: "10:00",
 			EndTime:   "09:00",
-			Route:     "Аэропорт",
+			Goal:      "Аэропорт",
 		},
 		{
-			Resource:  domain.BookingResourceMeetingRoom,
+			Resource:      domain.BookingResourceMeetingRoom,
+			Date:          "2026-12-20",
+			StartTime:     "09:00",
+			EndTime:       "10:00",
+			WithCompanion: true,
+			Goal:          "Совещание",
+		},
+		{
+			Resource:  domain.BookingResourceCar,
 			Date:      "2026-12-20",
 			StartTime: "09:00",
 			EndTime:   "10:00",
-			Route:     "аб",
+			Goal:      string(make([]rune, domain.BookingMaxGoalLength+1)),
+		},
+		{
+			Resource:  domain.BookingResourceCar,
+			Date:      "2026-12-20",
+			StartTime: "07:30",
+			EndTime:   "08:30",
+			Goal:      "Аэропорт",
 		},
 	}
 

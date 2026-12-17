@@ -119,6 +119,7 @@ type Employee struct {
 	CompanyID           int
 	Position            string
 	PositionID          int
+	PositionRank        int
 	WorkEmail           string
 	InternalPhone       string
 	MattermostUsername  string

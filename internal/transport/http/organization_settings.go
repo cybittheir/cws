@@ -228,6 +228,8 @@ func (h *Handler) organizationSettings(w http.ResponseWriter, r *http.Request) {
 		notice = "Адрес сайта сохранён."
 	case "mail-saved":
 		notice = "Настройки почты сохранены."
+	case "booking-saved":
+		notice = "Шкалы времени бронирований сохранены."
 	case "mail-sent":
 		notice = "Тестовое письмо отправлено."
 	case "phonebook-saved":
@@ -324,6 +326,54 @@ func (h *Handler) organizationMailSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	settingsRedirect(w, r, id, "mail-saved")
+}
+
+func (h *Handler) organizationBookingSave(w http.ResponseWriter, r *http.Request) {
+	id, err := organizationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
+		return
+	}
+
+	view, err := h.loadOrganizationSettings(r.Context(), id)
+	if err != nil {
+		h.organizationError(w, err)
+		return
+	}
+
+	input := service.BookingScalesInput{
+		CarStartTime:              r.FormValue("car_booking_start_time"),
+		CarEndTime:                r.FormValue("car_booking_end_time"),
+		CarStepMinutes:            formInt(r, "car_booking_step_minutes"),
+		CarDefaultDurationMinutes: formInt(r, "car_booking_default_duration_minutes"),
+		MeetingRoomStartTime:      r.FormValue("meeting_room_booking_start_time"),
+		MeetingRoomEndTime:        r.FormValue("meeting_room_booking_end_time"),
+		MeetingRoomStepMinutes:    formInt(r, "meeting_room_booking_step_minutes"),
+		MeetingRoomDefaultDurationMinutes: formInt(
+			r, "meeting_room_booking_default_duration_minutes",
+		),
+	}
+
+	if err := h.settings.UpdateBookingScales(r.Context(), id, session.User.Name, input); err != nil {
+		view.Settings.CarBookingStartTime = strings.TrimSpace(input.CarStartTime)
+		view.Settings.CarBookingEndTime = strings.TrimSpace(input.CarEndTime)
+		view.Settings.CarBookingStepMinutes = input.CarStepMinutes
+		view.Settings.CarBookingDefaultDurationMinutes = input.CarDefaultDurationMinutes
+		view.Settings.MeetingRoomBookingStartTime = strings.TrimSpace(input.MeetingRoomStartTime)
+		view.Settings.MeetingRoomBookingEndTime = strings.TrimSpace(input.MeetingRoomEndTime)
+		view.Settings.MeetingRoomBookingStepMinutes = input.MeetingRoomStepMinutes
+		view.Settings.MeetingRoomBookingDefaultDurationMinutes = input.MeetingRoomDefaultDurationMinutes
+		h.organizationSettingsFailure(w, r, session, view, err)
+
+		return
+	}
+
+	settingsRedirect(w, r, id, "booking-saved")
 }
 
 func (h *Handler) organizationMailTest(w http.ResponseWriter, r *http.Request) {

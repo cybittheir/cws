@@ -91,7 +91,9 @@
             <dl class="vacation-dates">
               <div><dt>Утверждённые даты</dt><dd>{{.ScheduledStart}} — {{.ScheduledEnd}}</dd></div>
               {{if .RequestedStart}}<div><dt>Запрошенные даты</dt><dd>{{.RequestedStart}} — {{.RequestedEnd}}</dd></div>{{end}}
-              {{if .RequestComment}}<div><dt>Комментарий сотрудника</dt><dd>{{.RequestComment}}</dd></div>{{end}}
+              {{if .Comment}}<div><dt>Комментарий сотрудника</dt><dd>{{.Comment}}</dd></div>{{end}}
+              {{if .RequestComment}}<div><dt>Комментарий к запросу</dt><dd>{{.RequestComment}}</dd></div>{{end}}
+              {{if .ManagerComment}}<div><dt>Комментарий руководителя</dt><dd>{{.ManagerComment}}</dd></div>{{end}}
             </dl>
 
             <div class="vacation-resolve">
@@ -167,6 +169,7 @@
                   <th>Подразделение</th>
                   <th>План</th>
                   <th>Действительные</th>
+                  <th>Комментарии</th>
                   <th>Статус</th>
                   <th></th>
                 </tr>
@@ -183,6 +186,13 @@
                   <td>{{.DepartmentName}}{{if .Position}}<small>{{.Position}}</small>{{end}}</td>
                   <td>{{.PlannedStart}} — {{.PlannedEnd}}</td>
                   <td>{{if .HasActual}}{{.ActualStart}} — {{.ActualEnd}}{{else if .RequestedStart}}{{.RequestedStart}} — {{.RequestedEnd}}{{else}}—{{end}}</td>
+                  <td class="vacation-comments">
+                    {{if or .Comment .RequestComment .ManagerComment}}
+                      {{if .Comment}}<div><small>Сотрудник:</small> {{.Comment}}</div>{{end}}
+                      {{if .RequestComment}}<div><small>Запрос:</small> {{.RequestComment}}</div>{{end}}
+                      {{if .ManagerComment}}<div><small>Руководитель:</small> {{.ManagerComment}}</div>{{end}}
+                    {{else}}—{{end}}
+                  </td>
                   <td><span class="badge vacation-status">{{.StatusLabel}}</span>{{if .Confirmed}}<small>подтверждён</small>{{end}}</td>
                   <td><a class="button secondary compact" href="/calendar?view=team&date={{$.VacationYear}}-01-01&employee={{.EmployeeID}}">Диаграмма</a></td>
                 </tr>

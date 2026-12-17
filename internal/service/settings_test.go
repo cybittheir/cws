@@ -147,6 +147,85 @@ func TestSettingsValidation(t *testing.T) {
 	}
 }
 
+func TestSettingsUpdatePreservesBookingScales(t *testing.T) {
+	ctx := context.Background()
+	store, svc := newSettingsFixture(t)
+
+	scales := domain.DefaultCompanySettings(1)
+	scales.CarBookingStartTime = "09:00"
+	scales.CarBookingEndTime = "18:00"
+	scales.CarBookingStepMinutes = 15
+	scales.CarBookingDefaultDurationMinutes = 45
+	if store.settings == nil {
+		store.settings = map[int]domain.CompanySettings{}
+	}
+	store.settings[1] = scales
+
+	if err := svc.Update(ctx, 1, "root", validSettingsInput()); err != nil {
+		t.Fatalf("Update() = %v", err)
+	}
+
+	saved := store.settings[1]
+	if saved.CarBookingStartTime != "09:00" || saved.CarBookingEndTime != "18:00" ||
+		saved.CarBookingStepMinutes != 15 || saved.CarBookingDefaultDurationMinutes != 45 {
+		t.Fatalf("mail update lost booking scales: %+v", saved)
+	}
+}
+
+func TestUpdateBookingScales(t *testing.T) {
+	ctx := context.Background()
+	store, svc := newSettingsFixture(t)
+
+	if err := svc.Update(ctx, 1, "root", validSettingsInput()); err != nil {
+		t.Fatalf("Update() = %v", err)
+	}
+	before := store.settings[1]
+
+	input := BookingScalesInput{
+		CarStartTime:                      "09:00",
+		CarEndTime:                        "18:00",
+		CarStepMinutes:                    15,
+		CarDefaultDurationMinutes:         45,
+		MeetingRoomStartTime:              "10:00",
+		MeetingRoomEndTime:                "12:00",
+		MeetingRoomStepMinutes:            30,
+		MeetingRoomDefaultDurationMinutes: 60,
+	}
+	if err := svc.UpdateBookingScales(ctx, 1, "root", input); err != nil {
+		t.Fatalf("UpdateBookingScales() = %v", err)
+	}
+
+	saved := store.settings[1]
+	if saved.CarBookingStartTime != "09:00" || saved.CarBookingEndTime != "18:00" ||
+		saved.CarBookingStepMinutes != 15 || saved.CarBookingDefaultDurationMinutes != 45 ||
+		saved.MeetingRoomBookingStartTime != "10:00" || saved.MeetingRoomBookingEndTime != "12:00" ||
+		saved.MeetingRoomBookingStepMinutes != 30 || saved.MeetingRoomBookingDefaultDurationMinutes != 60 {
+		t.Fatalf("booking scales = %+v", saved)
+	}
+	if saved.SMTPHost != before.SMTPHost || saved.SMTPPasswordEnc != before.SMTPPasswordEnc ||
+		saved.DailyDigestTime != before.DailyDigestTime || saved.ImportMaxNew != before.ImportMaxNew {
+		t.Fatalf("booking scale update changed mail settings: %+v", saved)
+	}
+
+	invalid := map[string]func(*BookingScalesInput){
+		"bad start":         func(in *BookingScalesInput) { in.CarStartTime = "25:00" },
+		"end before start":  func(in *BookingScalesInput) { in.CarEndTime = "08:00" },
+		"bad step":          func(in *BookingScalesInput) { in.CarStepMinutes = 7 },
+		"duration too long": func(in *BookingScalesInput) { in.CarDefaultDurationMinutes = 600 },
+		"duration off step": func(in *BookingScalesInput) { in.MeetingRoomDefaultDurationMinutes = 40 },
+		"room step zero":    func(in *BookingScalesInput) { in.MeetingRoomStepMinutes = 0 },
+	}
+	for name, mutate := range invalid {
+		bad := input
+		mutate(&bad)
+
+		var settingsErr *SettingsError
+		if err := svc.UpdateBookingScales(ctx, 1, "root", bad); !errors.As(err, &settingsErr) {
+			t.Errorf("%s: error = %v, want *SettingsError", name, err)
+		}
+	}
+}
+
 func TestSettingsWithoutSecretKey(t *testing.T) {
 	svc := NewSettingsService(&fakeSettingsStore{}, nil)
 

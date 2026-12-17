@@ -85,7 +85,7 @@ type CalendarBookingView struct {
 	ResourceLabel string
 	TimeRange     string
 	BookerName    string
-	Route         string
+	Goal          string
 	WithCompanion bool
 	Editable      bool
 }
@@ -426,7 +426,7 @@ func (b calendarBuilder) bookingsOn(date time.Time) []CalendarBookingView {
 			ResourceLabel: booking.ResourceLabel(),
 			TimeRange:     booking.TimeRangeLabel(),
 			BookerName:    booker,
-			Route:         booking.Route,
+			Goal:          booking.Goal,
 			WithCompanion: booking.WithCompanion,
 			Editable:      booking.UserID == b.userID || b.canManage,
 		})

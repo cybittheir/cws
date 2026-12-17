@@ -60,9 +60,14 @@
       <section class="selection" aria-live="polite"
         data-all-ids="{{.DirectoryAllEmployeeIDs}}"
         data-storage-key="{{.DirectorySelectionKey}}">
-        <span class="hint">Отметьте двух или более сотрудников, чтобы отправить им письмо.</span>
+        <span class="hint">Отметьте сотрудников, чтобы отправить им письмо или распечатать список.</span>
         <button class="secondary compact" type="button" id="select-all">Выбрать всех</button>
         <button class="secondary compact" type="button" id="select-none">Снять выбор</button>
+        <form class="inline-form" id="print-form" method="post" action="/directory/print">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <div id="print-recipients"></div>
+          <button class="secondary compact" type="submit">Печать списка</button>
+        </form>
         <strong id="count">Выбрано: 0</strong>
       </section>
 

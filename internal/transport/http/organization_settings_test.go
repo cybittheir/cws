@@ -158,3 +158,98 @@ func TestOrganizationMailSaveStoresDigestSchedule(t *testing.T) {
 		t.Errorf("daily digest time = %q, want 18:30", settings.DailyDigestTime)
 	}
 }
+
+func TestOrganizationBookingScalesSave(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	form := url.Values{
+		"car_booking_start_time":                        {"09:00"},
+		"car_booking_end_time":                          {"18:00"},
+		"car_booking_step_minutes":                      {"15"},
+		"car_booking_default_duration_minutes":          {"45"},
+		"meeting_room_booking_start_time":               {"10:00"},
+		"meeting_room_booking_end_time":                 {"12:00"},
+		"meeting_room_booking_step_minutes":             {"30"},
+		"meeting_room_booking_default_duration_minutes": {"60"},
+	}
+
+	save := func(values url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(
+			http.MethodPost,
+			"/management/organizations/1/settings/bookings",
+			strings.NewReader(values.Encode()),
+		)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		rec := httptest.NewRecorder()
+		h.organizationBookingSave(rec, organizationSettingsRequest(
+			withCompanyHost(r, 1),
+			"1", sessionForUser(testUser()),
+		))
+
+		return rec
+	}
+
+	rec := save(form)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusSeeOther, rec.Body.String())
+	}
+	if location := rec.Header().Get("Location"); location != "/management/organizations/1/settings?status=booking-saved" {
+		t.Errorf("Location = %q", location)
+	}
+
+	settings, err := h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.CarBookingStartTime != "09:00" || settings.CarBookingEndTime != "18:00" ||
+		settings.CarBookingStepMinutes != 15 || settings.CarBookingDefaultDurationMinutes != 45 ||
+		settings.MeetingRoomBookingStartTime != "10:00" || settings.MeetingRoomBookingEndTime != "12:00" ||
+		settings.MeetingRoomBookingStepMinutes != 30 || settings.MeetingRoomBookingDefaultDurationMinutes != 60 {
+		t.Fatalf("saved scales = %+v", settings)
+	}
+
+	bad := url.Values{}
+	for key, values := range form {
+		bad[key] = append([]string(nil), values...)
+	}
+	bad.Set("car_booking_end_time", "08:00")
+
+	rec = save(bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid scale status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Шкала авто") {
+		t.Error("invalid scale response does not show the validation message")
+	}
+
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.CarBookingEndTime != "18:00" {
+		t.Errorf("invalid scale changed stored settings: %+v", settings)
+	}
+
+	settingsPage := httptest.NewRecorder()
+	h.organizationSettings(settingsPage, organizationSettingsRequest(
+		withCompanyHost(
+			httptest.NewRequest(http.MethodGet, "/management/organizations/1/settings", nil), 1,
+		),
+		"1", sessionForUser(testUser()),
+	))
+	if settingsPage.Code != http.StatusOK {
+		t.Fatalf("settings page status = %d", settingsPage.Code)
+	}
+	body := settingsPage.Body.String()
+	for _, fragment := range []string{
+		"settings/bookings",
+		`name="car_booking_start_time"`,
+		`name="meeting_room_booking_end_time"`,
+		`value="09:00"`,
+	} {
+		if !strings.Contains(body, fragment) {
+			t.Errorf("organization settings page does not contain %q", fragment)
+		}
+	}
+}

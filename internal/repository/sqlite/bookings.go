@@ -29,7 +29,7 @@ SELECT
 	coalesce(nullif(u.email, ''), e.work_email, ''),
 	coalesce(nullif(e.internal_phone, ''), nullif(u.mobile_phone, ''), ''),
 	cb.with_companion,
-	cb.route,
+	cb.goal,
 	cb.created_at,
 	cb.updated_at
 FROM calendar_bookings AS cb
@@ -116,7 +116,7 @@ func scanCalendarBooking(scanner bookingScanner) (domain.CalendarBooking, error)
 		&booking.BookerEmail,
 		&booking.BookerPhone,
 		&withCompanion,
-		&booking.Route,
+		&booking.Goal,
 		&booking.CreatedAt,
 		&booking.UpdatedAt,
 	)
@@ -136,7 +136,11 @@ func (s *Store) CreateCalendarBooking(
 ) (domain.CalendarBooking, error) {
 	normalizeBookingInput(&input)
 
-	if err := domain.ValidateCalendarBookingInput(input); err != nil {
+	scale, err := s.bookingScale(ctx, companyID, input.Resource)
+	if err != nil {
+		return domain.CalendarBooking{}, err
+	}
+	if err := domain.ValidateCalendarBookingInputForScale(input, scale); err != nil {
 		return domain.CalendarBooking{}, fmt.Errorf("%w: %v", repository.ErrCalendarBookingInvalid, err)
 	}
 
@@ -149,11 +153,11 @@ func (s *Store) CreateCalendarBooking(
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO calendar_bookings (
 	company_id, resource, booking_date, start_time, end_time, user_id,
-	with_companion, route, created_at, updated_at
+	with_companion, goal, created_at, updated_at
 )
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 `, companyID, input.Resource, input.Date, input.StartTime, input.EndTime,
-		actorUserID, boolInt(input.WithCompanion), input.Route,
+		actorUserID, boolInt(input.WithCompanion), input.Goal,
 	)
 	if err != nil {
 		return domain.CalendarBooking{}, err
@@ -185,7 +189,11 @@ func (s *Store) UpdateCalendarBooking(
 ) (domain.CalendarBooking, error) {
 	normalizeBookingInput(&input)
 
-	if err := domain.ValidateCalendarBookingInput(input); err != nil {
+	scale, err := s.bookingScale(ctx, companyID, input.Resource)
+	if err != nil {
+		return domain.CalendarBooking{}, err
+	}
+	if err := domain.ValidateCalendarBookingInputForScale(input, scale); err != nil {
 		return domain.CalendarBooking{}, fmt.Errorf("%w: %v", repository.ErrCalendarBookingInvalid, err)
 	}
 
@@ -198,10 +206,10 @@ func (s *Store) UpdateCalendarBooking(
 	result, err := tx.ExecContext(ctx, `
 UPDATE calendar_bookings
 SET resource = ?, booking_date = ?, start_time = ?, end_time = ?,
-    with_companion = ?, route = ?, updated_at = CURRENT_TIMESTAMP
+    with_companion = ?, goal = ?, updated_at = CURRENT_TIMESTAMP
 WHERE id = ? AND company_id = ?
 `, input.Resource, input.Date, input.StartTime, input.EndTime,
-		boolInt(input.WithCompanion), input.Route, bookingID, companyID,
+		boolInt(input.WithCompanion), input.Goal, bookingID, companyID,
 	)
 	if err != nil {
 		return domain.CalendarBooking{}, err
@@ -268,10 +276,23 @@ DELETE FROM calendar_bookings WHERE id = ? AND company_id = ?
 	)
 }
 
+func (s *Store) bookingScale(
+	ctx context.Context,
+	companyID int,
+	resource string,
+) (domain.BookingScale, error) {
+	settings, err := s.CompanySettings(ctx, companyID)
+	if err != nil {
+		return domain.BookingScale{}, err
+	}
+
+	return settings.BookingScaleFor(resource), nil
+}
+
 func normalizeBookingInput(input *domain.CalendarBookingInput) {
 	input.Resource = strings.TrimSpace(input.Resource)
 	input.Date = strings.TrimSpace(input.Date)
 	input.StartTime = strings.TrimSpace(input.StartTime)
 	input.EndTime = strings.TrimSpace(input.EndTime)
-	input.Route = strings.Join(strings.Fields(input.Route), " ")
+	input.Goal = strings.Join(strings.Fields(input.Goal), " ")
 }

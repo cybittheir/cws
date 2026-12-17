@@ -2,10 +2,11 @@ package domain
 
 import "testing"
 
-func TestParseBookingMinutesUsesHalfHourScale(t *testing.T) {
+func TestParseBookingMinutes(t *testing.T) {
 	valid := map[string]int{
 		"00:00": 0,
 		"09:30": 570,
+		"09:15": 555,
 		"23:30": 1410,
 		"24:00": 1440,
 	}
@@ -16,48 +17,71 @@ func TestParseBookingMinutesUsesHalfHourScale(t *testing.T) {
 		}
 	}
 
-	for _, raw := range []string{"", "9:00", "09:15", "24:30", "25:00", "09:60", "ab:cd"} {
+	for _, raw := range []string{"", "9:00", "24:30", "25:00", "09:60", "ab:cd"} {
 		if _, ok := ParseBookingMinutes(raw); ok {
 			t.Errorf("ParseBookingMinutes(%q) accepted an invalid time", raw)
 		}
 	}
 }
 
-func TestDefaultBookingEndIsOneHour(t *testing.T) {
+func TestDefaultBookingScale(t *testing.T) {
+	scale := DefaultBookingScale()
+	if scale.StartMinutes != 480 || scale.EndMinutes != 1200 ||
+		scale.StepMinutes != 30 || scale.DefaultDurationMinutes != 60 {
+		t.Fatalf("default scale = %+v", scale)
+	}
+
+	labels := scale.TimeLabels()
+	if len(labels) != 24 || labels[0] != "08:00" || labels[len(labels)-1] != "19:30" {
+		t.Fatalf("labels = %v", labels)
+	}
+
 	cases := map[string]string{
-		"09:00": "10:00",
+		"08:00": "09:00",
 		"09:30": "10:30",
-		"23:30": "24:00",
+		"19:00": "20:00",
+		"19:30": "20:00",
 	}
 	for start, want := range cases {
-		if got := DefaultBookingEnd(start); got != want {
-			t.Errorf("DefaultBookingEnd(%q) = %q, want %q", start, got, want)
+		if got := scale.DefaultEnd(start); got != want {
+			t.Errorf("DefaultEnd(%q) = %q, want %q", start, got, want)
 		}
 	}
 }
 
-func TestValidBookingRouteNeedsWordOfThreeLetters(t *testing.T) {
-	cases := map[string]bool{
-		"Аэропорт":      true,
-		"дом":           true,
-		"офис 2":        true,
-		"ул. Мира":      true,
-		"аб":            false,
-		"ab cd":         false,
-		"123":           false,
-		"a-bc":          false,
-		"":              false,
-		"   ":           false,
-		"ab-12":         false,
-		"Центр города":  true,
-		"ЖК":            false,
-		"ЖК «Маяк»":     true,
-		"  склад № 12 ": true,
-	}
-	for route, want := range cases {
-		if got := ValidBookingRoute(route); got != want {
-			t.Errorf("ValidBookingRoute(%q) = %v, want %v", route, got, want)
+func TestBookingScaleValidationRange(t *testing.T) {
+	scale := DefaultBookingScale()
+
+	for _, raw := range []string{"07:30", "20:30", "09:15"} {
+		minutes, _ := ParseBookingMinutes(raw)
+		if scale.Contains(minutes) {
+			t.Errorf("default scale accepted %q", raw)
 		}
+	}
+
+	custom := BookingScale{
+		StartMinutes:           9 * 60,
+		EndMinutes:             12 * 60,
+		StepMinutes:            15,
+		DefaultDurationMinutes: 45,
+	}
+	if !custom.Valid() {
+		t.Fatalf("custom scale %+v must be valid", custom)
+	}
+	if got := custom.DefaultEnd("11:30"); got != "12:00" {
+		t.Errorf("custom DefaultEnd(11:30) = %q, want 12:00", got)
+	}
+	if custom.ValidStart(9*60+10) {
+		t.Error("start outside the step grid must be rejected")
+	}
+
+	if (BookingScale{
+		StartMinutes:           10 * 60,
+		EndMinutes:             9 * 60,
+		StepMinutes:            30,
+		DefaultDurationMinutes: 60,
+	}).Valid() {
+		t.Error("end before start must be invalid")
 	}
 }
 
@@ -68,49 +92,63 @@ func TestValidateCalendarBookingInput(t *testing.T) {
 		StartTime:     "09:00",
 		EndTime:       "10:00",
 		WithCompanion: true,
-		Route:         "Аэропорт",
+		Goal:          "Аэропорт",
 	}
 	if err := ValidateCalendarBookingInput(valid); err != nil {
 		t.Fatalf("valid booking rejected: %v", err)
 	}
 
-	meetingRoom := valid
-	meetingRoom.Resource = BookingResourceMeetingRoom
-	if err := ValidateCalendarBookingInput(meetingRoom); err != nil {
-		t.Fatalf("valid meeting room booking rejected: %v", err)
+	withoutGoal := valid
+	withoutGoal.Goal = ""
+	if err := ValidateCalendarBookingInput(withoutGoal); err != nil {
+		t.Fatalf("optional goal must allow an empty value: %v", err)
 	}
 
-	cases := []struct {
-		name   string
-		mutate func(*CalendarBookingInput)
-	}{
-		{"unknown resource", func(in *CalendarBookingInput) { in.Resource = "helicopter" }},
-		{"invalid date", func(in *CalendarBookingInput) { in.Date = "20.12.2026" }},
-		{"off grid start", func(in *CalendarBookingInput) { in.StartTime = "09:15" }},
-		{"off grid end", func(in *CalendarBookingInput) { in.EndTime = "10:45" }},
-		{"end before start", func(in *CalendarBookingInput) { in.EndTime = "08:30" }},
-		{"end equals start", func(in *CalendarBookingInput) { in.EndTime = "09:00" }},
-		{"end after midnight", func(in *CalendarBookingInput) { in.EndTime = "24:30" }},
-		{"empty route", func(in *CalendarBookingInput) { in.Route = "" }},
-		{"short route word", func(in *CalendarBookingInput) { in.Route = "аб" }},
+	meeting := CalendarBookingInput{
+		Resource:  BookingResourceMeetingRoom,
+		Date:      "2026-12-20",
+		StartTime: "09:00",
+		EndTime:   "10:00",
 	}
-	for _, tc := range cases {
+	if err := ValidateCalendarBookingInput(meeting); err != nil {
+		t.Fatalf("meeting room without companion rejected: %v", err)
+	}
+
+	meeting.WithCompanion = true
+	if err := ValidateCalendarBookingInput(meeting); err == nil {
+		t.Error("meeting room with a companion must be rejected")
+	}
+
+	invalid := map[string]func(*CalendarBookingInput){
+		"bad resource":      func(in *CalendarBookingInput) { in.Resource = "helicopter" },
+		"bad date":          func(in *CalendarBookingInput) { in.Date = "20.12.2026" },
+		"bad start":         func(in *CalendarBookingInput) { in.StartTime = "25:00" },
+		"bad end":           func(in *CalendarBookingInput) { in.EndTime = "9:00" },
+		"end before start":  func(in *CalendarBookingInput) { in.StartTime = "10:00"; in.EndTime = "09:00" },
+		"outside scale":     func(in *CalendarBookingInput) { in.StartTime = "07:30"; in.EndTime = "09:00" },
+		"off scale step":    func(in *CalendarBookingInput) { in.StartTime = "09:15"; in.EndTime = "10:00" },
+		"goal longer than":  func(in *CalendarBookingInput) { in.Goal = string(make([]rune, BookingMaxGoalLength+1)) },
+	}
+	for name, mutate := range invalid {
 		input := valid
-		tc.mutate(&input)
+		mutate(&input)
 		if err := ValidateCalendarBookingInput(input); err == nil {
-			t.Errorf("%s: invalid booking accepted", tc.name)
+			t.Errorf("%s: invalid booking accepted", name)
 		}
 	}
 }
 
-func TestBookingTimeOptionsCoverDay(t *testing.T) {
-	starts := BookingStartTimeOptions()
-	ends := BookingEndTimeOptions()
-
-	if len(starts) != 48 || starts[0].Value != "00:00" || starts[47].Value != "23:30" {
-		t.Fatalf("start options = %d first=%v last=%v", len(starts), starts[0], starts[len(starts)-1])
+func TestBookingResourceSlugs(t *testing.T) {
+	if slug := BookingResourceSlug(BookingResourceMeetingRoom); slug != "meeting-room" {
+		t.Errorf("slug = %q", slug)
 	}
-	if len(ends) != 48 || ends[0].Value != "00:30" || ends[47].Value != "24:00" {
-		t.Fatalf("end options = %d first=%v last=%v", len(ends), ends[0], ends[len(ends)-1])
+	if resource, ok := ParseBookingResourceSlug("meeting-room"); !ok || resource != BookingResourceMeetingRoom {
+		t.Errorf("parse meeting-room = %q, %v", resource, ok)
+	}
+	if resource, ok := ParseBookingResourceSlug("car"); !ok || resource != BookingResourceCar {
+		t.Errorf("parse car = %q, %v", resource, ok)
+	}
+	if _, ok := ParseBookingResourceSlug("helicopter"); ok {
+		t.Error("unknown slug accepted")
 	}
 }

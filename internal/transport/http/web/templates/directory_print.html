@@ -1,0 +1,71 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header no-print">
+        <div>
+          <p>СПРАВОЧНИК</p>
+          <h1>Печать списка сотрудников</h1>
+        </div>
+      </header>
+
+      <section class="card directory-print">
+        <div class="directory-print-toolbar no-print">
+          <div>
+            <p>
+              К печати: <strong>{{.DirectoryPrintShown}}</strong>
+              {{if gt .DirectoryPrintTotal .DirectoryPrintShown}}из <strong>{{.DirectoryPrintTotal}}</strong> выбранных{{end}}
+            </p>
+            {{if gt .DirectoryPrintTotal .DirectoryPrintShown}}
+            <p class="notice error">
+              На двух листах помещается не более {{.DirectoryPrintLimit}} сотрудников.
+              Уменьшите выбор или распечатайте список частями.
+            </p>
+            {{end}}
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="primary" onclick="window.print()">Печать</button>
+            <a class="button secondary" href="/directory">Назад к справочнику</a>
+          </div>
+        </div>
+
+        <div class="directory-print-sheets">
+          {{range .DirectoryPrintSheets}}
+          <section class="directory-print-sheet">
+            <div class="directory-print-heading">
+              <h2>Справочник сотрудников{{if $.DirectoryPrintCompany}} — {{$.DirectoryPrintCompany}}{{end}}</h2>
+              <small>{{$.DirectoryPrintDate}}</small>
+            </div>
+
+            <div class="directory-print-columns">
+              {{range .Columns}}
+              <div class="directory-print-column">
+                {{range .Entries}}
+                <article class="directory-print-entry">
+                  <div class="directory-print-name">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</div>
+                  <div class="directory-print-meta">
+                    {{if .Employee.Position}}<span class="directory-print-position">{{.Employee.Position}}</span>{{end}}
+                    <span class="directory-print-phones">
+                      {{if .Employee.InternalPhone}}<span>вн. {{.Employee.InternalPhone}}</span>{{end}}
+                      {{if .User.MobilePhone}}<span>моб. {{.User.MobilePhone}}</span>{{end}}
+                    </span>
+                  </div>
+                </article>
+                {{end}}
+              </div>
+              {{end}}
+            </div>
+          </section>
+          {{end}}
+        </div>
+      </section>
+    </main>
+  </div>
+
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

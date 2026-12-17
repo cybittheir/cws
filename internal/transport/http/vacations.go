@@ -42,21 +42,35 @@ func (h *Handler) canManageVacations(session domain.SessionContext) bool {
 	}
 }
 
-func (h *Handler) canManageVacationPeriod(
+func (h *Handler) canManageVacationEmployee(
 	r *http.Request,
 	session domain.SessionContext,
-	period domain.VacationPeriod,
+	companyID, employeeID int,
 ) bool {
-	if session.IsSystemAdmin || session.Membership == nil {
-		return session.IsSystemAdmin
+	if session.IsSystemAdmin {
+		return true
+	}
+	if session.Membership == nil {
+		return false
 	}
 
 	switch session.Membership.Role {
 	case domain.RoleCompanyAdmin, domain.RoleHR:
 		return true
 	case domain.RoleDepartmentManager:
+		viewer, err := h.store.VacationEmployeeByUser(
+			r.Context(), companyID, session.User.ID,
+		)
+		if err != nil {
+			if !errors.Is(err, repository.ErrVacationEmployee) {
+				h.logger.Printf("check vacation manager employee: %v", err)
+			}
+
+			return false
+		}
+
 		ok, err := h.store.IsSupervisorOf(
-			r.Context(), period.CompanyID, session.User.ID, period.EmployeeID,
+			r.Context(), companyID, viewer.EmployeeID, employeeID,
 		)
 		if err != nil {
 			h.logger.Printf("check vacation supervisor: %v", err)
@@ -67,6 +81,16 @@ func (h *Handler) canManageVacationPeriod(
 	default:
 		return false
 	}
+}
+
+func (h *Handler) canManageVacationPeriod(
+	r *http.Request,
+	session domain.SessionContext,
+	period domain.VacationPeriod,
+) bool {
+	return h.canManageVacationEmployee(
+		r, session, period.CompanyID, period.EmployeeID,
+	)
 }
 
 func vacationDefaultYear(today time.Time) int {
@@ -606,6 +630,53 @@ func (h *Handler) renderVacationManagement(
 		return
 	}
 
+	// A department manager sees only employees and periods of the departments
+	// they supervise. Company admins and HR see the whole company.
+	allowedEmployees := make(map[int]bool, len(employees))
+	scopedEmployees := make([]domain.VacationEmployee, 0, len(employees))
+
+	for _, employee := range employees {
+		if !h.canManageVacationEmployee(
+			r, session, session.ActiveCompanyID, employee.EmployeeID,
+		) {
+			continue
+		}
+
+		allowedEmployees[employee.EmployeeID] = true
+		scopedEmployees = append(scopedEmployees, employee)
+	}
+
+	scopedPeriods := make([]domain.VacationPeriod, 0, len(periods))
+	for _, period := range periods {
+		if allowedEmployees[period.EmployeeID] {
+			scopedPeriods = append(scopedPeriods, period)
+		}
+	}
+
+	employees = scopedEmployees
+	periods = scopedPeriods
+
+	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load departments for vacations: %v", err)
+		http.Error(w, "vacation error", http.StatusInternalServerError)
+		return
+	}
+
+	// Keep only departments represented in the visible scope, so a manager
+	// cannot select another department from the filter dropdown.
+	visibleDepartments := make(map[int]bool, len(employees))
+	for _, employee := range employees {
+		visibleDepartments[employee.DepartmentID] = true
+	}
+	scopedDepartments := make([]domain.Department, 0, len(departments))
+	for _, department := range departments {
+		if visibleDepartments[department.ID] {
+			scopedDepartments = append(scopedDepartments, department)
+		}
+	}
+	departments = scopedDepartments
+
 	if departmentID > 0 {
 		allowed := make(map[int]bool)
 		filteredEmployees := make([]domain.VacationEmployee, 0, len(employees))
@@ -626,13 +697,6 @@ func (h *Handler) renderVacationManagement(
 
 		employees = filteredEmployees
 		periods = filteredPeriods
-	}
-
-	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
-	if err != nil {
-		h.logger.Printf("load departments for vacations: %v", err)
-		http.Error(w, "vacation error", http.StatusInternalServerError)
-		return
 	}
 
 	management := service.BuildVacationManagementView(

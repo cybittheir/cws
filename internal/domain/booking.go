@@ -3,21 +3,179 @@ package domain
 import (
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
-// Corporate calendar resources that can be booked for a half-hour slot.
+// Corporate calendar resources that can be booked.
 const (
 	BookingResourceCar         = "car"
 	BookingResourceMeetingRoom = "meeting_room"
 )
 
-// BookingTimeStepMinutes is the calendar booking time scale.
-const BookingTimeStepMinutes = 30
+// Booking scale defaults: the working day from 08:00 to 20:00, a 30-minute
+// step and a one-hour default booking length. Companies can change every part
+// of the scale separately for the car and the meeting room.
+const (
+	BookingTimeStepMinutes        = 30
+	BookingDefaultDurationMinutes = 60
+	BookingDayStartMinutes        = 8 * 60
+	BookingDayEndMinutes          = 20 * 60
+	BookingMinStepMinutes         = 5
+	BookingMaxStepMinutes         = 120
+	BookingMaxGoalLength          = 200
+)
 
-// BookingDefaultDurationMinutes is the default length of a new booking.
-const BookingDefaultDurationMinutes = 60
+// BookingScale describes the visible time scale of one bookable resource.
+type BookingScale struct {
+	StartMinutes           int
+	EndMinutes             int
+	StepMinutes            int
+	DefaultDurationMinutes int
+}
+
+// DefaultBookingScale returns the default 08:00–20:00 scale with a 30-minute
+// step and a one-hour default duration.
+func DefaultBookingScale() BookingScale {
+	return BookingScale{
+		StartMinutes:           BookingDayStartMinutes,
+		EndMinutes:             BookingDayEndMinutes,
+		StepMinutes:            BookingTimeStepMinutes,
+		DefaultDurationMinutes: BookingDefaultDurationMinutes,
+	}
+}
+
+// Valid reports whether every part of the scale is consistent.
+func (s BookingScale) Valid() bool {
+	if s.StartMinutes < 0 || s.StartMinutes >= 24*60 {
+		return false
+	}
+	if s.EndMinutes > 24*60 || s.EndMinutes <= s.StartMinutes {
+		return false
+	}
+	if s.StepMinutes < BookingMinStepMinutes || s.StepMinutes > BookingMaxStepMinutes {
+		return false
+	}
+	if (s.EndMinutes-s.StartMinutes)%s.StepMinutes != 0 {
+		return false
+	}
+	if s.DefaultDurationMinutes <= 0 ||
+		s.DefaultDurationMinutes > s.EndMinutes-s.StartMinutes {
+		return false
+	}
+	if s.DefaultDurationMinutes%s.StepMinutes != 0 {
+		return false
+	}
+
+	return true
+}
+
+// Normalize replaces invalid or missing parts with defaults so rendering never
+// fails on old or hand-edited settings.
+func (s BookingScale) Normalize() BookingScale {
+	defaults := DefaultBookingScale()
+
+	if s.StartMinutes < 0 || s.StartMinutes >= 24*60 {
+		s.StartMinutes = defaults.StartMinutes
+	}
+	if s.EndMinutes > 24*60 || s.EndMinutes <= s.StartMinutes {
+		s.EndMinutes = defaults.EndMinutes
+		if s.EndMinutes <= s.StartMinutes {
+			s.EndMinutes = 24 * 60
+		}
+	}
+	if s.StepMinutes < BookingMinStepMinutes || s.StepMinutes > BookingMaxStepMinutes {
+		s.StepMinutes = defaults.StepMinutes
+	}
+	if (s.EndMinutes-s.StartMinutes)%s.StepMinutes != 0 {
+		// Keep the option generator finite even if the step does not divide the
+		// range exactly: fall back to the default step.
+		if (s.EndMinutes-s.StartMinutes)%defaults.StepMinutes == 0 {
+			s.StepMinutes = defaults.StepMinutes
+		}
+	}
+	if s.DefaultDurationMinutes <= 0 ||
+		s.DefaultDurationMinutes > s.EndMinutes-s.StartMinutes {
+		s.DefaultDurationMinutes = defaults.DefaultDurationMinutes
+	}
+	if s.DefaultDurationMinutes > s.EndMinutes-s.StartMinutes {
+		s.DefaultDurationMinutes = (s.EndMinutes - s.StartMinutes) / s.StepMinutes * s.StepMinutes
+		if s.DefaultDurationMinutes <= 0 {
+			s.DefaultDurationMinutes = s.StepMinutes
+		}
+	}
+	if s.DefaultDurationMinutes%s.StepMinutes != 0 {
+		s.DefaultDurationMinutes = defaults.DefaultDurationMinutes
+		if s.DefaultDurationMinutes > s.EndMinutes-s.StartMinutes {
+			s.DefaultDurationMinutes = (s.EndMinutes - s.StartMinutes) / s.StepMinutes * s.StepMinutes
+		}
+	}
+
+	return s
+}
+
+// Contains reports whether minutes is on the scale grid within its bounds.
+func (s BookingScale) Contains(minutes int) bool {
+	if minutes < s.StartMinutes || minutes > s.EndMinutes {
+		return false
+	}
+
+	return (minutes-s.StartMinutes)%s.StepMinutes == 0
+}
+
+// ValidStart reports whether minutes can start a booking on this scale.
+func (s BookingScale) ValidStart(minutes int) bool {
+	return s.Contains(minutes) && minutes < s.EndMinutes
+}
+
+// ValidEnd reports whether minutes can end a booking on this scale.
+func (s BookingScale) ValidEnd(minutes int) bool {
+	return s.Contains(minutes) && minutes > s.StartMinutes
+}
+
+// StartOptions returns selectable start times of the scale.
+func (s BookingScale) StartOptions() []CalendarOption {
+	s = s.Normalize()
+
+	return bookingTimeOptions(s.StartMinutes, s.EndMinutes-s.StepMinutes, s.StepMinutes)
+}
+
+// EndOptions returns selectable end times of the scale.
+func (s BookingScale) EndOptions() []CalendarOption {
+	s = s.Normalize()
+
+	return bookingTimeOptions(s.StartMinutes+s.StepMinutes, s.EndMinutes, s.StepMinutes)
+}
+
+// TimeLabels returns the grid labels of the scale from its start to the last
+// slot before its end.
+func (s BookingScale) TimeLabels() []string {
+	s = s.Normalize()
+
+	labels := make([]string, 0, (s.EndMinutes-s.StartMinutes)/s.StepMinutes)
+	for minutes := s.StartMinutes; minutes < s.EndMinutes; minutes += s.StepMinutes {
+		labels = append(labels, FormatBookingMinutes(minutes))
+	}
+
+	return labels
+}
+
+// DefaultEnd returns the configured default booking length after start. The
+// result never leaves the configured scale.
+func (s BookingScale) DefaultEnd(start string) string {
+	s = s.Normalize()
+
+	startMinutes, ok := ParseBookingMinutes(start)
+	if !ok || !s.ValidStart(startMinutes) {
+		startMinutes = s.StartMinutes
+	}
+
+	end := startMinutes + s.DefaultDurationMinutes
+	if end > s.EndMinutes {
+		end = s.EndMinutes
+	}
+
+	return FormatBookingMinutes(end)
+}
 
 // CalendarBooking is one reservation of a corporate car or a meeting room.
 // BookerName, BookerEmail and BookerPhone are resolved from the user and
@@ -34,7 +192,7 @@ type CalendarBooking struct {
 	BookerEmail   string
 	BookerPhone   string
 	WithCompanion bool
-	Route         string
+	Goal          string
 	CreatedAt     string
 	UpdatedAt     string
 }
@@ -56,7 +214,7 @@ type CalendarBookingInput struct {
 	StartTime     string
 	EndTime       string
 	WithCompanion bool
-	Route         string
+	Goal          string
 }
 
 // BookingResourceLabel returns the Russian label of a bookable resource.
@@ -68,6 +226,30 @@ func BookingResourceLabel(resource string) string {
 		return "Переговорная комната"
 	default:
 		return resource
+	}
+}
+
+// BookingResourceSlug returns the URL part of a bookable resource.
+func BookingResourceSlug(resource string) string {
+	switch resource {
+	case BookingResourceCar:
+		return "car"
+	case BookingResourceMeetingRoom:
+		return "meeting-room"
+	default:
+		return ""
+	}
+}
+
+// ParseBookingResourceSlug maps a URL slug back to a resource code.
+func ParseBookingResourceSlug(slug string) (string, bool) {
+	switch strings.TrimSpace(slug) {
+	case "car":
+		return BookingResourceCar, true
+	case "meeting-room", "meeting_room":
+		return BookingResourceMeetingRoom, true
+	default:
+		return "", false
 	}
 }
 
@@ -85,7 +267,8 @@ func ValidBookingResource(resource string) bool {
 }
 
 // ParseBookingMinutes parses an HH:MM booking time and returns minutes from
-// midnight. Only the 30-minute scale is accepted; 24:00 marks the end of day.
+// midnight. 24:00 marks the end of day. Alignment to the company scale is
+// checked separately by BookingScale.
 func ParseBookingMinutes(raw string) (int, bool) {
 	if len(raw) != 5 || raw[2] != ':' {
 		return 0, false
@@ -103,12 +286,7 @@ func ParseBookingMinutes(raw string) (int, bool) {
 		return 0, false
 	}
 
-	total := hour*60 + minute
-	if total%BookingTimeStepMinutes != 0 {
-		return 0, false
-	}
-
-	return total, true
+	return hour*60 + minute, true
 }
 
 func parseTwoDigits(raw string) (int, bool) {
@@ -124,19 +302,13 @@ func FormatBookingMinutes(minutes int) string {
 	return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60)
 }
 
-// BookingStartTimeOptions returns selectable start times from 00:00 to 23:30.
-func BookingStartTimeOptions() []CalendarOption {
-	return bookingTimeOptions(0, 24*60-BookingTimeStepMinutes)
-}
+func bookingTimeOptions(from, to, step int) []CalendarOption {
+	if step <= 0 || to < from {
+		return nil
+	}
 
-// BookingEndTimeOptions returns selectable end times from 00:30 to 24:00.
-func BookingEndTimeOptions() []CalendarOption {
-	return bookingTimeOptions(BookingTimeStepMinutes, 24*60)
-}
-
-func bookingTimeOptions(from, to int) []CalendarOption {
-	options := make([]CalendarOption, 0, (to-from)/BookingTimeStepMinutes+1)
-	for minutes := from; minutes <= to; minutes += BookingTimeStepMinutes {
+	options := make([]CalendarOption, 0, (to-from)/step+1)
+	for minutes := from; minutes <= to; minutes += step {
 		value := FormatBookingMinutes(minutes)
 		options = append(options, CalendarOption{Value: value, Label: value})
 	}
@@ -144,49 +316,24 @@ func bookingTimeOptions(from, to int) []CalendarOption {
 	return options
 }
 
-// DefaultBookingEnd returns the time one hour after start, capped at 24:00.
-func DefaultBookingEnd(start string) string {
-	minutes, ok := ParseBookingMinutes(start)
-	if !ok || minutes >= 24*60 {
-		return FormatBookingMinutes(9*60 + BookingDefaultDurationMinutes)
-	}
-
-	minutes += BookingDefaultDurationMinutes
-	if minutes > 24*60 {
-		minutes = 24 * 60
-	}
-
-	return FormatBookingMinutes(minutes)
-}
-
-// ValidBookingRoute requires at least one word of three or more letters. The
-// full route must not exceed 200 characters.
-func ValidBookingRoute(route string) bool {
-	if utf8.RuneCountInString(route) > 200 {
-		return false
-	}
-
-	letters := 0
-	for _, r := range route {
-		if unicode.IsLetter(r) {
-			letters++
-			if letters >= 3 {
-				return true
-			}
-			continue
-		}
-		letters = 0
-	}
-
-	return false
-}
-
-// ValidateCalendarBookingInput checks a booking. Times must be on the
-// 30-minute scale, the end must be later than the start, and the route must
-// contain at least one word of three or more letters.
+// ValidateCalendarBookingInput checks a booking against the default scale.
 func ValidateCalendarBookingInput(input CalendarBookingInput) error {
+	return ValidateCalendarBookingInputForScale(input, DefaultBookingScale())
+}
+
+// ValidateCalendarBookingInputForScale checks a booking. The end must be later
+// than the start, both times must be on the company scale of the resource, and
+// a meeting room booking cannot have companions. The goal is optional.
+func ValidateCalendarBookingInputForScale(
+	input CalendarBookingInput,
+	scale BookingScale,
+) error {
 	if !ValidBookingResource(input.Resource) {
 		return fmt.Errorf("invalid booking resource")
+	}
+
+	if input.Resource == BookingResourceMeetingRoom && input.WithCompanion {
+		return fmt.Errorf("companions are not allowed for meeting room")
 	}
 
 	if _, err := ParseCalendarDate(input.Date); err != nil {
@@ -207,11 +354,13 @@ func ValidateCalendarBookingInput(input CalendarBookingInput) error {
 		return fmt.Errorf("end time is before start time")
 	}
 
-	if strings.TrimSpace(input.Route) == "" {
-		return fmt.Errorf("route is required")
+	scale = scale.Normalize()
+	if !scale.ValidStart(start) || !scale.ValidEnd(end) {
+		return fmt.Errorf("booking time is outside the time scale")
 	}
-	if !ValidBookingRoute(input.Route) {
-		return fmt.Errorf("invalid booking route")
+
+	if utf8.RuneCountInString(strings.TrimSpace(input.Goal)) > BookingMaxGoalLength {
+		return fmt.Errorf("booking goal is too long")
 	}
 
 	return nil

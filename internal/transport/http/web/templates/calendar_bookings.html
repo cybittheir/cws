@@ -7,12 +7,12 @@
       <header class="page-header">
         <div>
           <p>КАЛЕНДАРЬ</p>
-          <h1>Бронирования</h1>
+          <h1>Бронирования — {{.BookingResourceLabel}}</h1>
         </div>
 
         <div class="header-actions">
           <a class="button secondary" href="/calendar?view=week&date={{.BookingDate}}">← В календарь</a>
-          <a class="button" href="/calendar/bookings/new?date={{.BookingDate}}">+ Забронировать</a>
+          <a class="button" href="/calendar/bookings/{{.BookingResourceSlug}}/new?date={{.BookingDate}}">+ Забронировать</a>
         </div>
       </header>
 
@@ -21,63 +21,44 @@
 
       <div class="calendar-toolbar">
         <div class="calendar-nav">
-          <a class="button secondary compact" href="/calendar/bookings?date={{.BookingPrevDate}}" aria-label="Предыдущий день">←</a>
-          <a class="button secondary compact" href="/calendar/bookings?date={{.BookingToday}}">Сегодня</a>
-          <a class="button secondary compact" href="/calendar/bookings?date={{.BookingNextDate}}" aria-label="Следующий день">→</a>
+          <a class="button secondary compact" href="/calendar/bookings/{{.BookingResourceSlug}}?date={{.BookingPrevDate}}" aria-label="Предыдущий день">←</a>
+          <a class="button secondary compact" href="/calendar/bookings/{{.BookingResourceSlug}}?date={{.BookingToday}}">Сегодня</a>
+          <a class="button secondary compact" href="/calendar/bookings/{{.BookingResourceSlug}}?date={{.BookingNextDate}}" aria-label="Следующий день">→</a>
         </div>
 
         <nav class="calendar-views" aria-label="Режим просмотра">
-          <a href="/calendar?view=year&date={{.BookingDate}}">Год</a>
-          <a href="/calendar?view=month&date={{.BookingDate}}">Месяц</a>
-          <a href="/calendar?view=week&date={{.BookingDate}}">Неделя</a>
-          <a href="/calendar?view=team&date={{.BookingDate}}">Отпуска компании</a>
-          <a class="active" href="/calendar/bookings?date={{.BookingDate}}">Бронирования</a>
+          <a href="/calendar/bookings/car?date={{.BookingDate}}" class="{{if eq .BookingResource "car"}}active{{end}}">Авто</a>
+          <a href="/calendar/bookings/meeting-room?date={{.BookingDate}}" class="{{if eq .BookingResource "meeting_room"}}active{{end}}">Переговорная</a>
+          <a href="/calendar?view=week&date={{.BookingDate}}">Календарь</a>
         </nav>
       </div>
 
       <section class="card booking-card">
         <div class="booking-card-head">
           <h2>{{.BookingDateLabel}}</h2>
-          <p class="hint">Шкала времени — 30 минут. Время бронирования по умолчанию — один час.</p>
+          <p class="hint">{{.BookingScaleHint}}</p>
         </div>
 
         <div class="booking-grid-wrap">
-          <div class="booking-grid">
+          <div class="booking-grid single">
             <div class="booking-axis-head">Время</div>
-            <div class="booking-col-head">Корпоративное авто</div>
-            <div class="booking-col-head">Переговорная комната</div>
+            <div class="booking-col-head">{{.BookingResourceLabel}}</div>
 
-            <div class="booking-axis">
+            <div class="booking-axis" style="height: {{.BookingTrackHeight}}px">
               {{range .BookingTimeLabels}}<div class="booking-axis-slot">{{.}}</div>{{end}}
             </div>
 
-            <div class="booking-track">
+            <div class="booking-track" style="height: {{.BookingTrackHeight}}px">
               <div class="booking-track-grid" aria-hidden="true">
                 {{range .BookingTimeLabels}}<span></span>{{end}}
               </div>
-              {{range .BookingCarBlocks}}
+              {{range .BookingBlocks}}
               <a class="booking-block resource-{{.Resource}}"
                  style="top: {{printf "%.4f" .Top}}%; height: {{printf "%.4f" .Height}}%; left: {{printf "%.4f" .Left}}%; width: {{printf "%.4f" .Width}}%;"
-                 href="{{if .CanEdit}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings?date={{.Date}}{{end}}"
-                 title="{{.TimeRangeLabel}} · {{.ResourceLabel}} · {{.BookerName}} · {{.Route}}{{if .WithCompanion}} · можно с попутчиком{{end}}">
+                 href="{{if .CanEdit}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{$.BookingResourceSlug}}?date={{.Date}}{{end}}"
+                 title="{{.TimeRangeLabel}} · {{.ResourceLabel}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">
                 <span class="booking-block-time">{{.TimeRangeLabel}}</span>
-                <strong>{{.Route}}</strong>
-                <small>{{.BookerName}}{{if .WithCompanion}} · с попутчиком{{end}}</small>
-              </a>
-              {{end}}
-            </div>
-
-            <div class="booking-track">
-              <div class="booking-track-grid" aria-hidden="true">
-                {{range .BookingTimeLabels}}<span></span>{{end}}
-              </div>
-              {{range .BookingMeetingBlocks}}
-              <a class="booking-block resource-{{.Resource}}"
-                 style="top: {{printf "%.4f" .Top}}%; height: {{printf "%.4f" .Height}}%; left: {{printf "%.4f" .Left}}%; width: {{printf "%.4f" .Width}}%;"
-                 href="{{if .CanEdit}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings?date={{.Date}}{{end}}"
-                 title="{{.TimeRangeLabel}} · {{.ResourceLabel}} · {{.BookerName}} · {{.Route}}">
-                <span class="booking-block-time">{{.TimeRangeLabel}}</span>
-                <strong>{{.Route}}</strong>
+                <strong>{{if .Goal}}{{.Goal}}{{else}}Без цели{{end}}</strong>
                 <small>{{.BookerName}}{{if .WithCompanion}} · с попутчиком{{end}}</small>
               </a>
               {{end}}
@@ -93,10 +74,9 @@
           <thead>
             <tr>
               <th scope="col">Время</th>
-              <th scope="col">Ресурс</th>
               <th scope="col">Забронировал</th>
-              <th scope="col">Маршрут</th>
-              <th scope="col">Попутчик</th>
+              <th scope="col">Цель</th>
+              {{if .BookingCanCompanion}}<th scope="col">Попутчик</th>{{end}}
               <th scope="col"></th>
             </tr>
           </thead>
@@ -104,14 +84,13 @@
             {{range .Bookings}}
             <tr>
               <td>{{.TimeRangeLabel}}</td>
-              <td>{{.ResourceLabel}}</td>
               <td>
                 {{.BookerName}}
                 {{if .BookerEmail}}<small>{{.BookerEmail}}</small>{{end}}
                 {{if .BookerPhone}}<small>{{.BookerPhone}}</small>{{end}}
               </td>
-              <td>{{.Route}}</td>
-              <td>{{if .WithCompanion}}Можно{{else}}Нет{{end}}</td>
+              <td>{{if .Goal}}{{.Goal}}{{else}}—{{end}}</td>
+              {{if $.BookingCanCompanion}}<td>{{if .WithCompanion}}Можно{{else}}Нет{{end}}</td>{{end}}
               <td>
                 {{if .CanEdit}}
                 <a class="button secondary compact" href="/calendar/bookings/{{.ID}}/edit">Изменить</a>

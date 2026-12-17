@@ -38,6 +38,17 @@ func bookingTestRequest(
 	return addTestUser(req, sessionForUser(user), "csrf-token")
 }
 
+func bookingResourceRequest(
+	method, target, resource string,
+	form url.Values,
+	user domain.User,
+) *http.Request {
+	req := bookingTestRequest(method, target, form, user, "")
+	req.SetPathValue("resource", resource)
+
+	return req
+}
+
 func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 	ctx := context.Background()
@@ -47,12 +58,23 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Fatalf("UserByID(2) = %v", err)
 	}
 
-	newReq := bookingTestRequest(
-		http.MethodGet,
-		"/calendar/bookings/new?date=2026-12-20&resource=car&start_time=09:00",
-		nil, employee, "",
+	indexReq := bookingTestRequest(
+		http.MethodGet, "/calendar/bookings?date=2026-12-20", nil, employee, "",
 	)
 	rec := httptest.NewRecorder()
+	h.calendarBookingsIndex(rec, indexReq)
+	if rec.Code != http.StatusFound ||
+		rec.Header().Get("Location") != "/calendar/bookings/car?date=2026-12-20" {
+		t.Fatalf("bookings index = %d %q, want redirect to car page",
+			rec.Code, rec.Header().Get("Location"))
+	}
+
+	newReq := bookingResourceRequest(
+		http.MethodGet,
+		"/calendar/bookings/car/new?date=2026-12-20&start_time=09:00",
+		"car", nil, employee,
+	)
+	rec = httptest.NewRecorder()
 	h.calendarBookingNew(rec, newReq)
 
 	if rec.Code != http.StatusOK {
@@ -61,7 +83,7 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	newBody := rec.Body.String()
 	for _, fragment := range []string{
 		"Корпоративное авто",
-		`name="route"`,
+		`name="goal"`,
 		`name="with_companion"`,
 		`<option value="09:00" selected>`,
 		`<option value="10:00" selected>`,
@@ -71,19 +93,43 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 			t.Errorf("new booking form does not contain %q", fragment)
 		}
 	}
+	if strings.Contains(newBody, `name="route"`) {
+		t.Error("new booking form still contains the removed route field")
+	}
 
-	createReq := bookingTestRequest(
+	meetingNewReq := bookingResourceRequest(
+		http.MethodGet,
+		"/calendar/bookings/meeting-room/new?date=2026-12-20",
+		"meeting-room", nil, employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingNew(rec, meetingNewReq)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("meeting new form status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+	meetingNewBody := rec.Body.String()
+	if !strings.Contains(meetingNewBody, "Переговорная комната") {
+		t.Error("meeting new form does not show the meeting room")
+	}
+	if strings.Contains(meetingNewBody, `name="with_companion"`) {
+		t.Error("meeting room form must not offer companions")
+	}
+	if !strings.Contains(meetingNewBody, `<option value="08:00" selected>`) ||
+		!strings.Contains(meetingNewBody, `<option value="09:00" selected>`) {
+		t.Error("meeting room form does not default to 08:00–09:00 on the scale")
+	}
+
+	createReq := bookingResourceRequest(
 		http.MethodPost,
-		"/calendar/bookings/new",
+		"/calendar/bookings/car/new", "car",
 		url.Values{
-			"resource":       {"car"},
 			"date":           {"2026-12-20"},
 			"start_time":     {"09:00"},
 			"end_time":       {"10:00"},
 			"with_companion": {"1"},
-			"route":          {"Аэропорт"},
+			"goal":           {"Аэропорт"},
 		},
-		employee, "",
+		employee,
 	)
 	rec = httptest.NewRecorder()
 	h.calendarBookingCreate(rec, createReq)
@@ -91,7 +137,7 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("create booking status = %d, want 303; body: %s", rec.Code, rec.Body.String())
 	}
-	if location := rec.Header().Get("Location"); location != "/calendar/bookings?date=2026-12-20&saved=1" {
+	if location := rec.Header().Get("Location"); location != "/calendar/bookings/car?date=2026-12-20&saved=1" {
 		t.Errorf("create booking Location = %q", location)
 	}
 
@@ -104,13 +150,13 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	}
 	booking := bookings[0]
 	if booking.Resource != domain.BookingResourceCar || booking.UserID != 2 ||
-		!booking.WithCompanion || booking.Route != "Аэропорт" ||
+		!booking.WithCompanion || booking.Goal != "Аэропорт" ||
 		booking.BookerName != "Петров Иван Алексеевич" || booking.BookerPhone != "205" {
 		t.Fatalf("created booking = %+v", booking)
 	}
 
-	dayReq := bookingTestRequest(
-		http.MethodGet, "/calendar/bookings?date=2026-12-20", nil, employee, "",
+	dayReq := bookingResourceRequest(
+		http.MethodGet, "/calendar/bookings/car?date=2026-12-20", "car", nil, employee,
 	)
 	rec = httptest.NewRecorder()
 	h.calendarBookingsPage(rec, dayReq)
@@ -130,6 +176,18 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		if !strings.Contains(dayBody, fragment) {
 			t.Errorf("bookings page does not contain %q", fragment)
 		}
+	}
+
+	meetingDayReq := bookingResourceRequest(
+		http.MethodGet, "/calendar/bookings/meeting-room?date=2026-12-20", "meeting-room", nil, employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingsPage(rec, meetingDayReq)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("meeting bookings page status = %d, want 200", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "Аэропорт") {
+		t.Error("meeting room page must not show the car booking")
 	}
 
 	weekReq := bookingTestRequest(
@@ -161,39 +219,58 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Error("calendar month does not show the booking")
 	}
 
-	shortRouteReq := bookingTestRequest(
+	companionReq := bookingResourceRequest(
 		http.MethodPost,
-		"/calendar/bookings/new",
+		"/calendar/bookings/meeting-room/new", "meeting-room",
 		url.Values{
-			"resource":   {"meeting_room"},
+			"date":           {"2026-12-20"},
+			"start_time":     {"10:00"},
+			"end_time":       {"11:00"},
+			"with_companion": {"1"},
+			"goal":           {"Совещание"},
+		},
+		employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingCreate(rec, companionReq)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("meeting companion status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), msgCalendarBookingCompanionForbidden) {
+		t.Error("meeting companion response does not show the validation message")
+	}
+
+	longGoalReq := bookingResourceRequest(
+		http.MethodPost,
+		"/calendar/bookings/meeting-room/new", "meeting-room",
+		url.Values{
 			"date":       {"2026-12-20"},
 			"start_time": {"10:00"},
 			"end_time":   {"11:00"},
-			"route":      {"аб"},
+			"goal":       {strings.Repeat("а", domain.BookingMaxGoalLength+1)},
 		},
-		employee, "",
+		employee,
 	)
 	rec = httptest.NewRecorder()
-	h.calendarBookingCreate(rec, shortRouteReq)
-
+	h.calendarBookingCreate(rec, longGoalReq)
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("short route status = %d, want 400", rec.Code)
+		t.Fatalf("long goal status = %d, want 400", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), msgCalendarBookingRouteInvalid) {
-		t.Error("short route response does not show the route validation message")
+	if !strings.Contains(rec.Body.String(), msgCalendarBookingGoalTooLong) {
+		t.Error("long goal response does not show the validation message")
 	}
 
-	offGridReq := bookingTestRequest(
+	offGridReq := bookingResourceRequest(
 		http.MethodPost,
-		"/calendar/bookings/new",
+		"/calendar/bookings/car/new", "car",
 		url.Values{
-			"resource":   {"car"},
 			"date":       {"2026-12-20"},
 			"start_time": {"09:15"},
 			"end_time":   {"10:00"},
-			"route":      {"Офис"},
+			"goal":       {"Офис"},
 		},
-		employee, "",
+		employee,
 	)
 	rec = httptest.NewRecorder()
 	h.calendarBookingCreate(rec, offGridReq)
@@ -205,16 +282,14 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Error("off-grid response does not show the time validation message")
 	}
 
-	defaultEndReq := bookingTestRequest(
+	defaultEndReq := bookingResourceRequest(
 		http.MethodPost,
-		"/calendar/bookings/new",
+		"/calendar/bookings/meeting-room/new", "meeting-room",
 		url.Values{
-			"resource":   {"meeting_room"},
 			"date":       {"2026-12-20"},
 			"start_time": {"11:00"},
-			"route":      {"Переговорная"},
 		},
-		employee, "",
+		employee,
 	)
 	rec = httptest.NewRecorder()
 	h.calendarBookingCreate(rec, defaultEndReq)
@@ -231,8 +306,78 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Fatalf("bookings after validation failures = %+v, want 2", bookings)
 	}
 	if bookings[0].EndTime != "10:00" || bookings[1].Resource != domain.BookingResourceMeetingRoom ||
-		bookings[1].StartTime != "11:00" || bookings[1].EndTime != "12:00" {
-		t.Fatalf("bookings = %+v, want one-hour default end 12:00", bookings)
+		bookings[1].StartTime != "11:00" || bookings[1].EndTime != "12:00" || bookings[1].Goal != "" {
+		t.Fatalf("bookings = %+v, want one-hour default end 12:00 and empty goal", bookings)
+	}
+}
+
+func TestCalendarBookingSeparateScales(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	employee, err := h.store.UserByID(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings, err := h.store.CompanySettings(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.CarBookingStartTime = "09:00"
+	settings.CarBookingEndTime = "18:00"
+	settings.CarBookingStepMinutes = 15
+	settings.CarBookingDefaultDurationMinutes = 45
+	settings.MeetingRoomBookingStartTime = "10:00"
+	settings.MeetingRoomBookingEndTime = "12:00"
+	settings.MeetingRoomBookingStepMinutes = 30
+	settings.MeetingRoomBookingDefaultDurationMinutes = 60
+	if err = h.store.SaveCompanySettings(ctx, "admin@alpha.example", settings); err != nil {
+		t.Fatal(err)
+	}
+
+	carReq := bookingResourceRequest(
+		http.MethodPost, "/calendar/bookings/car/new", "car",
+		url.Values{
+			"date":       {"2026-12-20"},
+			"start_time": {"09:15"},
+			"end_time":   {"10:00"},
+			"goal":       {"Встреча"},
+		},
+		employee,
+	)
+	rec := httptest.NewRecorder()
+	h.calendarBookingCreate(rec, carReq)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("car booking on custom scale status = %d, want 303; body: %s", rec.Code, rec.Body.String())
+	}
+
+	meetingReq := bookingResourceRequest(
+		http.MethodPost, "/calendar/bookings/meeting-room/new", "meeting-room",
+		url.Values{
+			"date":       {"2026-12-20"},
+			"start_time": {"12:30"},
+			"end_time":   {"13:30"},
+		},
+		employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingCreate(rec, meetingReq)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("meeting booking outside custom scale status = %d, want 400", rec.Code)
+	}
+
+	formReq := bookingResourceRequest(
+		http.MethodGet, "/calendar/bookings/car/new?date=2026-12-20", "car", nil, employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingNew(rec, formReq)
+	body := rec.Body.String()
+	if !strings.Contains(body, `<option value="09:00" selected>`) ||
+		!strings.Contains(body, `<option value="09:45" selected>`) ||
+		!strings.Contains(body, `<option value="09:15"`) ||
+		strings.Contains(body, `value="08:00"`) {
+		t.Errorf("car form does not use the custom 15-minute scale; body: %s", body)
 	}
 }
 
@@ -254,7 +399,7 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 		Date:      "2026-12-20",
 		StartTime: "09:00",
 		EndTime:   "10:00",
-		Route:     "Аэропорт",
+		Goal:      "Аэропорт",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +415,7 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 		t.Fatalf("own edit form status = %d, want 200; body: %s", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "Аэропорт") {
-		t.Error("edit form does not contain the booking route")
+		t.Error("edit form does not contain the booking goal")
 	}
 
 	adminEditReq := bookingTestRequest(
@@ -288,7 +433,7 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 		Date:      "2026-12-20",
 		StartTime: "12:00",
 		EndTime:   "13:00",
-		Route:     "Совещание",
+		Goal:      "Совещание",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -308,11 +453,10 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 		http.MethodPost,
 		"/calendar/bookings/"+adminID+"/edit",
 		url.Values{
-			"resource":   {"meeting_room"},
 			"date":       {"2026-12-20"},
 			"start_time": {"12:00"},
 			"end_time":   {"13:00"},
-			"route":      {"Чужое"},
+			"goal":       {"Чужое"},
 		},
 		employee, adminID,
 	)
@@ -335,16 +479,32 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 		t.Fatalf("foreign actions modified the booking: %v", err)
 	}
 
-	updateReq := bookingTestRequest(
+	companionOnUpdate := bookingTestRequest(
 		http.MethodPost,
-		"/calendar/bookings/"+strconv.Itoa(created.ID)+"/edit",
+		"/calendar/bookings/"+adminID+"/edit",
 		url.Values{
-			"resource":       {"meeting_room"},
 			"date":           {"2026-12-21"},
 			"start_time":     {"12:00"},
 			"end_time":       {"13:30"},
 			"with_companion": {"1"},
-			"route":          {"Офис"},
+			"goal":           {"Офис"},
+		},
+		admin, adminID,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingUpdate(rec, companionOnUpdate)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("update with companion status = %d, want 400", rec.Code)
+	}
+
+	updateReq := bookingTestRequest(
+		http.MethodPost,
+		"/calendar/bookings/"+strconv.Itoa(created.ID)+"/edit",
+		url.Values{
+			"date":       {"2026-12-21"},
+			"start_time": {"12:00"},
+			"end_time":   {"13:30"},
+			"goal":       {"Офис"},
 		},
 		employee, strconv.Itoa(created.ID),
 	)
@@ -354,7 +514,7 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("own update status = %d, want 303; body: %s", rec.Code, rec.Body.String())
 	}
-	if location := rec.Header().Get("Location"); location != "/calendar/bookings?date=2026-12-21&saved=1" {
+	if location := rec.Header().Get("Location"); location != "/calendar/bookings/car?date=2026-12-21&saved=1" {
 		t.Errorf("update Location = %q", location)
 	}
 
@@ -362,9 +522,9 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Resource != domain.BookingResourceMeetingRoom || updated.Date != "2026-12-21" ||
+	if updated.Resource != domain.BookingResourceCar || updated.Date != "2026-12-21" ||
 		updated.StartTime != "12:00" || updated.EndTime != "13:30" ||
-		!updated.WithCompanion || updated.Route != "Офис" || updated.UserID != employee.ID {
+		updated.WithCompanion || updated.Goal != "Офис" || updated.UserID != employee.ID {
 		t.Fatalf("updated booking = %+v", updated)
 	}
 
@@ -379,14 +539,15 @@ func TestCalendarBookingEditPermissionsAndDelete(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("own delete status = %d, want 303; body: %s", rec.Code, rec.Body.String())
 	}
+	if location := rec.Header().Get("Location"); location != "/calendar/bookings/car?date=2026-12-21&deleted=1" {
+		t.Errorf("delete Location = %q", location)
+	}
 	if _, err = h.store.CalendarBooking(ctx, 1, created.ID); !errors.Is(err, repository.ErrCalendarBookingNotFound) {
 		t.Fatalf("deleted booking lookup error = %v, want ErrCalendarBookingNotFound", err)
 	}
 
 	adminDeleteReq := bookingTestRequest(
-		http.MethodPost,
-		"/calendar/bookings/"+adminID+"/delete",
-		nil, admin, adminID,
+		http.MethodPost, "/calendar/bookings/"+adminID+"/delete", nil, admin, adminID,
 	)
 	rec = httptest.NewRecorder()
 	h.calendarBookingDelete(rec, adminDeleteReq)

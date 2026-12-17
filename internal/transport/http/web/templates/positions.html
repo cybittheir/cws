@@ -29,6 +29,7 @@
           <thead>
             <tr>
               <th scope="col">Должность</th>
+              <th scope="col">Ранг</th>
               <th scope="col">Сотрудников</th>
               <th scope="col"></th>
             </tr>
@@ -37,6 +38,7 @@
             {{range .Positions}}
             <tr>
               <td><b>{{.Name}}</b></td>
+              <td>{{.Rank}}</td>
               <td>{{.Employees}}</td>
               <td>
                 <a class="button secondary compact" href="/management/positions/{{.ID}}/edit">Изменить</a>
@@ -50,7 +52,7 @@
             </tr>
             {{else}}
             <tr>
-              <td colspan="3" class="empty">Должностей пока нет.</td>
+              <td colspan="4" class="empty">Должностей пока нет.</td>
             </tr>
             {{end}}
           </tbody>

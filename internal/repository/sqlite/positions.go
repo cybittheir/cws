@@ -20,6 +20,7 @@ SELECT
 	p.id,
 	p.company_id,
 	p.name,
+	p.rank,
 	(SELECT count(*) FROM employees AS e WHERE e.position_id = p.id) AS employees
 FROM positions AS p
 WHERE p.company_id = ?
@@ -34,7 +35,7 @@ WHERE p.company_id = ?
 	for rows.Next() {
 		var p domain.Position
 
-		if err := rows.Scan(&p.ID, &p.CompanyID, &p.Name, &p.Employees); err != nil {
+		if err := rows.Scan(&p.ID, &p.CompanyID, &p.Name, &p.Rank, &p.Employees); err != nil {
 			return nil, err
 		}
 
@@ -46,6 +47,10 @@ WHERE p.company_id = ?
 	}
 
 	sort.SliceStable(positions, func(i, j int) bool {
+		if positions[i].Rank != positions[j].Rank {
+			return positions[i].Rank < positions[j].Rank
+		}
+
 		return strings.ToLower(positions[i].Name) < strings.ToLower(positions[j].Name)
 	})
 
@@ -56,10 +61,14 @@ func (s *Store) CreatePosition(
 	ctx context.Context,
 	actorUserID, companyID int,
 	name string,
+	rank int,
 ) (int, error) {
 	name, err := normalizePositionName(name)
 	if err != nil {
 		return 0, err
+	}
+	if !domain.ValidPositionRank(rank) {
+		return 0, repository.ErrPositionRankInvalid
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -77,8 +86,8 @@ func (s *Store) CreatePosition(
 	}
 
 	result, err := tx.ExecContext(ctx, `
-INSERT INTO positions (company_id, name) VALUES (?, ?)
-`, companyID, name)
+INSERT INTO positions (company_id, name, rank) VALUES (?, ?, ?)
+`, companyID, name, rank)
 	if err != nil {
 		return 0, err
 	}
@@ -104,10 +113,14 @@ func (s *Store) RenamePosition(
 	ctx context.Context,
 	actorUserID, companyID, positionID int,
 	name string,
+	rank int,
 ) error {
 	name, err := normalizePositionName(name)
 	if err != nil {
 		return err
+	}
+	if !domain.ValidPositionRank(rank) {
+		return repository.ErrPositionRankInvalid
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -117,10 +130,11 @@ func (s *Store) RenamePosition(
 	defer func() { _ = tx.Rollback() }()
 
 	var current string
+	var currentRank int
 
 	err = tx.QueryRowContext(ctx, `
-SELECT name FROM positions WHERE id = ? AND company_id = ?
-`, positionID, companyID).Scan(&current)
+SELECT name, rank FROM positions WHERE id = ? AND company_id = ?
+`, positionID, companyID).Scan(&current, &currentRank)
 	if errors.Is(err, sql.ErrNoRows) {
 		return repository.ErrPositionNotFound
 	}
@@ -128,7 +142,7 @@ SELECT name FROM positions WHERE id = ? AND company_id = ?
 		return err
 	}
 
-	if name == current {
+	if name == current && rank == currentRank {
 		return nil
 	}
 
@@ -141,8 +155,8 @@ SELECT name FROM positions WHERE id = ? AND company_id = ?
 	}
 
 	if _, err = tx.ExecContext(ctx, `
-UPDATE positions SET name = ? WHERE id = ? AND company_id = ?
-`, name, positionID, companyID); err != nil {
+UPDATE positions SET name = ?, rank = ? WHERE id = ? AND company_id = ?
+`, name, rank, positionID, companyID); err != nil {
 		return err
 	}
 

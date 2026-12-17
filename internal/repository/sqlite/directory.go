@@ -24,6 +24,8 @@ e.id,
 coalesce(e.user_id, 0) AS user_id,
 e.company_id,
 coalesce(p.name, '') AS position,
+coalesce(p.id, 0) AS position_id,
+coalesce(p.rank, 100) AS position_rank,
 coalesce(e.work_email, '') AS work_email,
 coalesce(e.internal_phone, '') AS internal_phone,
 coalesce(e.mattermost_username, '') AS mattermost_username,
@@ -57,7 +59,7 @@ coalesce(u.first_name, '') || ' ' ||
 coalesce(u.middle_name, '') || ' ' ||
 coalesce(p.name, '')
 ) LIKE ?
-ORDER BY coalesce(u.last_name, ''), coalesce(u.first_name, ''), e.id
+ORDER BY coalesce(p.rank, 100), coalesce(u.last_name, ''), coalesce(u.first_name, ''), e.id
 `, companyID, like)
 	if err != nil {
 		return nil, nil, 0, 0, err
@@ -145,6 +147,8 @@ e.id,
 coalesce(e.user_id, 0) AS user_id,
 e.company_id,
 coalesce(p.name, '') AS position,
+coalesce(p.id, 0) AS position_id,
+coalesce(p.rank, 100) AS position_rank,
 coalesce(e.work_email, '') AS work_email,
 coalesce(e.internal_phone, '') AS internal_phone,
 coalesce(e.mattermost_username, '') AS mattermost_username,
@@ -184,6 +188,8 @@ e.id,
 e.user_id,
 e.company_id,
 coalesce(p.name, '') AS position,
+coalesce(p.id, 0) AS position_id,
+coalesce(p.rank, 100) AS position_rank,
 coalesce(e.work_email, '') AS work_email,
 coalesce(e.internal_phone, '') AS internal_phone,
 coalesce(e.mattermost_username, '') AS mattermost_username,
@@ -327,6 +333,8 @@ func scanDirectoryEntry(scanner directoryScanner) (domain.DirectoryEntry, error)
 		&userID,
 		&entry.Employee.CompanyID,
 		&entry.Employee.Position,
+		&entry.Employee.PositionID,
+		&entry.Employee.PositionRank,
 		&entry.Employee.WorkEmail,
 		&entry.Employee.InternalPhone,
 		&entry.Employee.MattermostUsername,

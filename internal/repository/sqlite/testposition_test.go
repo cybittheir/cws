@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"corporate-workspace/internal/domain"
 )
 
 func testPositionID(t *testing.T, s *Store, companyID int, name string) int {
@@ -22,7 +24,9 @@ func testPositionID(t *testing.T, s *Store, companyID int, name string) int {
 		}
 	}
 
-	positionID, err := s.CreatePosition(ctx, 0, companyID, name)
+	positionID, err := s.CreatePosition(
+		ctx, 0, companyID, name, domain.PositionRankDefault,
+	)
 	if err != nil {
 		t.Fatalf("CreatePosition() = %v, want nil", err)
 	}

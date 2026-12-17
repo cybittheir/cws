@@ -120,7 +120,7 @@ func (h *Handler) positionNew(w http.ResponseWriter, r *http.Request) {
 		msgPositionNewTitle,
 		"/management/positions/new",
 		msgPositionCreateSubmit,
-		&domain.Position{},
+		&domain.Position{Rank: domain.PositionRankDefault},
 		"",
 	)
 }
@@ -132,7 +132,8 @@ func (h *Handler) positionCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := positionNameFromForm(r)
-	position := &domain.Position{Name: name}
+	rank, ok := positionRankFromForm(r, domain.PositionRankDefault)
+	position := &domain.Position{Name: name, Rank: rank}
 
 	renderForm := func(status int, message string) {
 		h.renderPositionForm(
@@ -149,9 +150,13 @@ func (h *Handler) positionCreate(w http.ResponseWriter, r *http.Request) {
 		renderForm(http.StatusBadRequest, msgPositionNameInvalid)
 		return
 	}
+	if !ok || !domain.ValidPositionRank(rank) {
+		renderForm(http.StatusBadRequest, msgPositionRankInvalid)
+		return
+	}
 
 	_, err := h.store.CreatePosition(
-		r.Context(), session.User.ID, session.ActiveCompanyID, name,
+		r.Context(), session.User.ID, session.ActiveCompanyID, name, rank,
 	)
 	if err != nil {
 		message, known := positionUserMessage(err)
@@ -226,7 +231,9 @@ func (h *Handler) positionUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := positionNameFromForm(r)
+	rank, ok := positionRankFromForm(r, position.Rank)
 	position.Name = name
+	position.Rank = rank
 
 	renderForm := func(status int, message string) {
 		h.renderPositionForm(
@@ -243,9 +250,13 @@ func (h *Handler) positionUpdate(w http.ResponseWriter, r *http.Request) {
 		renderForm(http.StatusBadRequest, msgPositionNameInvalid)
 		return
 	}
+	if !ok || !domain.ValidPositionRank(rank) {
+		renderForm(http.StatusBadRequest, msgPositionRankInvalid)
+		return
+	}
 
 	err = h.store.RenamePosition(
-		r.Context(), session.User.ID, session.ActiveCompanyID, id, name,
+		r.Context(), session.User.ID, session.ActiveCompanyID, id, name, rank,
 	)
 	if err != nil {
 		message, known := positionUserMessage(err)
@@ -316,6 +327,20 @@ func positionNameFromForm(r *http.Request) string {
 	return strings.Join(strings.Fields(r.FormValue("name")), " ")
 }
 
+func positionRankFromForm(r *http.Request, fallback int) (int, bool) {
+	raw := strings.TrimSpace(r.FormValue("rank"))
+	if raw == "" {
+		return fallback, true
+	}
+
+	rank, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, false
+	}
+
+	return rank, true
+}
+
 func positionIDFromPath(r *http.Request) (int, error) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || id <= 0 {
@@ -354,6 +379,8 @@ func positionUserMessage(err error) (string, bool) {
 		return msgPositionNameInvalid, true
 	case errors.Is(err, repository.ErrPositionNameTaken):
 		return msgPositionNameTaken, true
+	case errors.Is(err, repository.ErrPositionRankInvalid):
+		return msgPositionRankInvalid, true
 	case errors.Is(err, repository.ErrPositionNotFound):
 		return msgPositionNotFound, true
 	case errors.Is(err, repository.ErrPositionInUse):

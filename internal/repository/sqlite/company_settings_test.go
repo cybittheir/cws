@@ -66,6 +66,34 @@ func TestCompanySettings(t *testing.T) {
 	}
 }
 
+func TestCompanySettingsBookingScalesRoundtrip(t *testing.T) {
+	ctx := context.Background()
+	s := newSuperTestStore(t)
+	alpha := createTestCompany(t, s, "Alpha")
+
+	settings := domain.DefaultCompanySettings(alpha)
+	settings.CarBookingStartTime = "09:00"
+	settings.CarBookingEndTime = "18:00"
+	settings.CarBookingStepMinutes = 15
+	settings.CarBookingDefaultDurationMinutes = 45
+	settings.MeetingRoomBookingStartTime = "10:00"
+	settings.MeetingRoomBookingEndTime = "12:00"
+	settings.MeetingRoomBookingStepMinutes = 30
+	settings.MeetingRoomBookingDefaultDurationMinutes = 60
+
+	if err := s.SaveCompanySettings(ctx, "root", settings); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.CompanySettings(ctx, alpha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != settings {
+		t.Fatalf("booking scales roundtrip = %+v, want %+v", got, settings)
+	}
+}
+
 func TestCompanyHosts(t *testing.T) {
 	ctx := context.Background()
 	s := newSuperTestStore(t)
