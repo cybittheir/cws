@@ -8,8 +8,8 @@ import (
 )
 
 var (
-	Version   = "0.9.4"
-	Build     = "284"
+	Version   = "0.10.0"
+	Build     = "285"
 	BuildDate = "2026-12-20"
 	Commit    = "local"
 )
