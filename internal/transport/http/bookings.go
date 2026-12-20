@@ -84,6 +84,22 @@ func bookingResourcePath(resource string) string {
 	return "/calendar/bookings/" + domain.BookingResourceSlug(resource)
 }
 
+func bookingGoalLabel(resource string) string {
+	if resource == domain.BookingResourceCar {
+		return "Маршрут"
+	}
+
+	return "Цель"
+}
+
+func bookingGoalRequiredMessage(resource string) string {
+	if resource == domain.BookingResourceCar {
+		return msgCalendarBookingRouteRequired
+	}
+
+	return msgCalendarBookingGoalRequired
+}
+
 func (h *Handler) bookingScale(
 	r *http.Request,
 	session domain.SessionContext,
@@ -185,6 +201,7 @@ func (h *Handler) calendarBookingsPage(w http.ResponseWriter, r *http.Request) {
 		BookingResource:      resource,
 		BookingResourceSlug:  slug,
 		BookingResourceLabel: domain.BookingResourceLabel(resource),
+		BookingGoalLabel:     bookingGoalLabel(resource),
 		BookingCanCompanion:  resource == domain.BookingResourceCar,
 		BookingScale:         scale,
 		BookingScaleHint:     bookingScaleHint(scale),
@@ -593,6 +610,7 @@ func (h *Handler) renderCalendarBookingForm(
 		BookingResource:      booking.Resource,
 		BookingResourceSlug:  domain.BookingResourceSlug(booking.Resource),
 		BookingResourceLabel: domain.BookingResourceLabel(booking.Resource),
+		BookingGoalLabel:     bookingGoalLabel(booking.Resource),
 		BookingCanCompanion:  booking.Resource == domain.BookingResourceCar,
 		BookingScale:         scale,
 		BookingScaleHint:     bookingScaleHint(scale),
@@ -619,7 +637,7 @@ func (h *Handler) calendarBookingFormError(
 	status := http.StatusBadRequest
 
 	if errors.Is(err, repository.ErrCalendarBookingInvalid) {
-		message = calendarBookingInputMessage(err)
+		message = calendarBookingInputMessage(err, booking.Resource)
 	} else {
 		h.logger.Printf("save calendar booking: %v", err)
 		status = http.StatusInternalServerError
@@ -649,13 +667,13 @@ func calendarBookingFromForm(
 	}
 
 	if err := domain.ValidateCalendarBookingInputForScale(input, scale); err != nil {
-		return input, calendarBookingInputMessage(err)
+		return input, calendarBookingInputMessage(err, resource)
 	}
 
 	return input, ""
 }
 
-func calendarBookingInputMessage(err error) string {
+func calendarBookingInputMessage(err error, resource string) string {
 	message := err.Error()
 
 	switch {
@@ -672,6 +690,9 @@ func calendarBookingInputMessage(err error) string {
 		return msgCalendarBookingTimeInvalid
 	case strings.Contains(message, "booking goal is too long"):
 		return msgCalendarBookingGoalTooLong
+	case strings.Contains(message, "booking goal is required"),
+		strings.Contains(message, "booking goal must contain"):
+		return bookingGoalRequiredMessage(resource)
 	default:
 		return msgCalendarBookingSaveFailed
 	}

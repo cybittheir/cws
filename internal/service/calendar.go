@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"corporate-workspace/internal/domain"
@@ -30,16 +31,28 @@ const calendarReminderHorizonDays = 30
 
 // CalendarEventView is one event prepared for the calendar template.
 type CalendarEventView struct {
-	ID          int
-	Title       string
-	Description string
-	DateStart   string
-	DateEnd     string
-	Kind        string
-	KindLabel   string
-	RepeatLabel string
-	Editable    bool
-	SpansDays   bool
+	ID           int
+	Title        string
+	Description  string
+	DateStart    string
+	DateEnd      string
+	Kind         string
+	KindLabel    string
+	RepeatLabel  string
+	Editable     bool
+	SpansDays    bool
+	AllDay       bool
+	StartTime    string
+	EndTime      string
+	TimeLabel    string
+	HideDetails  bool
+	Hidden       bool
+	StartMinutes int
+	EndMinutes   int
+	Top          float64
+	Height       float64
+	Left         float64
+	Width        float64
 }
 
 // CalendarReminder is one upcoming event shown in the reminders panel.
@@ -68,10 +81,13 @@ type CalendarDayView struct {
 	HolidayName string
 	Birthdays   []string
 	Events      []CalendarEventView
-	// PersonalEvents are the user's own records, SharedEvents are holidays,
-	// birthdays and company-wide layers shown in a separate week section.
+	// PersonalEvents are personal records (own and colleagues' presence),
+	// SharedEvents are company-wide layers. AllDayEvents and TimedEvents split
+	// events for the week view sections.
 	PersonalEvents []CalendarEventView
 	SharedEvents   []CalendarEventView
+	AllDayEvents   []CalendarEventView
+	TimedEvents    []CalendarEventView
 	Vacations      []CalendarVacationView
 	Bookings       []CalendarBookingView
 	HasItems       bool
@@ -88,6 +104,12 @@ type CalendarBookingView struct {
 	Goal          string
 	WithCompanion bool
 	Editable      bool
+	StartMinutes  int
+	EndMinutes    int
+	Top           float64
+	Height        float64
+	Left          float64
+	Width         float64
 }
 
 // CalendarVacationView is one vacation segment shown in a calendar cell.
@@ -132,6 +154,13 @@ type CalendarView struct {
 	Week      CalendarWeekView
 	Reminders []CalendarReminder
 	CanManage bool
+	// GridStartMinutes, GridEndMinutes, GridHeight and GridHours describe the
+	// week-view time grid (08:00–20:00 by default, widened for earlier or
+	// later timed events).
+	GridStartMinutes int
+	GridEndMinutes   int
+	GridHeight       int
+	GridHours        []string
 	// Timeline is set only for the team (Gantt) view.
 	Timeline         *domain.VacationTimeline
 	Departments      []domain.Department
@@ -303,6 +332,17 @@ func BuildCalendar(in CalendarInput) CalendarView {
 		result.Title = calendarWeekTitle(start)
 		result.PrevDate = domain.CalendarDateKey(start.AddDate(0, 0, -7))
 		result.NextDate = domain.CalendarDateKey(start.AddDate(0, 0, 7))
+
+		gridStart, gridEnd := weekGridBounds(result.Week)
+		result.GridStartMinutes = gridStart
+		result.GridEndMinutes = gridEnd
+		result.GridHeight = gridEnd - gridStart
+		for minutes := gridStart; minutes < gridEnd; minutes += 60 {
+			result.GridHours = append(
+				result.GridHours, domain.FormatBookingMinutes(minutes),
+			)
+		}
+		layoutWeekGrid(&result.Week, gridStart, gridEnd)
 	}
 
 	result.Reminders = builder.buildReminders()
@@ -393,7 +433,23 @@ func (b calendarBuilder) buildDay(date time.Time, inMonth bool) CalendarDayView 
 			} else {
 				day.SharedEvents = append(day.SharedEvents, event)
 			}
+			if event.AllDay {
+				day.AllDayEvents = append(day.AllDayEvents, event)
+			} else {
+				day.TimedEvents = append(day.TimedEvents, event)
+			}
 		}
+
+		sort.SliceStable(day.TimedEvents, func(i, j int) bool {
+			if day.TimedEvents[i].StartMinutes != day.TimedEvents[j].StartMinutes {
+				return day.TimedEvents[i].StartMinutes < day.TimedEvents[j].StartMinutes
+			}
+			if day.TimedEvents[i].EndMinutes != day.TimedEvents[j].EndMinutes {
+				return day.TimedEvents[i].EndMinutes < day.TimedEvents[j].EndMinutes
+			}
+
+			return day.TimedEvents[i].ID < day.TimedEvents[j].ID
+		})
 	}
 
 	day.Vacations = b.vacationsOn(date)
@@ -419,6 +475,9 @@ func (b calendarBuilder) bookingsOn(date time.Time) []CalendarBookingView {
 			booker = booking.BookerEmail
 		}
 
+		startMinutes, _ := domain.ParseBookingMinutes(booking.StartTime)
+		endMinutes, _ := domain.ParseBookingMinutes(booking.EndTime)
+
 		views = append(views, CalendarBookingView{
 			ID:            booking.ID,
 			Date:          booking.Date,
@@ -429,6 +488,8 @@ func (b calendarBuilder) bookingsOn(date time.Time) []CalendarBookingView {
 			Goal:          booking.Goal,
 			WithCompanion: booking.WithCompanion,
 			Editable:      booking.UserID == b.userID || b.canManage,
+			StartMinutes:  startMinutes,
+			EndMinutes:    endMinutes,
 		})
 	}
 
@@ -443,14 +504,21 @@ func (b calendarBuilder) vacationsOn(date time.Time) []CalendarVacationView {
 			continue
 		}
 
-		start, err := domain.ParseCalendarDate(period.ScheduledStart())
+		start, err := time.ParseInLocation(
+			domain.CalendarDateLayout, period.ScheduledStart(), b.location,
+		)
 		if err != nil {
 			continue
 		}
-		end, err := domain.ParseCalendarDate(period.ScheduledEnd())
+		end, err := time.ParseInLocation(
+			domain.CalendarDateLayout, period.ScheduledEnd(), b.location,
+		)
 		if err != nil || end.Before(start) {
 			continue
 		}
+
+		start = dateOnly(start, b.location)
+		end = dateOnly(end, b.location)
 
 		if date.Before(start) || date.After(end) {
 			continue
@@ -502,22 +570,64 @@ func (b calendarBuilder) eventsOn(date time.Time) []CalendarEventView {
 		}
 
 		event := prepared.event
+		allDay := calendarEventIsAllDay(event)
+		startTime := strings.TrimSpace(event.StartTime)
+		endTime := strings.TrimSpace(event.EndTime)
+		startMinutes, endMinutes := 0, 0
+		timeLabel := ""
+
+		if !allDay {
+			startMinutes, _ = domain.ParseBookingMinutes(startTime)
+			endMinutes, _ = domain.ParseBookingMinutes(endTime)
+			timeLabel = startTime + "–" + endTime
+		}
+
+		// Colleagues always see that a personal event occupies time, but its
+		// title and description are hidden when the owner asked for privacy.
+		hidden := event.Kind == domain.CalendarEventPersonal &&
+			event.UserID != b.userID && event.HideDetails
+		title := event.Title
+		description := event.Description
+		if hidden {
+			title = "Занято"
+			description = ""
+		}
 
 		events = append(events, CalendarEventView{
-			ID:          event.ID,
-			Title:       event.Title,
-			Description: event.Description,
-			DateStart:   domain.CalendarDateKey(prepared.start),
-			DateEnd:     domain.CalendarDateKey(prepared.end),
-			Kind:        event.Kind,
-			KindLabel:   domain.CalendarEventKindLabel(event.Kind),
-			RepeatLabel: repeatLabel(event),
-			Editable:    b.eventEditable(event),
-			SpansDays:   prepared.start != prepared.end,
+			ID:           event.ID,
+			Title:        title,
+			Description:  description,
+			DateStart:    domain.CalendarDateKey(prepared.start),
+			DateEnd:      domain.CalendarDateKey(prepared.end),
+			Kind:         event.Kind,
+			KindLabel:    domain.CalendarEventKindLabel(event.Kind),
+			RepeatLabel:  repeatLabel(event),
+			Editable:     b.eventEditable(event),
+			SpansDays:    prepared.start != prepared.end,
+			AllDay:       allDay,
+			StartTime:    startTime,
+			EndTime:      endTime,
+			TimeLabel:    timeLabel,
+			HideDetails:  event.HideDetails,
+			Hidden:       hidden,
+			StartMinutes: startMinutes,
+			EndMinutes:   endMinutes,
 		})
 	}
 
 	return events
+}
+
+// calendarEventIsAllDay treats legacy events without a time range as all-day.
+func calendarEventIsAllDay(event domain.CalendarEvent) bool {
+	if event.AllDay || event.StartTime == "" || event.EndTime == "" {
+		return true
+	}
+
+	start, okStart := domain.ParseBookingMinutes(event.StartTime)
+	end, okEnd := domain.ParseBookingMinutes(event.EndTime)
+
+	return !okStart || !okEnd || end <= start
 }
 
 // buildReminders returns upcoming events whose reminder window is already open.
@@ -532,6 +642,9 @@ func (b calendarBuilder) buildReminders() []CalendarReminder {
 
 	for _, prepared := range b.events {
 		event := prepared.event
+		if event.Kind == domain.CalendarEventPersonal && event.UserID != b.userID {
+			continue
+		}
 		if event.RemindDaysBefore <= 0 {
 			continue
 		}
@@ -800,4 +913,192 @@ func normalizeCalendarWeekStart(value int) int {
 	}
 
 	return domain.CalendarWeekStartMonday
+}
+
+// weekGridBounds computes the hour grid used by the week view. It starts with
+// the default 08:00–20:00 window and widens it when timed events or bookings
+// fall outside that window.
+func weekGridBounds(week CalendarWeekView) (int, int) {
+	start := domain.CalendarDayGridStartMinutes
+	end := domain.CalendarDayGridEndMinutes
+
+	consider := func(itemStart, itemEnd int) {
+		if itemStart < start {
+			start = itemStart
+		}
+		if itemEnd > end {
+			end = itemEnd
+		}
+	}
+
+	for _, day := range week.Days {
+		for _, event := range day.TimedEvents {
+			consider(event.StartMinutes, event.EndMinutes)
+		}
+		for _, booking := range day.Bookings {
+			if booking.EndMinutes > booking.StartMinutes {
+				consider(booking.StartMinutes, booking.EndMinutes)
+			}
+		}
+	}
+
+	if start < 0 {
+		start = 0
+	}
+	if end > 24*60 {
+		end = 24 * 60
+	}
+
+	start = start / 60 * 60
+	if end%60 != 0 {
+		end = (end/60 + 1) * 60
+	}
+	if start >= end {
+		return domain.CalendarDayGridStartMinutes, domain.CalendarDayGridEndMinutes
+	}
+
+	return start, end
+}
+
+// layoutWeekGrid positions timed events and bookings on each day track and
+// spreads overlapping items across lanes.
+func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
+	if endMinutes <= startMinutes {
+		return
+	}
+	total := float64(endMinutes - startMinutes)
+
+	type gridSeed struct {
+		start        int
+		end          int
+		lane         int
+		cluster      int
+		eventIndex   int
+		bookingIndex int
+	}
+
+	for dayIndex := range week.Days {
+		day := &week.Days[dayIndex]
+		seeds := make([]gridSeed, 0, len(day.TimedEvents)+len(day.Bookings))
+
+		for eventIndex := range day.TimedEvents {
+			event := &day.TimedEvents[eventIndex]
+			start, end := event.StartMinutes, event.EndMinutes
+			if start < startMinutes {
+				start = startMinutes
+			}
+			if end > endMinutes {
+				end = endMinutes
+			}
+			if end <= start {
+				continue
+			}
+
+			seeds = append(seeds, gridSeed{
+				start:        start,
+				end:          end,
+				eventIndex:   eventIndex,
+				bookingIndex: -1,
+			})
+		}
+
+		for bookingIndex := range day.Bookings {
+			booking := &day.Bookings[bookingIndex]
+			start, end := booking.StartMinutes, booking.EndMinutes
+			if start < startMinutes {
+				start = startMinutes
+			}
+			if end > endMinutes {
+				end = endMinutes
+			}
+			if end <= start {
+				continue
+			}
+
+			seeds = append(seeds, gridSeed{
+				start:        start,
+				end:          end,
+				eventIndex:   -1,
+				bookingIndex: bookingIndex,
+			})
+		}
+
+		sort.SliceStable(seeds, func(i, j int) bool {
+			if seeds[i].start != seeds[j].start {
+				return seeds[i].start < seeds[j].start
+			}
+			if seeds[i].end != seeds[j].end {
+				return seeds[i].end > seeds[j].end
+			}
+
+			return seeds[i].eventIndex < seeds[j].eventIndex
+		})
+
+		cluster := -1
+		clusterEnd := -1
+		var laneEnds []int
+		var clusterLanes []int
+
+		for i := range seeds {
+			seed := &seeds[i]
+
+			if cluster == -1 || seed.start >= clusterEnd {
+				cluster++
+				clusterEnd = seed.end
+				laneEnds = nil
+				clusterLanes = append(clusterLanes, 0)
+			} else if seed.end > clusterEnd {
+				clusterEnd = seed.end
+			}
+
+			lane := -1
+			for laneIndex, laneEnd := range laneEnds {
+				if laneEnd <= seed.start {
+					lane = laneIndex
+					break
+				}
+			}
+			if lane == -1 {
+				lane = len(laneEnds)
+				laneEnds = append(laneEnds, seed.end)
+			} else {
+				laneEnds[lane] = seed.end
+			}
+
+			if len(laneEnds) > clusterLanes[cluster] {
+				clusterLanes[cluster] = len(laneEnds)
+			}
+
+			seed.lane = lane
+			seed.cluster = cluster
+		}
+
+		for _, seed := range seeds {
+			lanes := clusterLanes[seed.cluster]
+			if lanes < 1 {
+				lanes = 1
+			}
+
+			top := float64(seed.start-startMinutes) / total * 100
+			height := float64(seed.end-seed.start) / total * 100
+			left := float64(seed.lane) / float64(lanes) * 100
+			width := 100 / float64(lanes)
+
+			if seed.eventIndex >= 0 {
+				event := &day.TimedEvents[seed.eventIndex]
+				event.Top = top
+				event.Height = height
+				event.Left = left
+				event.Width = width
+				continue
+			}
+			if seed.bookingIndex >= 0 {
+				booking := &day.Bookings[seed.bookingIndex]
+				booking.Top = top
+				booking.Height = height
+				booking.Left = left
+				booking.Width = width
+			}
+		}
+	}
 }

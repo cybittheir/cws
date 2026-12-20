@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"corporate-workspace/internal/version"
 )
 
 type Config struct {
@@ -85,7 +87,7 @@ type IntegrationsConfig struct {
 
 func Defaults() Config {
 	var c Config
-	c.App = AppConfig{Name: "Corporate Workspace", Version: "0.2.2.1"}
+	c.App = AppConfig{Name: "Corporate Workspace", Version: version.Version}
 	c.Server = ServerConfig{Address: "", PublicPort: 8080, AdminHosts: []string{"localhost", "127.0.0.1", "::1"}}
 	c.Database.Driver = "sqlite"
 	c.Database.SQLite.Path = "data/corporate-workspace.db"

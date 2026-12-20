@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -316,6 +317,30 @@ func bookingTimeOptions(from, to, step int) []CalendarOption {
 	return options
 }
 
+// ValidBookingGoal reports whether a booking goal (the car route or the
+// meeting-room purpose) contains at least one word of three or more letters.
+// The full value must not exceed BookingMaxGoalLength characters.
+func ValidBookingGoal(goal string) bool {
+	goal = strings.TrimSpace(goal)
+	if goal == "" || utf8.RuneCountInString(goal) > BookingMaxGoalLength {
+		return false
+	}
+
+	letters := 0
+	for _, r := range goal {
+		if unicode.IsLetter(r) {
+			letters++
+			if letters >= 3 {
+				return true
+			}
+			continue
+		}
+		letters = 0
+	}
+
+	return false
+}
+
 // ValidateCalendarBookingInput checks a booking against the default scale.
 func ValidateCalendarBookingInput(input CalendarBookingInput) error {
 	return ValidateCalendarBookingInputForScale(input, DefaultBookingScale())
@@ -323,7 +348,8 @@ func ValidateCalendarBookingInput(input CalendarBookingInput) error {
 
 // ValidateCalendarBookingInputForScale checks a booking. The end must be later
 // than the start, both times must be on the company scale of the resource, and
-// a meeting room booking cannot have companions. The goal is optional.
+// a meeting room booking cannot have companions. The goal is required and must
+// contain at least one word of three or more letters.
 func ValidateCalendarBookingInputForScale(
 	input CalendarBookingInput,
 	scale BookingScale,
@@ -359,8 +385,15 @@ func ValidateCalendarBookingInputForScale(
 		return fmt.Errorf("booking time is outside the time scale")
 	}
 
-	if utf8.RuneCountInString(strings.TrimSpace(input.Goal)) > BookingMaxGoalLength {
+	goal := strings.TrimSpace(input.Goal)
+	if utf8.RuneCountInString(goal) > BookingMaxGoalLength {
 		return fmt.Errorf("booking goal is too long")
+	}
+	if goal == "" {
+		return fmt.Errorf("booking goal is required")
+	}
+	if !ValidBookingGoal(goal) {
+		return fmt.Errorf("booking goal must contain a word of at least 3 letters")
 	}
 
 	return nil

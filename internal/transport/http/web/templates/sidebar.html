@@ -62,6 +62,7 @@
     <small>{{.Title}}</small>
     <ul>
       {{range .Items}}<li>{{.}}</li>{{end}}
+      {{range .Links}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a></li>{{end}}
     </ul>
   </section>
   {{end}}

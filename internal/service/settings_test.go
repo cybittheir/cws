@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,8 +15,11 @@ import (
 type fakeSettingsStore struct {
 	repository.Store
 
-	settings map[int]domain.CompanySettings
-	updater  string
+	settings   map[int]domain.CompanySettings
+	updater    string
+	links      []domain.CompanyLink
+	nextLinkID int
+	templates  map[string]domain.NotificationTemplate
 }
 
 func (f *fakeSettingsStore) CompanySettings(_ context.Context, id int) (domain.CompanySettings, error) {
@@ -35,6 +39,124 @@ func (f *fakeSettingsStore) SaveCompanySettings(_ context.Context, updatedBy str
 	f.updater = updatedBy
 
 	return nil
+}
+
+func (f *fakeSettingsStore) CompanyLinks(_ context.Context, companyID int) ([]domain.CompanyLink, error) {
+	var result []domain.CompanyLink
+	for _, link := range f.links {
+		if link.CompanyID == companyID {
+			result = append(result, link)
+		}
+	}
+
+	return result, nil
+}
+
+func (f *fakeSettingsStore) CreateCompanyLink(
+	_ context.Context,
+	_ int,
+	companyID int,
+	title, linkURL string,
+) (domain.CompanyLink, error) {
+	if f.nextLinkID == 0 {
+		f.nextLinkID = 1
+	}
+
+	link := domain.CompanyLink{
+		ID:        f.nextLinkID,
+		CompanyID: companyID,
+		Title:     title,
+		URL:       linkURL,
+	}
+	f.nextLinkID++
+	f.links = append(f.links, link)
+
+	return link, nil
+}
+
+func (f *fakeSettingsStore) UpdateCompanyLink(
+	_ context.Context,
+	_ int,
+	companyID, linkID int,
+	title, linkURL string,
+) error {
+	for i := range f.links {
+		if f.links[i].ID == linkID && f.links[i].CompanyID == companyID {
+			f.links[i].Title = title
+			f.links[i].URL = linkURL
+
+			return nil
+		}
+	}
+
+	return repository.ErrCompanyLinkNotFound
+}
+
+func (f *fakeSettingsStore) DeleteCompanyLink(
+	_ context.Context,
+	_ int,
+	companyID, linkID int,
+) error {
+	for i := range f.links {
+		if f.links[i].ID == linkID && f.links[i].CompanyID == companyID {
+			f.links = append(f.links[:i], f.links[i+1:]...)
+
+			return nil
+		}
+	}
+
+	return repository.ErrCompanyLinkNotFound
+}
+
+func (f *fakeSettingsStore) NotificationTemplates(
+	_ context.Context,
+	companyID int,
+) ([]domain.NotificationTemplate, error) {
+	var result []domain.NotificationTemplate
+	for _, template := range f.templates {
+		if template.CompanyID == companyID {
+			result = append(result, template)
+		}
+	}
+
+	return result, nil
+}
+
+func (f *fakeSettingsStore) NotificationTemplate(
+	_ context.Context,
+	companyID int,
+	kind string,
+) (domain.NotificationTemplate, bool, error) {
+	key := templateKey(companyID, kind)
+	if template, ok := f.templates[key]; ok {
+		return template, true, nil
+	}
+
+	return domain.NotificationTemplate{}, false, nil
+}
+
+func (f *fakeSettingsStore) SaveNotificationTemplate(
+	_ context.Context,
+	_ int,
+	companyID int,
+	kind, subject, body string,
+) error {
+	if f.templates == nil {
+		f.templates = map[string]domain.NotificationTemplate{}
+	}
+
+	f.templates[templateKey(companyID, kind)] = domain.NotificationTemplate{
+		CompanyID: companyID,
+		Kind:      kind,
+		Subject:   subject,
+		Body:      body,
+	}
+
+	return nil
+}
+
+func templateKey(companyID int, kind string) string {
+	return strconv.Itoa(companyID) + ":" + kind
 }
 
 func validSettingsInput() SettingsInput {
@@ -232,5 +354,176 @@ func TestSettingsWithoutSecretKey(t *testing.T) {
 	var settingsErr *SettingsError
 	if err := svc.Update(context.Background(), 1, "root", validSettingsInput()); !errors.As(err, &settingsErr) {
 		t.Fatalf("saving a password without a key: got %v", err)
+	}
+}
+
+func TestSettingsNotificationRulesRoundTripAndValidation(t *testing.T) {
+	ctx := context.Background()
+	store, svc := newSettingsFixture(t)
+
+	input := validSettingsInput()
+	input.BirthdayAdvanceEnabled = true
+	input.BirthdayAdvanceDays = 5
+	input.BirthdayAdvanceEveryDay = true
+	input.VacationReminderDays = 3
+	input.VacationReminderEveryDay = true
+
+	if err := svc.Update(ctx, 1, "root", input); err != nil {
+		t.Fatalf("Update() = %v", err)
+	}
+
+	saved := store.settings[1]
+	if !saved.BirthdayAdvanceEnabled || saved.BirthdayAdvanceDays != 5 || !saved.BirthdayAdvanceEveryDay ||
+		saved.VacationReminderDays != 3 || !saved.VacationReminderEveryDay {
+		t.Fatalf("saved notification rules = %+v", saved)
+	}
+
+	// Empty form values for disabled rules must fall back to valid defaults
+	// instead of failing or erasing unrelated settings.
+	plain := validSettingsInput()
+	if err := svc.Update(ctx, 1, "root", plain); err != nil {
+		t.Fatalf("Update(plain) = %v", err)
+	}
+	saved = store.settings[1]
+	if saved.BirthdayAdvanceDays != 1 || saved.VacationReminderDays != 0 ||
+		saved.BirthdayAdvanceEnabled || saved.BirthdayAdvanceEveryDay || saved.VacationReminderEveryDay {
+		t.Fatalf("disabled rules = %+v", saved)
+	}
+
+	for name, mutate := range map[string]func(*SettingsInput){
+		"advance zero while enabled": func(in *SettingsInput) {
+			in.BirthdayAdvanceEnabled = true
+			in.BirthdayAdvanceDays = 0
+		},
+		"advance too many":  func(in *SettingsInput) { in.BirthdayAdvanceDays = 31 },
+		"vacation negative": func(in *SettingsInput) { in.VacationReminderDays = -1 },
+		"vacation too many": func(in *SettingsInput) { in.VacationReminderDays = 31 },
+	} {
+		bad := validSettingsInput()
+		mutate(&bad)
+
+		var settingsErr *SettingsError
+		if err := svc.Update(ctx, 1, "root", bad); !errors.As(err, &settingsErr) {
+			t.Errorf("%s: error = %v, want *SettingsError", name, err)
+		}
+	}
+}
+
+func TestUpdateMattermostKeepsAndClearsToken(t *testing.T) {
+	ctx := context.Background()
+	store, svc := newSettingsFixture(t)
+
+	if err := svc.Update(ctx, 1, "root", validSettingsInput()); err != nil {
+		t.Fatalf("Update() = %v", err)
+	}
+
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{
+		URL:   "https://mm.example.com/",
+		Token: "bot-secret",
+	}); err != nil {
+		t.Fatalf("UpdateMattermost() = %v", err)
+	}
+
+	saved := store.settings[1]
+	if saved.MattermostURL != "https://mm.example.com" {
+		t.Fatalf("MattermostURL = %q", saved.MattermostURL)
+	}
+	if saved.MattermostTokenEnc == "" || strings.Contains(saved.MattermostTokenEnc, "bot-secret") {
+		t.Fatalf("token must be encrypted: %q", saved.MattermostTokenEnc)
+	}
+	if saved.SMTPHost != "smtp.example.com" || saved.DailyDigestTime != "09:00" {
+		t.Fatalf("Mattermost update lost mail settings: %+v", saved)
+	}
+
+	config, ok, err := svc.MattermostConfig(ctx, 1)
+	if err != nil || !ok || config.BaseURL != "https://mm.example.com" || config.Token != "bot-secret" {
+		t.Fatalf("MattermostConfig() = %+v, %v, %v", config, ok, err)
+	}
+
+	encrypted := saved.MattermostTokenEnc
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{
+		URL: "https://new.example.com",
+	}); err != nil {
+		t.Fatalf("UpdateMattermost(empty token) = %v", err)
+	}
+	saved = store.settings[1]
+	if saved.MattermostTokenEnc != encrypted || saved.MattermostURL != "https://new.example.com" {
+		t.Fatalf("empty token must keep the stored one: %+v", saved)
+	}
+
+	for name, input := range map[string]MattermostInput{
+		"http url":     {URL: "http://mm.example.com"},
+		"relative url": {URL: "mm.example.com"},
+		"line break":   {URL: "https://mm.example.com\r\nX: y"},
+	} {
+		if err := svc.UpdateMattermost(ctx, 1, "root", input); err == nil {
+			t.Errorf("%s: expected validation error", name)
+		}
+	}
+
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{
+		URL:        "",
+		ClearToken: true,
+	}); err != nil {
+		t.Fatalf("UpdateMattermost(clear) = %v", err)
+	}
+	saved = store.settings[1]
+	if saved.MattermostURL != "" || saved.MattermostTokenEnc != "" {
+		t.Fatalf("cleared Mattermost settings = %+v", saved)
+	}
+
+	if _, ok, err := svc.MattermostConfig(ctx, 1); err != nil || ok {
+		t.Fatalf("MattermostConfig() after clear = %v, %v", ok, err)
+	}
+
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{Token: "orphan"}); err == nil {
+		t.Error("token without a URL must be rejected")
+	}
+}
+
+func TestSendMattermostUsesStoredConfig(t *testing.T) {
+	ctx := context.Background()
+	_, svc := newSettingsFixture(t)
+
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{
+		URL:   "https://mm.example.com",
+		Token: "bot-secret",
+	}); err != nil {
+		t.Fatalf("UpdateMattermost() = %v", err)
+	}
+
+	var gotConfig MattermostConfig
+	var gotUsername, gotMessage string
+	svc.mattermostSend = func(_ context.Context, config MattermostConfig, username, message string) error {
+		gotConfig = config
+		gotUsername = username
+		gotMessage = message
+
+		return nil
+	}
+
+	if err := svc.SendMattermost(ctx, 1, "ivan", "hello"); err != nil {
+		t.Fatalf("SendMattermost() = %v", err)
+	}
+	if gotConfig.BaseURL != "https://mm.example.com" || gotConfig.Token != "bot-secret" ||
+		gotUsername != "ivan" || gotMessage != "hello" {
+		t.Fatalf("sent mattermost = %+v %q %q", gotConfig, gotUsername, gotMessage)
+	}
+
+	if err := svc.SendMattermost(ctx, 2, "ivan", "hello"); !errors.Is(err, ErrMattermostNotConfigured) {
+		t.Fatalf("another company must not use these settings: got %v", err)
+	}
+
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{URL: "https://mm.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UpdateMattermost(ctx, 1, "root", MattermostInput{
+		URL:        "https://mm.example.com",
+		ClearToken: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SendMattermost(ctx, 1, "ivan", "hello"); !errors.Is(err, ErrMattermostNotConfigured) {
+		t.Fatalf("missing token must disable delivery: got %v", err)
 	}
 }

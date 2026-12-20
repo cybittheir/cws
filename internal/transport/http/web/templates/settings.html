@@ -45,7 +45,7 @@
           <fieldset class="digest-layers">
             <legend>Получать рассылку календаря</legend>
             <p class="hint">
-              Выберите слои, которые хотите получать на почту. По умолчанию всё выключено.
+              Выберите слои, которые хотите получать. По умолчанию всё выключено.
             </p>
 
             <label class="checkbox">
@@ -67,11 +67,123 @@
             </label>
           </fieldset>
 
+          <fieldset class="digest-layers">
+            <legend>Куда отправлять рассылку</legend>
+            <p class="hint">
+              Отметьте способы доставки, которые вам удобны. Недоступные способы
+              можно будет включить после их настройки.
+            </p>
+            <input type="hidden" name="calendar_digest_channels_present" value="1">
+
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_email"
+                {{if .User.CalendarDigestEmail}}checked{{end}}>
+              Почта
+            </label>
+
+            {{if and .Channels .Channels.TelegramAvailable}}
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_telegram"
+                {{if .User.CalendarDigestTelegram}}checked{{end}}>
+              Telegram
+            </label>
+            {{else}}
+            <label class="checkbox disabled">
+              <input type="checkbox" disabled
+                {{if .User.CalendarDigestTelegram}}checked{{end}}>
+              Telegram
+            </label>
+            <p class="hint">
+              {{if .Channels}}{{.Channels.TelegramHint}}{{else}}Telegram недоступен.{{end}}
+            </p>
+            {{end}}
+
+            {{if and .Channels .Channels.MattermostAvailable}}
+            <label class="checkbox">
+              <input type="checkbox" name="calendar_digest_mattermost"
+                {{if .User.CalendarDigestMattermost}}checked{{end}}>
+              Mattermost
+            </label>
+            {{else}}
+            <label class="checkbox disabled">
+              <input type="checkbox" disabled
+                {{if .User.CalendarDigestMattermost}}checked{{end}}>
+              Mattermost
+            </label>
+            <p class="hint">
+              {{if .Channels}}{{.Channels.MattermostHint}}{{else}}Mattermost недоступен.{{end}}
+            </p>
+            {{end}}
+          </fieldset>
+
+          {{if .Telegram}}
+          <fieldset class="digest-layers telegram-connect">
+            <legend>Telegram</legend>
+            {{if .Telegram.Connected}}
+            <input type="hidden" name="telegram_connected_present" value="1">
+            <label class="checkbox">
+              <input type="checkbox" name="telegram_connected" value="1" checked
+                     onchange="if (!this.checked) this.form.requestSubmit()">
+              Бот уведомлений подключён
+            </label>
+            <p class="hint">
+              Чтобы отключиться от бота и удалить привязку чата, снимите галочку
+              и сохраните настройки.
+            </p>
+            {{else if .Telegram.Code}}
+            <p class="hint">
+              Чтобы подключить бота уведомлений, откройте ссылку и отправьте код боту:
+            </p>
+            {{if .Telegram.Link}}
+            <p>
+              <a class="button secondary" href="{{.Telegram.Link}}" target="_blank" rel="noopener noreferrer">Открыть бота @{{.Telegram.BotName}}</a>
+            </p>
+            {{else}}
+            <p class="hint">
+              Имя бота ещё не задано в разделе «Уведомления»; отправьте код боту вручную.
+            </p>
+            {{end}}
+            <p class="hint">Код регистрации:</p>
+            <p><code class="telegram-code">{{.Telegram.Code}}</code></p>
+            <p class="hint">
+              Отправьте боту команду <code>/start {{.Telegram.Code}}</code> или просто код.
+              Код действует до {{.Telegram.ExpiresAt}} ({{.Telegram.TTLMinutes}} мин.).
+            </p>
+            {{else}}
+            <p class="hint">Не удалось подготовить код регистрации. Обновите страницу.</p>
+            {{end}}
+
+            {{if .Telegram.Connected}}
+            <label>Изменить chat ID
+              <input type="text" name="telegram_chat_id" value="" inputmode="numeric"
+                     autocomplete="off" placeholder="Новый chat ID">
+            </label>
+            <p class="hint">
+              Сохранённый chat ID не показывается. Введите новый, чтобы изменить
+              привязку, или оставьте поле пустым. Чтобы удалить chat ID и
+              отключиться от бота, снимите галочку «Бот уведомлений подключён»
+              и сохраните настройки.
+            </p>
+            {{else}}
+            <label>Chat ID для ручного подключения
+              <input type="text" name="telegram_chat_id" value="" inputmode="numeric"
+                     autocomplete="off" placeholder="Например, 123456789">
+            </label>
+            <p class="hint">
+              Если сайт работает только на отправку и бот не может получить код,
+              сохраните chat ID личного чата Telegram вручную. После сохранения
+              chat ID не показывается; изменить его или отключиться от бота можно
+              будет здесь же.
+            </p>
+            {{end}}
+          </fieldset>
+          {{end}}
+
           <div class="notice info">
             <p>
               Уведомления о личных событиях и событиях компании включены всегда.
-              Настроить можно только способ доставки: сейчас доступна почта,
-              мессенджеры появятся позже.
+              Настроить можно только способ доставки: отметьте доступные способы
+              в блоке «Куда отправлять рассылку».
             </p>
             <p>
               Куда именно уходят сообщения в мессенджерах, зависит от ваших настроек

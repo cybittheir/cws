@@ -197,7 +197,23 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 	if hiddenLayers[domain.CalendarLayerBirthdays] {
 		birthdays = nil
 	}
-	if hiddenLayers[domain.CalendarLayerVacations] {
+
+	// An employee's own vacation belongs to both the personal and the
+	// vacation layers: it stays visible when either layer is enabled. When
+	// only the personal layer is enabled, colleagues' vacations stay hidden.
+	personalVisible := !hiddenLayers[domain.CalendarLayerPersonal]
+	vacationsVisible := !hiddenLayers[domain.CalendarLayerVacations]
+	switch {
+	case vacationsVisible:
+	case personalVisible:
+		ownVacations := make([]domain.VacationPeriod, 0, len(vacations))
+		for _, period := range vacations {
+			if period.UserID != 0 && period.UserID == session.User.ID {
+				ownVacations = append(ownVacations, period)
+			}
+		}
+		vacations = ownVacations
+	default:
 		vacations = nil
 	}
 
@@ -243,8 +259,33 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 	returnPath := "/calendar?view=" + view + "&date=" + domain.CalendarDateKey(anchor)
 
 	notice := ""
-	if r.URL.Query().Get("saved") == "1" {
+	query := r.URL.Query()
+	if query.Get("saved") == "1" {
 		notice = msgCalendarLayersSaved
+	}
+	if query.Has("imported") {
+		imported, _ := strconv.Atoi(query.Get("imported"))
+		skipped, _ := strconv.Atoi(query.Get("skipped"))
+		if imported == 0 && skipped == 0 {
+			notice = "В файле не найдено событий для импорта."
+		} else if skipped > 0 {
+			notice = "Импортировано событий: " + strconv.Itoa(imported) +
+				". Пропущено: " + strconv.Itoa(skipped) + "."
+		} else {
+			notice = "Импортировано событий: " + strconv.Itoa(imported) + "."
+		}
+	}
+
+	errorMessage := ""
+	switch query.Get("import_error") {
+	case "no_file":
+		errorMessage = msgCalendarImportNoFile
+	case "too_large":
+		errorMessage = msgCalendarImportTooLarge
+	case "bad_file":
+		errorMessage = msgCalendarImportBadFile
+	case "failed":
+		errorMessage = msgCalendarImportFailed
 	}
 
 	h.render(w, r, http.StatusOK, "calendar.html", Page{
@@ -259,6 +300,7 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		CalendarLayers:    layers,
 		CalendarReturn:    returnPath,
 		Notice:            notice,
+		Error:             errorMessage,
 	})
 }
 
@@ -502,6 +544,7 @@ func (h *Handler) calendarEventNew(w http.ResponseWriter, r *http.Request) {
 	event := &domain.CalendarEvent{
 		DateStart:         date,
 		DateEnd:           date,
+		AllDay:            true,
 		Kind:              domain.CalendarEventPersonal,
 		Recurrence:        domain.CalendarRecurrenceNone,
 		RecurrenceMonth:   int(today.Month()),
@@ -751,11 +794,38 @@ func calendarEventFromForm(
 	nth, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("recurrence_nth")))
 	remind, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("remind_days_before")))
 
+	// Legacy forms and older clients do not send the all-day controls, so an
+	// event without them stays all-day. The form adds all_day_form=1 to let an
+	// unchecked "Весь день" checkbox mean a timed event.
+	allDay := true
+	if r.FormValue("all_day_form") == "1" {
+		allDay = r.FormValue("all_day") == "1"
+	}
+
+	startTime := strings.TrimSpace(r.FormValue("start_time"))
+	endTime := strings.TrimSpace(r.FormValue("end_time"))
+	missingTime := false
+	if allDay {
+		startTime = ""
+		endTime = ""
+	} else if startTime == "" || endTime == "" {
+		// Keep timed form submissions strict even though the domain accepts
+		// legacy all-day inputs without an explicit AllDay flag.
+		missingTime = true
+	}
+
+	hideDetails := kind == domain.CalendarEventPersonal &&
+		r.FormValue("hide_details") == "1"
+
 	input := domain.CalendarEventInput{
 		Title:             strings.TrimSpace(r.FormValue("title")),
 		Description:       strings.TrimSpace(r.FormValue("description")),
 		DateStart:         strings.TrimSpace(r.FormValue("date_start")),
 		DateEnd:           strings.TrimSpace(r.FormValue("date_end")),
+		AllDay:            allDay,
+		StartTime:         startTime,
+		EndTime:           endTime,
+		HideDetails:       hideDetails,
 		Kind:              kind,
 		Recurrence:        recurrence,
 		RecurrenceMonth:   month,
@@ -766,6 +836,10 @@ func calendarEventFromForm(
 
 	if input.DateEnd == "" {
 		input.DateEnd = input.DateStart
+	}
+
+	if missingTime {
+		return input, msgCalendarEventTimeInvalid
 	}
 
 	if err := domain.ValidateCalendarEventInput(input); err != nil {
@@ -779,10 +853,19 @@ func calendarEventInputMessage(err error) string {
 	switch err.Error() {
 	case "title is required":
 		return msgCalendarEventTitleRequired
+	case "title is too long":
+		return msgCalendarEventTitleTooLong
+	case "description is too long":
+		return msgCalendarEventDescTooLong
 	case "invalid start date", "invalid end date":
 		return msgCalendarEventDateInvalid
 	case "end date is before start date":
 		return msgCalendarEventDateOrder
+	case "timed event must last one day":
+		return msgCalendarTimedOneDay
+	case "invalid event start time", "invalid event end time",
+		"event end time is before start time":
+		return msgCalendarEventTimeInvalid
 	case "invalid event kind":
 		return msgCalendarEventKindInvalid
 	case "recurring event must last one day":
@@ -802,6 +885,10 @@ func calendarEventFromInput(input domain.CalendarEventInput) *domain.CalendarEve
 		Description:       input.Description,
 		DateStart:         input.DateStart,
 		DateEnd:           input.DateEnd,
+		AllDay:            input.AllDay,
+		StartTime:         input.StartTime,
+		EndTime:           input.EndTime,
+		HideDetails:       input.HideDetails,
 		Kind:              input.Kind,
 		Recurrence:        input.Recurrence,
 		RecurrenceMonth:   input.RecurrenceMonth,
@@ -1002,11 +1089,11 @@ func (h *Handler) calendarYearSeed(w http.ResponseWriter, r *http.Request) {
 
 	year := h.calendarYearFromRequest(r)
 
-	for _, day := range russianHolidays(year) {
+	for _, day := range domain.RussianProductionCalendar(year) {
 		if _, err := h.store.SaveCalendarDay(
 			r.Context(), session.User.ID, session.ActiveCompanyID, day,
 		); err != nil {
-			h.logger.Printf("seed calendar holidays: %v", err)
+			h.logger.Printf("seed production calendar: %v", err)
 			h.renderCalendarSettings(
 				w, r, session, http.StatusInternalServerError, year, "",
 				msgCalendarDaySaveFailed,
@@ -1050,21 +1137,22 @@ func (h *Handler) renderCalendarSettings(
 	}
 
 	page := Page{
-		Title:             "Настройки календаря",
-		ActivePage:        "management",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		CalendarSettings:  settings,
-		CalendarDays:      days,
-		CalendarYear:      year,
-		CalendarPrevYear:  year - 1,
-		CalendarNextYear:  year + 1,
-		CalendarDayKinds:  calendarDayKindOptions(),
-		Notice:            notice,
-		Error:             message,
+		Title:                      "Настройки календаря",
+		ActivePage:                 "management",
+		User:                       session.User,
+		ActiveCompanyID:            session.ActiveCompanyID,
+		CSRFToken:                  h.csrfToken(r),
+		CanManage:                  h.canManage(session),
+		CanManageAccounts:          h.canManageAccounts(session),
+		CalendarSettings:           settings,
+		CalendarDays:               days,
+		CalendarYear:               year,
+		CalendarPrevYear:           year - 1,
+		CalendarNextYear:           year + 1,
+		CalendarDayKinds:           calendarDayKindOptions(),
+		CalendarTransfersAvailable: domain.ProductionCalendarHasTransfers(year),
+		Notice:                     notice,
+		Error:                      message,
 	}
 
 	h.render(w, r, status, "calendar_settings.html", page)
@@ -1110,44 +1198,8 @@ func calendarSettingsNotice(status string) string {
 	case "day_deleted":
 		return msgCalendarDayDeleted
 	case "seeded":
-		return msgCalendarHolidaysSeeded
+		return msgCalendarProductionCalendarSeeded
 	default:
 		return ""
 	}
-}
-
-func russianHolidays(year int) []domain.CalendarDayInput {
-	holidays := []struct {
-		month time.Month
-		day   int
-		name  string
-	}{
-		{time.January, 1, "Новогодние каникулы"},
-		{time.January, 2, "Новогодние каникулы"},
-		{time.January, 3, "Новогодние каникулы"},
-		{time.January, 4, "Новогодние каникулы"},
-		{time.January, 5, "Новогодние каникулы"},
-		{time.January, 6, "Новогодние каникулы"},
-		{time.January, 7, "Рождество Христово"},
-		{time.January, 8, "Новогодние каникулы"},
-		{time.February, 23, "День защитника Отечества"},
-		{time.March, 8, "Международный женский день"},
-		{time.May, 1, "Праздник Весны и Труда"},
-		{time.May, 9, "День Победы"},
-		{time.June, 12, "День России"},
-		{time.November, 4, "День народного единства"},
-	}
-
-	result := make([]domain.CalendarDayInput, 0, len(holidays))
-
-	for _, holiday := range holidays {
-		date := time.Date(year, holiday.month, holiday.day, 0, 0, 0, 0, time.UTC)
-		result = append(result, domain.CalendarDayInput{
-			Date: domain.CalendarDateKey(date),
-			Kind: domain.CalendarDayPublicHoliday,
-			Name: holiday.name,
-		})
-	}
-
-	return result
 }

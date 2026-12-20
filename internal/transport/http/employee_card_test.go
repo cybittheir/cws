@@ -126,8 +126,11 @@ func TestEmployeeCardOpensForColleagueAndRespectsPrivacy(t *testing.T) {
 	if strings.Contains(body, "ДАТА ПРИЁМА") || strings.Contains(body, "01.03.2021") {
 		t.Fatal("hire date must stay hidden from a colleague even when filled")
 	}
-	if !strings.Contains(body, "https://t.me/ivan") {
+	if !strings.Contains(body, "tg://resolve?domain=ivan") {
 		t.Fatal("Telegram link must be shown from the directory contact")
+	}
+	if strings.Contains(body, "https://t.me/ivan") {
+		t.Fatal("Telegram link must use the tg:// scheme")
 	}
 }
 

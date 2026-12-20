@@ -322,9 +322,26 @@ func h_testProtected(w http.ResponseWriter, _ *http.Request) {
 
 var _ = time.Second
 
+func configureCompanyMattermost(t *testing.T, h *Handler, url string) {
+	t.Helper()
+
+	settings, err := h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("CompanySettings() = %v", err)
+	}
+
+	settings.MattermostURL = url
+
+	if err := h.store.SaveCompanySettings(context.Background(), "test", settings); err != nil {
+		t.Fatalf("SaveCompanySettings() = %v", err)
+	}
+}
+
 func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
+	// The global config value must not enable Mattermost for an organization
+	// that has not configured its own server.
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
-		c.Integrations.MattermostBaseURL = ""
+		c.Integrations.MattermostBaseURL = "https://global.example.com"
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
@@ -347,8 +364,9 @@ func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
 
 func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
-		c.Integrations.MattermostBaseURL = "https://mattermost.example.com"
+		c.Integrations.MattermostBaseURL = ""
 	}))
+	configureCompanyMattermost(t, h, "https://mattermost.example.com")
 
 	req := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
 	req = addTestUser(req, testSession(), "valid-csrf")
@@ -370,7 +388,7 @@ func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
 
 func TestAccountNewHidesMattermostWhenDisabled(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
-		c.Integrations.MattermostBaseURL = ""
+		c.Integrations.MattermostBaseURL = "https://global.example.com"
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
@@ -393,8 +411,9 @@ func TestAccountNewHidesMattermostWhenDisabled(t *testing.T) {
 
 func TestAccountNewShowsMattermostWhenEnabled(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
-		c.Integrations.MattermostBaseURL = "https://mattermost.example.com"
+		c.Integrations.MattermostBaseURL = ""
 	}))
+	configureCompanyMattermost(t, h, "https://mattermost.example.com")
 
 	req := httptest.NewRequest(http.MethodGet, "/accounts/new", nil)
 	req = addTestUser(req, testSession(), "valid-csrf")

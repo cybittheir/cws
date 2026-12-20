@@ -120,21 +120,35 @@ func TestCalendarBookingLifecycle(t *testing.T) {
 	}
 }
 
-func TestCalendarBookingOptionalGoal(t *testing.T) {
+func TestCalendarBookingRequiresGoalWithWord(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
+
+	for _, goal := range []string{"", "   ", "Аэ", "на 5"} {
+		_, err := store.CreateCalendarBooking(ctx, 1, 1, domain.CalendarBookingInput{
+			Resource:  domain.BookingResourceMeetingRoom,
+			Date:      "2026-12-20",
+			StartTime: "10:00",
+			EndTime:   "11:00",
+			Goal:      goal,
+		})
+		if !errors.Is(err, repository.ErrCalendarBookingInvalid) {
+			t.Errorf("goal %q error = %v, want ErrCalendarBookingInvalid", goal, err)
+		}
+	}
 
 	meeting, err := store.CreateCalendarBooking(ctx, 1, 1, domain.CalendarBookingInput{
 		Resource:  domain.BookingResourceMeetingRoom,
 		Date:      "2026-12-20",
 		StartTime: "10:00",
 		EndTime:   "11:00",
+		Goal:      "  Встреча   с клиентом  ",
 	})
 	if err != nil {
-		t.Fatalf("CreateCalendarBooking(without goal) = %v", err)
+		t.Fatalf("CreateCalendarBooking(with goal) = %v", err)
 	}
-	if meeting.Goal != "" || meeting.WithCompanion {
-		t.Errorf("meeting without goal = %+v", meeting)
+	if meeting.Goal != "Встреча с клиентом" || meeting.WithCompanion {
+		t.Errorf("meeting with goal = %+v", meeting)
 	}
 }
 

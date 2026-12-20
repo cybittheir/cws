@@ -62,7 +62,7 @@ func isManagementPath(p string) bool {
 // workspace never serves the super admin panel, and the admin host never
 // serves employee screens.
 func decideHost(scope service.HostScope, p string) hostDecision {
-	if p == "/healthz" {
+	if p == "/healthz" || p == "/favicon.ico" || p == "/integrations/telegram/webhook" {
 		return hostAllow
 	}
 

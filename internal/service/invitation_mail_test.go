@@ -4,10 +4,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"corporate-workspace/internal/domain"
 )
 
 func TestBuildInvitationMessage(t *testing.T) {
-	message := buildInvitationMessage(Invitation{
+	template, _ := domain.DefaultNotificationTemplate(domain.NotificationTemplateInvitation)
+	message := buildInvitationMessage(template, Invitation{
 		Email:       "ivan@alpha.example",
 		FullName:    "Иван <b>Петров</b>",
 		CompanyName: "Альфа & Ко",

@@ -70,6 +70,7 @@
             {{end}}
           </div>
 
+          {{if .MattermostEnabled}}
           <div class="profile-field">
             <small>MATTERMOST</small>
             {{if .Employee.Employee.MattermostUsername}}
@@ -78,6 +79,7 @@
             <span class="muted">Не указан</span>
             {{end}}
           </div>
+          {{end}}
 
           <div class="profile-field">
             <small>ДАТА ПРИНЯТИЯ</small>

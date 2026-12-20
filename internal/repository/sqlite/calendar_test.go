@@ -131,8 +131,8 @@ func TestCalendarEventsRespectCompanyAndOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CalendarEvents(user 1) = %v, want nil", err)
 	}
-	if len(events) != 2 {
-		t.Fatalf("user 1 sees %d events, want 2: %+v", len(events), events)
+	if len(events) != 3 {
+		t.Fatalf("user 1 sees %d events, want 3: %+v", len(events), events)
 	}
 
 	seen := map[int]bool{}
@@ -142,8 +142,14 @@ func TestCalendarEventsRespectCompanyAndOwner(t *testing.T) {
 	if !seen[personal.ID] || !seen[company.ID] {
 		t.Errorf("user 1 events = %+v, want personal %d and company %d", events, personal.ID, company.ID)
 	}
-	if seen[other.ID] {
-		t.Errorf("user 1 sees another user's personal event %d", other.ID)
+	if !seen[other.ID] {
+		t.Errorf("user 1 must see colleague's personal event %d for presence", other.ID)
+	}
+
+	// The owner can still load and update their event; the colleague cannot
+	// load it through the per-user accessor used for editing.
+	if _, err = store.CalendarEvent(ctx, 1, 1, other.ID); !errors.Is(err, repository.ErrCalendarEventNotFound) {
+		t.Errorf("user 1 loading colleague's personal event error = %v, want ErrCalendarEventNotFound", err)
 	}
 
 	empty, err := store.CalendarEvents(ctx, 2, 2, "2026-12-01", "2026-12-31")
@@ -282,6 +288,91 @@ func TestCalendarRecurrenceRoundTrip(t *testing.T) {
 	}
 	if updated.Recurrence != domain.CalendarRecurrenceNone || updated.RemindDaysBefore != 0 {
 		t.Errorf("updated event = %+v, want recurrence and reminder cleared", updated)
+	}
+}
+
+func TestCalendarTimedEventAndHiddenDetailsRoundTrip(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	event, err := store.CreateCalendarEvent(ctx, 1, 1, domain.CalendarEventInput{
+		Title:       "Приём",
+		Description: "Описание",
+		DateStart:   "2026-12-16",
+		DateEnd:     "2026-12-16",
+		AllDay:      false,
+		StartTime:   "09:30",
+		EndTime:     "11:00",
+		HideDetails: true,
+		Kind:        domain.CalendarEventPersonal,
+	})
+	if err != nil {
+		t.Fatalf("CreateCalendarEvent(timed) = %v, want nil", err)
+	}
+	if event.AllDay || event.StartTime != "09:30" || event.EndTime != "11:00" || !event.HideDetails {
+		t.Errorf("created timed event = %+v", event)
+	}
+
+	loaded, err := store.CalendarEvent(ctx, 1, 1, event.ID)
+	if err != nil {
+		t.Fatalf("CalendarEvent() = %v, want nil", err)
+	}
+	if loaded.AllDay || loaded.StartTime != "09:30" || loaded.EndTime != "11:00" || !loaded.HideDetails {
+		t.Errorf("loaded timed event = %+v", loaded)
+	}
+
+	// Company-wide events never hide details.
+	company, err := store.CreateCalendarEvent(ctx, 1, 1, domain.CalendarEventInput{
+		Title:       "Корпоратив",
+		DateStart:   "2026-12-20",
+		DateEnd:     "2026-12-20",
+		AllDay:      false,
+		StartTime:   "18:00",
+		EndTime:     "20:00",
+		HideDetails: true,
+		Kind:        domain.CalendarEventCompany,
+	})
+	if err != nil {
+		t.Fatalf("CreateCalendarEvent(company) = %v, want nil", err)
+	}
+	if company.HideDetails {
+		t.Error("company-wide event must not hide details")
+	}
+
+	updated, err := store.UpdateCalendarEvent(ctx, 1, 1, event.UserID, event.ID,
+		domain.CalendarEventInput{
+			Title:     "Снова весь день",
+			DateStart: "2026-12-17",
+			DateEnd:   "2026-12-17",
+			AllDay:    true,
+			Kind:      domain.CalendarEventPersonal,
+		})
+	if err != nil {
+		t.Fatalf("UpdateCalendarEvent(all-day) = %v, want nil", err)
+	}
+	if !updated.AllDay || updated.StartTime != "" || updated.EndTime != "" || updated.HideDetails {
+		t.Errorf("updated all-day event = %+v", updated)
+	}
+
+	for _, input := range []domain.CalendarEventInput{
+		{
+			Title: "Без времени", DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: false, StartTime: "09:00", Kind: domain.CalendarEventPersonal,
+		},
+		{
+			Title: "Конец раньше", DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: false, StartTime: "10:00", EndTime: "09:00",
+			Kind: domain.CalendarEventPersonal,
+		},
+		{
+			Title: "Несколько дней", DateStart: "2026-12-16", DateEnd: "2026-12-17",
+			AllDay: false, StartTime: "10:00", EndTime: "11:00",
+			Kind: domain.CalendarEventPersonal,
+		},
+	} {
+		if _, err = store.CreateCalendarEvent(ctx, 1, 1, input); !errors.Is(err, repository.ErrCalendarEventInvalid) {
+			t.Errorf("invalid timed event %+v error = %v, want ErrCalendarEventInvalid", input, err)
+		}
 	}
 }
 

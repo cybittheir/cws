@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type Role string
 
@@ -81,6 +84,7 @@ type User struct {
 	MobilePhone      string
 	PersonalEmail    string
 	TelegramUsername string
+	TelegramChatID   string
 	Birthday         string
 	ShowBirthday     bool
 	Theme            string
@@ -88,9 +92,26 @@ type User struct {
 	CalendarDigestBirthdays bool
 	CalendarDigestHolidays  bool
 	CalendarDigestVacations bool
+	// Delivery channels of the calendar digests. E-mail and Mattermost are on
+	// by default for existing users; Telegram turns on after the bot is
+	// connected.
+	CalendarDigestEmail      bool
+	CalendarDigestTelegram   bool
+	CalendarDigestMattermost bool
+	// TelegramRegisteredAt is set only when the employee completed Telegram
+	// bot registration. A legacy chat id without this timestamp is not treated
+	// as a connected bot.
+	TelegramRegisteredAt string
 	// CalendarHiddenLayers is a comma-separated list of hidden calendar layers.
 	CalendarHiddenLayers string
 	Memberships          []Membership
+}
+
+// TelegramBotConnected reports whether the employee completed the Telegram
+// bot registration and the chat id is stored.
+func (u User) TelegramBotConnected() bool {
+	return strings.TrimSpace(u.TelegramChatID) != "" &&
+		strings.TrimSpace(u.TelegramRegisteredAt) != ""
 }
 
 // Membership describes a user's access and role in one company.

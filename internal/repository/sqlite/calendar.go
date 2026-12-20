@@ -232,24 +232,73 @@ DELETE FROM calendar_days WHERE id = ? AND company_id = ?
 	)
 }
 
-func (s *Store) CalendarEvents(
-	ctx context.Context,
-	companyID, userID int,
-	from, to string,
-) ([]domain.CalendarEvent, error) {
-	rows, err := s.db.QueryContext(ctx, `
+const calendarEventSelect = `
 SELECT
 	id, company_id, coalesce(user_id, 0), title, description,
-	date_start, date_end, kind,
+	date_start, date_end, all_day, start_time, end_time, hide_details, kind,
 	recurrence_kind, recurrence_month, recurrence_weekday, recurrence_nth,
 	remind_days_before,
 	coalesce(created_by_user_id, 0), created_at, updated_at
 FROM calendar_events
+`
+
+type calendarEventScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanCalendarEvent(scanner calendarEventScanner) (domain.CalendarEvent, error) {
+	var (
+		event       domain.CalendarEvent
+		allDay      int
+		hideDetails int
+	)
+
+	err := scanner.Scan(
+		&event.ID,
+		&event.CompanyID,
+		&event.UserID,
+		&event.Title,
+		&event.Description,
+		&event.DateStart,
+		&event.DateEnd,
+		&allDay,
+		&event.StartTime,
+		&event.EndTime,
+		&hideDetails,
+		&event.Kind,
+		&event.Recurrence,
+		&event.RecurrenceMonth,
+		&event.RecurrenceWeekday,
+		&event.RecurrenceNth,
+		&event.RemindDaysBefore,
+		&event.CreatedByUserID,
+		&event.CreatedAt,
+		&event.UpdatedAt,
+	)
+	if err != nil {
+		return domain.CalendarEvent{}, err
+	}
+
+	event.AllDay = allDay != 0
+	event.HideDetails = hideDetails != 0
+
+	return event, nil
+}
+
+// CalendarEvents returns every event of the company in the range, including
+// colleagues' personal events so their busy time is visible to everyone. The
+// service masks hidden personal details before rendering them.
+func (s *Store) CalendarEvents(
+	ctx context.Context,
+	companyID int,
+	_ int,
+	from, to string,
+) ([]domain.CalendarEvent, error) {
+	rows, err := s.db.QueryContext(ctx, calendarEventSelect+`
 WHERE company_id = ?
-  AND (user_id IS NULL OR user_id = ?)
   AND (recurrence_kind <> 'none' OR (date_start <= ? AND date_end >= ?))
 ORDER BY date_start, id
-`, companyID, userID, to, from)
+`, companyID, to, from)
 	if err != nil {
 		return nil, err
 	}
@@ -258,26 +307,8 @@ ORDER BY date_start, id
 	var events []domain.CalendarEvent
 
 	for rows.Next() {
-		var event domain.CalendarEvent
-
-		if err := rows.Scan(
-			&event.ID,
-			&event.CompanyID,
-			&event.UserID,
-			&event.Title,
-			&event.Description,
-			&event.DateStart,
-			&event.DateEnd,
-			&event.Kind,
-			&event.Recurrence,
-			&event.RecurrenceMonth,
-			&event.RecurrenceWeekday,
-			&event.RecurrenceNth,
-			&event.RemindDaysBefore,
-			&event.CreatedByUserID,
-			&event.CreatedAt,
-			&event.UpdatedAt,
-		); err != nil {
+		event, err := scanCalendarEvent(rows)
+		if err != nil {
 			return nil, err
 		}
 
@@ -291,35 +322,11 @@ func (s *Store) CalendarEvent(
 	ctx context.Context,
 	companyID, userID, eventID int,
 ) (domain.CalendarEvent, error) {
-	var event domain.CalendarEvent
-
-	err := s.db.QueryRowContext(ctx, `
-SELECT
-	id, company_id, coalesce(user_id, 0), title, description,
-	date_start, date_end, kind,
-	recurrence_kind, recurrence_month, recurrence_weekday, recurrence_nth,
-	remind_days_before,
-	coalesce(created_by_user_id, 0), created_at, updated_at
-FROM calendar_events
+	row := s.db.QueryRowContext(ctx, calendarEventSelect+`
 WHERE id = ? AND company_id = ? AND (user_id IS NULL OR user_id = ?)
-`, eventID, companyID, userID).Scan(
-		&event.ID,
-		&event.CompanyID,
-		&event.UserID,
-		&event.Title,
-		&event.Description,
-		&event.DateStart,
-		&event.DateEnd,
-		&event.Kind,
-		&event.Recurrence,
-		&event.RecurrenceMonth,
-		&event.RecurrenceWeekday,
-		&event.RecurrenceNth,
-		&event.RemindDaysBefore,
-		&event.CreatedByUserID,
-		&event.CreatedAt,
-		&event.UpdatedAt,
-	)
+`, eventID, companyID, userID)
+
+	event, err := scanCalendarEvent(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.CalendarEvent{}, repository.ErrCalendarEventNotFound
 	}
@@ -334,35 +341,11 @@ func (s *Store) calendarEventByID(
 	ctx context.Context,
 	companyID, eventID int,
 ) (domain.CalendarEvent, error) {
-	var event domain.CalendarEvent
-
-	err := s.db.QueryRowContext(ctx, `
-SELECT
-	id, company_id, coalesce(user_id, 0), title, description,
-	date_start, date_end, kind,
-	recurrence_kind, recurrence_month, recurrence_weekday, recurrence_nth,
-	remind_days_before,
-	coalesce(created_by_user_id, 0), created_at, updated_at
-FROM calendar_events
+	row := s.db.QueryRowContext(ctx, calendarEventSelect+`
 WHERE id = ? AND company_id = ?
-`, eventID, companyID).Scan(
-		&event.ID,
-		&event.CompanyID,
-		&event.UserID,
-		&event.Title,
-		&event.Description,
-		&event.DateStart,
-		&event.DateEnd,
-		&event.Kind,
-		&event.Recurrence,
-		&event.RecurrenceMonth,
-		&event.RecurrenceWeekday,
-		&event.RecurrenceNth,
-		&event.RemindDaysBefore,
-		&event.CreatedByUserID,
-		&event.CreatedAt,
-		&event.UpdatedAt,
-	)
+`, eventID, companyID)
+
+	event, err := scanCalendarEvent(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.CalendarEvent{}, repository.ErrCalendarEventNotFound
 	}
@@ -394,13 +377,16 @@ func (s *Store) CreateCalendarEvent(
 
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO calendar_events (
-	company_id, user_id, title, description, date_start, date_end, kind,
+	company_id, user_id, title, description, date_start, date_end,
+	all_day, start_time, end_time, hide_details, kind,
 	recurrence_kind, recurrence_month, recurrence_weekday, recurrence_nth,
 	remind_days_before, created_by_user_id, created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 `, companyID, owner, input.Title, input.Description,
-		input.DateStart, input.DateEnd, input.Kind,
+		input.DateStart, input.DateEnd,
+		boolInt(input.AllDay), input.StartTime, input.EndTime,
+		boolInt(input.HideDetails), input.Kind,
 		normalizeRecurrenceKind(input.Recurrence),
 		input.RecurrenceMonth, input.RecurrenceWeekday, input.RecurrenceNth,
 		input.RemindDaysBefore, actorUserID,
@@ -449,12 +435,15 @@ func (s *Store) UpdateCalendarEvent(
 	result, err := tx.ExecContext(ctx, `
 UPDATE calendar_events
 SET user_id = ?, title = ?, description = ?, date_start = ?, date_end = ?,
+    all_day = ?, start_time = ?, end_time = ?, hide_details = ?,
     kind = ?, recurrence_kind = ?, recurrence_month = ?,
     recurrence_weekday = ?, recurrence_nth = ?, remind_days_before = ?,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = ? AND company_id = ? AND coalesce(user_id, 0) = ?
 `, owner, input.Title, input.Description, input.DateStart, input.DateEnd,
-		input.Kind, normalizeRecurrenceKind(input.Recurrence),
+		boolInt(input.AllDay), input.StartTime, input.EndTime,
+		boolInt(input.HideDetails), input.Kind,
+		normalizeRecurrenceKind(input.Recurrence),
 		input.RecurrenceMonth, input.RecurrenceWeekday, input.RecurrenceNth,
 		input.RemindDaysBefore, eventID, companyID, currentOwnerUserID,
 	)
@@ -560,11 +549,28 @@ func normalizeEventInput(input *domain.CalendarEventInput) {
 	input.Description = strings.TrimSpace(input.Description)
 	input.DateStart = strings.TrimSpace(input.DateStart)
 	input.DateEnd = strings.TrimSpace(input.DateEnd)
+	input.StartTime = strings.TrimSpace(input.StartTime)
+	input.EndTime = strings.TrimSpace(input.EndTime)
 	input.Kind = strings.TrimSpace(input.Kind)
 	input.Recurrence = normalizeRecurrenceKind(input.Recurrence)
 
 	if input.Kind == "" {
 		input.Kind = domain.CalendarEventPersonal
+	}
+
+	// Only personal events can hide details from colleagues.
+	if input.Kind != domain.CalendarEventPersonal {
+		input.HideDetails = false
+	}
+
+	// Older callers and existing records use all-day events. A missing time
+	// range keeps the zero value backwards compatible with all-day events.
+	if input.AllDay || (input.StartTime == "" && input.EndTime == "") {
+		input.AllDay = true
+		input.StartTime = ""
+		input.EndTime = ""
+	} else {
+		input.AllDay = false
 	}
 
 	if input.DateEnd == "" {

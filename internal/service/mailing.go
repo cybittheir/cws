@@ -105,7 +105,13 @@ func (s *MailingService) SendToEmployees(
 			continue
 		}
 
-		message := buildMailingMessage(actor, actorEmail, recipient, subject, text)
+		message := buildMailingMessage(
+			actor,
+			actorEmail,
+			recipient,
+			personalizeMailingText(subject, entry.User),
+			personalizeMailingText(text, entry.User),
+		)
 
 		if err := s.send(ctx, companyID, message); err != nil {
 			report.Failed++
@@ -121,6 +127,19 @@ func (s *MailingService) SendToEmployees(
 	}
 
 	return report, nil
+}
+
+// personalizeMailingText substitutes %NAME% and %FULLNAME% with the names of
+// the recipient of one copy of a directory mailing.
+func personalizeMailingText(text string, user domain.User) string {
+	name, fullName := notificationPersonNames(
+		user.FirstName, user.LastName, user.MiddleName, user.Name,
+	)
+
+	return substituteNotificationVars(text, map[string]string{
+		"NAME":     name,
+		"FULLNAME": fullName,
+	})
 }
 
 func buildMailingMessage(

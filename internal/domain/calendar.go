@@ -50,6 +50,14 @@ const (
 // CalendarDateLayout is the storage and URL format for calendar dates.
 const CalendarDateLayout = "2006-01-02"
 
+// Default calendar day-grid bounds. The week view uses this 08:00–20:00 grid
+// for timed events and bookings unless an earlier or later event needs a
+// wider range.
+const (
+	CalendarDayGridStartMinutes = 8 * 60
+	CalendarDayGridEndMinutes   = 20 * 60
+)
+
 // CalendarSettings are per-company calendar options.
 type CalendarSettings struct {
 	CompanyID     int
@@ -115,9 +123,13 @@ type CalendarDayInput struct {
 // CalendarEvent is a company-wide or personal calendar entry. UserID is zero
 // for company-wide events and the owner user ID for personal events.
 //
-// Recurring events keep their anchor in DateStart (and DateEnd equal to it) and
-// are expanded by the service. RemindDaysBefore is the number of days before
-// the occurrence when the event enters the reminders panel.
+// AllDay events occupy whole days from DateStart to DateEnd inclusively. Timed
+// events last one day and use StartTime/EndTime in HH:MM. Recurring events keep
+// their anchor in DateStart (and DateEnd equal to it) and are expanded by the
+// service. RemindDaysBefore is the number of days before the occurrence when
+// the event enters the reminders panel. HideDetails hides the title and
+// description of a personal event from colleagues while keeping its busy time
+// visible to everyone.
 type CalendarEvent struct {
 	ID                int
 	CompanyID         int
@@ -126,6 +138,10 @@ type CalendarEvent struct {
 	Description       string
 	DateStart         string
 	DateEnd           string
+	AllDay            bool
+	StartTime         string
+	EndTime           string
+	HideDetails       bool
 	Kind              string
 	Recurrence        string
 	RecurrenceMonth   int
@@ -153,6 +169,10 @@ type CalendarEventInput struct {
 	Description       string
 	DateStart         string
 	DateEnd           string
+	AllDay            bool
+	StartTime         string
+	EndTime           string
+	HideDetails       bool
 	Kind              string
 	Recurrence        string
 	RecurrenceMonth   int
@@ -382,9 +402,10 @@ func ValidateCalendarDayInput(input CalendarDayInput) error {
 	return nil
 }
 
-// ValidateCalendarEventInput checks an event. DateEnd may equal DateStart.
+// ValidateCalendarEventInput checks an event. All-day events may span several
+// days. Timed events last exactly one day and need a valid start and end time.
 func ValidateCalendarEventInput(input CalendarEventInput) error {
-	title := input.Title
+	title := strings.TrimSpace(input.Title)
 
 	if title == "" {
 		return fmt.Errorf("title is required")
@@ -427,7 +448,6 @@ func ValidateCalendarEventInput(input CalendarEventInput) error {
 
 	switch input.Recurrence {
 	case "", CalendarRecurrenceNone:
-		return nil
 	case CalendarRecurrenceYearlyDate:
 		if input.DateEnd != input.DateStart {
 			return fmt.Errorf("recurring event must last one day")
@@ -451,6 +471,31 @@ func ValidateCalendarEventInput(input CalendarEventInput) error {
 		}
 	default:
 		return fmt.Errorf("invalid recurrence")
+	}
+
+	// Callers that predate timed events leave AllDay at its zero value and do
+	// not send times; treat that combination as all-day for compatibility.
+	allDay := input.AllDay || (strings.TrimSpace(input.StartTime) == "" &&
+		strings.TrimSpace(input.EndTime) == "")
+
+	if !allDay {
+		if input.DateEnd != input.DateStart {
+			return fmt.Errorf("timed event must last one day")
+		}
+
+		startMinutes, ok := ParseBookingMinutes(strings.TrimSpace(input.StartTime))
+		if !ok || startMinutes >= 24*60 {
+			return fmt.Errorf("invalid event start time")
+		}
+
+		endMinutes, ok := ParseBookingMinutes(strings.TrimSpace(input.EndTime))
+		if !ok {
+			return fmt.Errorf("invalid event end time")
+		}
+
+		if endMinutes <= startMinutes {
+			return fmt.Errorf("event end time is before start time")
+		}
 	}
 
 	return nil

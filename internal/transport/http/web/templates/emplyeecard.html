@@ -106,7 +106,7 @@
           <div class="profile-field">
             <small>TELEGRAM</small>
             {{if .EmployeeCard.User.TelegramUsername}}
-            <a href="https://t.me/{{.EmployeeCard.User.TelegramUsername}}" rel="noopener noreferrer">{{.EmployeeCard.User.TelegramUsername}}</a>
+            <a href="tg://resolve?domain={{.EmployeeCard.User.TelegramUsername}}" rel="noopener noreferrer">{{.EmployeeCard.User.TelegramUsername}}</a>
             {{else}}
             <span class="muted">Не указан</span>
             {{end}}

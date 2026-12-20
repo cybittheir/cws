@@ -253,3 +253,228 @@ func TestOrganizationBookingScalesSave(t *testing.T) {
 		}
 	}
 }
+
+func TestOrganizationMailSaveStoresNotificationRules(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	save := func(values url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(
+			http.MethodPost,
+			"/management/organizations/1/settings/mail",
+			strings.NewReader(values.Encode()),
+		)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		rec := httptest.NewRecorder()
+		h.organizationMailSave(rec, organizationSettingsRequest(
+			withCompanyHost(r, 1),
+			"1", sessionForUser(testUser()),
+		))
+
+		return rec
+	}
+
+	form := url.Values{
+		"smtp_security":            {"starttls"},
+		"smtp_port":                {"587"},
+		"import_max_new":           {"150"},
+		"daily_digest_time":        {"09:00"},
+		"birthday_advance_enabled": {"1"},
+		"birthday_advance_days":    {"5"},
+		"birthday_advance_mode":    {"every_day"},
+		"vacation_reminder_days":   {"4"},
+		"vacation_reminder_mode":   {"every_day"},
+	}
+
+	rec := save(form)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusSeeOther, rec.Body.String())
+	}
+
+	settings, err := h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.BirthdayAdvanceEnabled || settings.BirthdayAdvanceDays != 5 ||
+		!settings.BirthdayAdvanceEveryDay ||
+		settings.VacationReminderDays != 4 || !settings.VacationReminderEveryDay {
+		t.Fatalf("saved notification rules = %+v", settings)
+	}
+
+	bad := url.Values{}
+	for key, values := range form {
+		bad[key] = append([]string(nil), values...)
+	}
+	bad.Set("birthday_advance_days", "31")
+	bad.Set("birthday_advance_mode", "once")
+	bad.Set("vacation_reminder_mode", "once")
+
+	rec = save(bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid rules status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "дня рождения") {
+		t.Error("invalid rules response does not show a validation message")
+	}
+
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.BirthdayAdvanceDays != 5 || !settings.BirthdayAdvanceEveryDay {
+		t.Errorf("invalid rules changed stored settings: %+v", settings)
+	}
+
+	rec = save(url.Values{
+		"smtp_security":             {"starttls"},
+		"smtp_port":                 {"587"},
+		"import_max_new":            {"150"},
+		"daily_digest_time":         {"09:00"},
+		"birthday_advance_days":     {"3"},
+		"vacation_reminder_days":    {"0"},
+		"vacation_reminder_mode":    {"once"},
+		"birthday_advance_mode":     {"once"},
+		"vacation_reminder_enabled": {"1"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("disabled rules save status = %d, want 303", rec.Code)
+	}
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.BirthdayAdvanceEnabled || settings.BirthdayAdvanceDays != 3 ||
+		settings.VacationReminderDays != 0 || settings.VacationReminderEveryDay {
+		t.Errorf("disabled rules saved = %+v", settings)
+	}
+
+	page := renderOrganizationNotificationsPage(
+		t, h, "/management/organizations/1/notifications", sessionForUser(testUser()),
+	)
+	if page.Code != http.StatusOK {
+		t.Fatalf("notifications page status = %d", page.Code)
+	}
+	for _, fragment := range []string{
+		`name="smtp_host"`,
+		`name="birthday_advance_enabled"`,
+		`name="birthday_advance_days"`,
+		`name="birthday_advance_mode"`,
+		`name="vacation_reminder_days"`,
+		`name="vacation_reminder_mode"`,
+		`name="mattermost_url"`,
+		`name="mattermost_token"`,
+		`name="telegram_proxy_url"`,
+		`name="telegram_token"`,
+		`id="notification-templates"`,
+	} {
+		if !strings.Contains(page.Body.String(), fragment) {
+			t.Errorf("notifications page does not contain %q", fragment)
+		}
+	}
+}
+
+func TestOrganizationMattermostSaveEncryptsTokenAndClearsIt(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+
+	save := func(values url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(
+			http.MethodPost,
+			"/management/organizations/1/settings/mattermost",
+			strings.NewReader(values.Encode()),
+		)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		rec := httptest.NewRecorder()
+		h.organizationMattermostSave(rec, organizationSettingsRequest(
+			withCompanyHost(r, 1),
+			"1", sessionForUser(testUser()),
+		))
+
+		return rec
+	}
+
+	rec := save(url.Values{
+		"mattermost_url":   {"https://mattermost.example.com/"},
+		"mattermost_token": {"bot-token-123"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d; body:\n%s", rec.Code, http.StatusSeeOther, rec.Body.String())
+	}
+	if location := rec.Header().Get("Location"); location != "/management/notifications?status=mattermost-saved" {
+		t.Errorf("Location = %q", location)
+	}
+
+	settings, err := h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.MattermostURL != "https://mattermost.example.com" {
+		t.Errorf("MattermostURL = %q", settings.MattermostURL)
+	}
+	if settings.MattermostTokenEnc == "" || strings.Contains(settings.MattermostTokenEnc, "bot-token-123") {
+		t.Fatalf("token must be stored encrypted: %q", settings.MattermostTokenEnc)
+	}
+
+	page := renderOrganizationNotificationsPage(
+		t, h, "/management/organizations/1/notifications", sessionForUser(testUser()),
+	)
+	if page.Code != http.StatusOK {
+		t.Fatalf("notifications page status = %d", page.Code)
+	}
+	body := page.Body.String()
+	if !strings.Contains(body, `name="clear_mattermost_token"`) {
+		t.Error("saved token must offer the clear checkbox")
+	}
+	if strings.Contains(body, "bot-token-123") {
+		t.Error("saved token must never be rendered into the page")
+	}
+	if !strings.Contains(body, `value="https://mattermost.example.com"`) {
+		t.Error("saved URL is not shown in the form")
+	}
+
+	rec = save(url.Values{
+		"mattermost_url":   {"https://mattermost.example.com"},
+		"mattermost_token": {""},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("empty token status = %d, want 303; body:\n%s", rec.Code, rec.Body.String())
+	}
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.MattermostTokenEnc == "" {
+		t.Error("empty token field must keep the saved token")
+	}
+
+	rec = save(url.Values{
+		"mattermost_url":         {"http://mattermost.example.com"},
+		"mattermost_token":       {"other-token"},
+		"clear_mattermost_token": {""},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("http URL status = %d, want 400", rec.Code)
+	}
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.MattermostURL != "https://mattermost.example.com" {
+		t.Errorf("invalid URL changed stored value: %+v", settings)
+	}
+
+	rec = save(url.Values{
+		"mattermost_url":         {"https://mattermost.example.com"},
+		"clear_mattermost_token": {"1"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("clear token status = %d, want 303; body:\n%s", rec.Code, rec.Body.String())
+	}
+	settings, err = h.store.CompanySettings(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.MattermostTokenEnc != "" {
+		t.Errorf("token was not cleared: %q", settings.MattermostTokenEnc)
+	}
+}

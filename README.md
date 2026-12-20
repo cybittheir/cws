@@ -58,6 +58,37 @@ existing configuration file. For local HTTP development keep `cookie_secure` set
 `bootstrap.seed_demo_data` controls whether an empty database receives demo users.
 It does not alter a database that already contains users.
 
+## Версионирование и сборка
+
+Версия, номер сборки и дата хранятся в `version.json` и встраиваются в исполняемый файл
+при сборке. Информация о версии показывается в подвале рядом с названием проекта и в
+`GET /healthz`; доступна команда `server.exe --version`.
+
+```powershell
+# обычная сборка с текущей версией из version.json
+.\scripts\build.ps1
+
+# увеличить номер сборки на 1, обновить version.json и собрать
+.\scripts\build.ps1 -Bump
+
+# явно задать версию и номер сборки
+.\scripts\build.ps1 -Version 0.9.4 -Build 284
+```
+
+## Favicon
+
+По умолчанию сайт использует встроенный значок: красный фон и белые буквы CW/CWs.
+В настройках организации (`/management/organizations/{id}/settings`) в блоке «Favicon сайта»
+администратор может загрузить свой ICO или PNG (до 1 МБ) для всего сайта или вернуть
+стандартный значок. Значок отдаётся по адресу `/favicon.ico`.
+
+## Уведомления
+
+Настройки почты, Telegram, Mattermost, планировщика рассылок и шаблонов уведомлений
+вынесены в отдельный раздел управления «Уведомления» (`/management/notifications`).
+Для системного администратора доступна также страница конкретной организации:
+`/management/organizations/{id}/notifications`.
+
 ## Verification
 
 ```bash

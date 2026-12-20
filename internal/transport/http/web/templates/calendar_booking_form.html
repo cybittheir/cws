@@ -42,10 +42,19 @@
 
         <p class="form-hint">{{.BookingScaleHint}}</p>
 
-        <label>Цель <span class="muted">(необязательно)</span>
-          <input type="text" name="goal" value="{{.Booking.Goal}}" maxlength="200"
-                 placeholder="Например: Аэропорт">
+        {{if eq .BookingResource "car"}}
+        <label>Маршрут
+          <input type="text" name="goal" value="{{.Booking.Goal}}" maxlength="200" required
+                 placeholder="Например: Офис">
         </label>
+        <p class="form-hint">Укажите маршрут: нужно хотя бы одно слово из 3 букв.</p>
+        {{else}}
+        <label>Цель
+          <input type="text" name="goal" value="{{.Booking.Goal}}" maxlength="200" required
+                 placeholder="Например: Встреча с клиентом">
+        </label>
+        <p class="form-hint">Укажите цель: нужно хотя бы одно слово из 3 букв.</p>
+        {{end}}
 
         {{if .BookingCanCompanion}}
         <div class="checkbox-group">

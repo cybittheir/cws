@@ -52,12 +52,17 @@ var (
 	ErrVacationTransition      = errors.New("vacation transition is not allowed")
 	ErrVacationOverlap         = errors.New("vacation period overlaps another period")
 	ErrVacationEmployee        = errors.New("vacation employee not found")
+	ErrCompanyLinkNotFound     = errors.New("company link not found")
+	ErrTelegramCodeInvalid     = errors.New("telegram registration code is invalid or expired")
 )
 
 type LoginTarget struct {
 	UserID           int
 	Email            string
 	FullName         string
+	FirstName        string
+	LastName         string
+	MiddleName       string
 	UserStatus       string
 	MembershipActive bool
 }
@@ -67,6 +72,50 @@ type InvitationInfo struct {
 	CompanyID int
 	Email     string
 	FullName  string
+}
+
+// MattermostRecipient is an active company member with a Mattermost nickname.
+type MattermostRecipient struct {
+	UserID     int
+	Username   string
+	FirstName  string
+	LastName   string
+	MiddleName string
+	FullName   string
+}
+
+// TelegramRecipient is an active company member with a Telegram chat id.
+type TelegramRecipient struct {
+	UserID     int
+	ChatID     string
+	Username   string
+	FirstName  string
+	LastName   string
+	MiddleName string
+	FullName   string
+}
+
+// TelegramRegistration is the result of a completed Telegram bot registration:
+// the chat id is now stored for the employee and the confirmation can be sent.
+type TelegramRegistration struct {
+	UserID           int
+	CompanyID        int
+	ChatID           string
+	Username         string
+	FirstName        string
+	LastName         string
+	MiddleName       string
+	FullName         string
+	TelegramUsername string
+}
+
+// DigestRecipient is an active company member subscribed to an e-mail digest.
+type DigestRecipient struct {
+	Email      string
+	FirstName  string
+	LastName   string
+	MiddleName string
+	FullName   string
 }
 
 // BirthdayRecord is a birthday that the person agreed to show to colleagues.
@@ -98,12 +147,14 @@ type Store interface {
 	UpdateSessionCompany(context.Context, string, int) error
 	//	DeleteExpiredSessions(context.Context, ...any) error
 	DeleteExpiredSessions(context.Context) error
-	// UpdateUserSettings saves personal UI settings of a user.
+	// UpdateUserSettings saves personal UI settings of a user, digest layers and
+	// digest delivery channels (e-mail, Telegram, Mattermost).
 	UpdateUserSettings(
 		ctx context.Context,
 		userID int,
 		theme string,
 		digestBirthdays, digestHolidays, digestVacations bool,
+		digestEmail, digestTelegram, digestMattermost bool,
 	) error
 	// UpdateUserCalendarLayers saves the comma-separated list of hidden
 	// calendar layers selected by the user.
@@ -214,12 +265,39 @@ type Store interface {
 
 	Birthdays(ctx context.Context, companyID int) ([]BirthdayRecord, error)
 
-	// BirthdayDigestRecipients returns e-mails of active company members who
-	// subscribed to the birthday digest.
-	BirthdayDigestRecipients(ctx context.Context, companyID int) ([]string, error)
+	// BirthdayDigestRecipients returns active company members who subscribed
+	// to the birthday digest.
+	BirthdayDigestRecipients(ctx context.Context, companyID int) ([]DigestRecipient, error)
 	// MarkBirthdayDigestSent remembers the company-local date of the latest
 	// birthday digest, so the scheduler does not repeat it on the same day.
 	MarkBirthdayDigestSent(ctx context.Context, companyID int, date string) error
+
+	// VacationDigestRecipients returns active company members who subscribed
+	// to the vacation digest.
+	VacationDigestRecipients(ctx context.Context, companyID int) ([]DigestRecipient, error)
+	// MattermostDigestRecipients returns Mattermost usernames of active
+	// company members subscribed to the layer ("birthdays" or "vacations").
+	MattermostDigestRecipients(ctx context.Context, companyID int, layer string) ([]MattermostRecipient, error)
+	// TelegramDigestRecipients returns active company members subscribed to the
+	// layer ("birthdays" or "vacations") who have a Telegram chat id in profile.
+	TelegramDigestRecipients(ctx context.Context, companyID int, layer string) ([]TelegramRecipient, error)
+	// SaveTelegramRegistrationCode replaces the pending Telegram registration
+	// code of a user. Only the hash of the code is stored.
+	SaveTelegramRegistrationCode(ctx context.Context, userID, companyID int, codeHash string, expiresAt time.Time) error
+	// CompleteTelegramRegistration consumes a valid registration code, stores
+	// the chat id for the employee and returns the binding details.
+	CompleteTelegramRegistration(ctx context.Context, codeHash, chatID string, now time.Time) (TelegramRegistration, error)
+	// SaveUserTelegramChatID stores a chat id entered manually by the employee
+	// (for send-only deployments without an inbound webhook), marks the bot as
+	// connected, enables the Telegram digest channel and removes any pending
+	// registration code.
+	SaveUserTelegramChatID(ctx context.Context, userID int, chatID string) error
+	// ClearUserTelegramChatID removes the Telegram chat id and any pending
+	// registration code of a user.
+	ClearUserTelegramChatID(ctx context.Context, userID int) error
+	// MarkVacationDigestSent remembers the company-local date of the latest
+	// vacation digest, so the scheduler does not repeat it on the same day.
+	MarkVacationDigestSent(ctx context.Context, companyID int, date string) error
 
 	CSRFToken(context.Context, string) (string, error)
 	Session(context.Context, string) (domain.SessionContext, error)
@@ -294,6 +372,46 @@ type Store interface {
 
 	CompanySettings(ctx context.Context, companyID int) (domain.CompanySettings, error)
 	SaveCompanySettings(ctx context.Context, updatedBy string, settings domain.CompanySettings) error
+
+	// Notification templates of a company. NotificationTemplate returns the
+	// saved row and whether it exists; a missing row means the default text.
+	NotificationTemplates(ctx context.Context, companyID int) ([]domain.NotificationTemplate, error)
+	NotificationTemplate(ctx context.Context, companyID int, kind string) (domain.NotificationTemplate, bool, error)
+	SaveNotificationTemplate(
+		ctx context.Context,
+		actorUserID, companyID int,
+		kind, subject, body string,
+	) error
+
+	// CompanyLinks manages the internal websites shown in the sidebar Links
+	// widget. Links are scoped to one company and ordered by creation.
+	CompanyLinks(ctx context.Context, companyID int) ([]domain.CompanyLink, error)
+	CreateCompanyLink(
+		ctx context.Context,
+		actorUserID, companyID int,
+		title, linkURL string,
+	) (domain.CompanyLink, error)
+	UpdateCompanyLink(
+		ctx context.Context,
+		actorUserID, companyID, linkID int,
+		title, linkURL string,
+	) error
+	DeleteCompanyLink(ctx context.Context, actorUserID, companyID, linkID int) error
+
+	// LoginPolicy returns the company password-lockout policy (defaults when
+	// the company has not saved one yet).
+	LoginPolicy(ctx context.Context, companyID int) (domain.LoginPolicy, error)
+	SaveLoginPolicy(ctx context.Context, companyID int, updatedBy string, policy domain.LoginPolicy) error
+	// PasswordLoginStatus returns the failed-password state of an active
+	// member of the company. LockedUntil is zero when not locked.
+	PasswordLoginStatus(ctx context.Context, companyID int, email string, now time.Time) (domain.PasswordLoginStatus, error)
+	// RegisterPasswordLoginFailure increments the failed-password counter and
+	// starts a lock when maxAttempts is reached. Returned status is locked
+	// when the threshold was reached or an existing lock is still active.
+	RegisterPasswordLoginFailure(ctx context.Context, companyID int, email string, maxAttempts int, lockout time.Duration, now time.Time) (domain.PasswordLoginStatus, error)
+	// ClearPasswordLoginFailures resets the counter after successful password
+	// sign-in.
+	ClearPasswordLoginFailures(ctx context.Context, companyID, userID int) error
 	CompanyHostByName(ctx context.Context, host string) (domain.CompanyHost, bool, error)
 	CompanyHosts(ctx context.Context, companyID int) ([]domain.CompanyHost, error)
 	// SetCompanyHost replaces the host of the given kind; an empty host removes it.
@@ -370,8 +488,10 @@ type Store interface {
 	SaveCalendarDay(ctx context.Context, actorUserID, companyID int, input domain.CalendarDayInput) (domain.CalendarDay, error)
 	DeleteCalendarDay(ctx context.Context, actorUserID, companyID, dayID int) error
 
-	// CalendarEvents returns company-wide events plus the personal events of
-	// userID in the inclusive [from, to] date range.
+	// CalendarEvents returns all company-wide and personal events of the
+	// company in the inclusive [from, to] date range. Colleagues' personal
+	// events are included so their presence is visible; callers must mask
+	// hidden personal details before rendering them to another user.
 	CalendarEvents(ctx context.Context, companyID, userID int, from, to string) ([]domain.CalendarEvent, error)
 	CalendarEvent(ctx context.Context, companyID, userID, eventID int) (domain.CalendarEvent, error)
 	// CreateCalendarEvent stores an event. Personal events belong to the

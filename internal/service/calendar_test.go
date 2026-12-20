@@ -156,6 +156,49 @@ func TestBuildCalendarAddsBirthdaysAndEvents(t *testing.T) {
 	}
 }
 
+func TestBuildCalendarShowsVacationOnFirstDayInCompanyTimeZone(t *testing.T) {
+	location, err := time.LoadLocation("Asia/Vladivostok")
+	if err != nil {
+		t.Fatalf("LoadLocation() error = %v", err)
+	}
+
+	input := CalendarInput{
+		View:     domain.CalendarViewMonth,
+		Anchor:   time.Date(2027, time.June, 1, 0, 0, 0, 0, location),
+		Today:    time.Date(2027, time.June, 1, 0, 0, 0, 0, location),
+		Location: location,
+		Settings: domain.DefaultCalendarSettings(1),
+		UserID:   2,
+		Vacations: []domain.VacationPeriod{
+			{
+				ID:           1,
+				UserID:       2,
+				LastName:     "Петров",
+				FirstName:    "Иван",
+				PlannedStart: "2027-06-01",
+				PlannedEnd:   "2027-06-14",
+				Status:       domain.VacationStatusPlanning,
+			},
+		},
+	}
+
+	view := BuildCalendar(input)
+
+	for _, date := range []string{"2027-06-01", "2027-06-14"} {
+		day := findCalendarDay(t, view.Month, date)
+		if len(day.Vacations) != 1 {
+			t.Errorf("vacation on %s = %+v, want one visible period", date, day.Vacations)
+		}
+	}
+
+	for _, date := range []string{"2027-05-31", "2027-06-15"} {
+		day := findCalendarDay(t, view.Month, date)
+		if len(day.Vacations) != 0 {
+			t.Errorf("vacation outside the period on %s = %+v, want none", date, day.Vacations)
+		}
+	}
+}
+
 func TestBuildCalendarCelebratesFebruary29InNonLeapYear(t *testing.T) {
 	input := calendarTestInput(
 		domain.CalendarViewMonth,
@@ -310,6 +353,129 @@ func TestBuildCalendarRemindersRespectWindow(t *testing.T) {
 	if view.Reminders[0].Title != "Скоро" || view.Reminders[1].Title != "Ежегодное" {
 		t.Errorf("reminders = %+v, want sorted upcoming events", view.Reminders)
 	}
+}
+
+func TestBuildCalendarWeekGridSplitsTimesAndMasksHiddenDetails(t *testing.T) {
+	input := calendarTestInput(
+		domain.CalendarViewWeek,
+		time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC),
+		domain.DefaultCalendarSettings(1),
+	)
+	input.UserID = 5
+	input.Events = []domain.CalendarEvent{
+		{
+			ID: 1, CompanyID: 1, UserID: 5, Title: "Встреча",
+			DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: false, StartTime: "09:00", EndTime: "11:00",
+			Kind: domain.CalendarEventPersonal,
+		},
+		{
+			ID: 2, CompanyID: 1, Title: "Праздник",
+			DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: true, Kind: domain.CalendarEventCompany,
+		},
+		{
+			ID: 3, CompanyID: 1, UserID: 9, Title: "Секрет",
+			Description: "Тайна", DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: false, StartTime: "10:00", EndTime: "12:00",
+			HideDetails: true, Kind: domain.CalendarEventPersonal,
+		},
+		{
+			ID: 4, CompanyID: 1, UserID: 9, Title: "Открытое",
+			DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			AllDay: true, Kind: domain.CalendarEventPersonal,
+		},
+	}
+
+	view := BuildCalendar(input)
+
+	if view.GridStartMinutes != 8*60 || view.GridEndMinutes != 20*60 {
+		t.Errorf("grid bounds = %d..%d, want 08:00..20:00", view.GridStartMinutes, view.GridEndMinutes)
+	}
+	if view.GridHeight != 720 || len(view.GridHours) != 12 {
+		t.Errorf("grid height = %d, hours = %v", view.GridHeight, view.GridHours)
+	}
+
+	var day CalendarDayView
+	for _, item := range view.Week.Days {
+		if item.Date == "2026-12-16" {
+			day = item
+			break
+		}
+	}
+
+	if len(day.AllDayEvents) != 2 {
+		t.Errorf("all-day events = %+v, want company and visible colleague events", day.AllDayEvents)
+	}
+	if len(day.TimedEvents) != 2 {
+		t.Errorf("timed events = %+v, want own and colleague events", day.TimedEvents)
+	}
+
+	var own, hidden CalendarEventView
+	for _, event := range day.TimedEvents {
+		if event.ID == 1 {
+			own = event
+		}
+		if event.ID == 3 {
+			hidden = event
+		}
+	}
+
+	if own.TimeLabel != "09:00–11:00" || own.Top <= 0 || own.Height <= 0 || own.Width <= 0 {
+		t.Errorf("own timed event = %+v, want positioned 09:00–11:00", own)
+	}
+	// 09:00 is 60 minutes into the 12-hour grid and the event lasts 2 hours.
+	wantTop := 60.0 / 720.0 * 100
+	wantHeight := 120.0 / 720.0 * 100
+	if diffFloat(own.Top, wantTop) > 0.01 || diffFloat(own.Height, wantHeight) > 0.01 {
+		t.Errorf("own position = top %.3f height %.3f, want %.3f/%.3f", own.Top, own.Height, wantTop, wantHeight)
+	}
+	if !hidden.Hidden || hidden.Title != "Занято" || hidden.Description != "" || hidden.Editable {
+		t.Errorf("hidden colleague event = %+v, want masked placeholder", hidden)
+	}
+
+	for _, event := range day.AllDayEvents {
+		if event.ID == 4 && (event.Hidden || event.Title != "Открытое" || event.Editable) {
+			t.Errorf("visible colleague event = %+v, want title visible but not editable", event)
+		}
+	}
+}
+
+func TestBuildCalendarWeekWidensGridForEarlyAndLateEvents(t *testing.T) {
+	input := calendarTestInput(
+		domain.CalendarViewWeek,
+		time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC),
+		domain.DefaultCalendarSettings(1),
+	)
+	input.Events = []domain.CalendarEvent{
+		{
+			ID: 1, CompanyID: 1, UserID: 5, Title: "Раннее",
+			DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			StartTime: "07:00", EndTime: "08:00", Kind: domain.CalendarEventPersonal,
+		},
+		{
+			ID: 2, CompanyID: 1, UserID: 5, Title: "Позднее",
+			DateStart: "2026-12-16", DateEnd: "2026-12-16",
+			StartTime: "20:30", EndTime: "21:30", Kind: domain.CalendarEventPersonal,
+		},
+	}
+
+	view := BuildCalendar(input)
+
+	if view.GridStartMinutes != 7*60 || view.GridEndMinutes != 22*60 {
+		t.Errorf("widened grid = %d..%d, want 07:00..22:00", view.GridStartMinutes, view.GridEndMinutes)
+	}
+	if view.GridHeight != 15*60 {
+		t.Errorf("GridHeight = %d, want 900", view.GridHeight)
+	}
+}
+
+func diffFloat(a, b float64) float64 {
+	if a > b {
+		return a - b
+	}
+
+	return b - a
 }
 
 func TestCalendarRangeCoversMonthGrid(t *testing.T) {

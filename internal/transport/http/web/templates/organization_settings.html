@@ -64,98 +64,99 @@
       {{end}}
 
       <div class="settings-grid">
-        <form class="form-card" id="mail-settings-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/mail">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/favicon" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <h2>Настройка почты</h2>
+          <h2>Favicon сайта</h2>
 
-          <label class="checkbox">
-            <input type="checkbox" name="smtp_enabled" value="1" {{if .Settings.SMTPEnabled}}checked{{end}}>
-            Отправлять приглашения по SMTP
-          </label>
+          <p class="hint">
+            Значок сайта во вкладке браузера для всех страниц. По умолчанию — красный
+            значок с белыми буквами CW/CWs. Загрузите свой ICO или PNG, чтобы заменить
+            его для всего сайта.
+          </p>
 
-          <label>SMTP-сервер
-            <input type="text" name="smtp_host" value="{{.Settings.SMTPHost}}" placeholder="smtp.alpha.example" autocomplete="off">
-          </label>
-
-          <label>Порт
-            <input type="number" name="smtp_port" value="{{.Settings.SMTPPort}}" min="1" max="65535">
-          </label>
-
-          <label>Шифрование
-            <select name="smtp_security">
-              <option value="starttls" {{if eq .Settings.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (обычно порт 587)</option>
-              <option value="tls" {{if eq .Settings.SMTPSecurity "tls"}}selected{{end}}>TLS/SSL (обычно порт 465)</option>
-              <option value="none" {{if eq .Settings.SMTPSecurity "none"}}selected{{end}}>Без шифрования (только для разработки)</option>
-            </select>
-          </label>
-
-          <label>Имя пользователя
-            <input type="text" name="smtp_username" value="{{.Settings.SMTPUsername}}" autocomplete="off">
-          </label>
-
-          <label>Пароль
-            <input type="password" name="smtp_password" autocomplete="new-password"
-                   placeholder="{{if .Settings.SMTPPasswordSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
-          </label>
-
-          {{if .Settings.SMTPPasswordSet}}
-          <label class="checkbox">
-            <input type="checkbox" name="clear_password" value="1">
-            Удалить сохранённый пароль
-          </label>
-          {{end}}
-
-          <label>Адрес отправителя
-            <input type="email" name="smtp_from_address" value="{{.Settings.SMTPFromAddress}}" placeholder="noreply@alpha.example">
-          </label>
-
-          <label>Имя отправителя
-            <input type="text" name="smtp_from_name" value="{{.Settings.SMTPFromName}}" placeholder="Альфа Workspace">
+          <label>Файл ICO или PNG (до 1 МБ)
+            <input type="file" name="favicon" accept=".ico,.png,image/x-icon,image/vnd.microsoft.icon,image/png" required>
           </label>
 
           <div class="form-actions">
-            <button class="primary" type="submit">Сохранить почту</button>
+            <button class="primary" type="submit">Загрузить favicon</button>
+            {{if $.HasCustomFavicon}}
+            <button class="secondary" type="submit" form="favicon-delete-form">Вернуть стандартный</button>
+            {{end}}
           </div>
         </form>
 
-        <div class="settings-column">
-          <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mail">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <h2>Проверка почты</h2>
+        {{if $.HasCustomFavicon}}
+        <form id="favicon-delete-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/favicon/delete" hidden>
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        </form>
+        {{end}}
 
-            <label>Отправить тестовое письмо на
-              <input type="email" name="to" required>
-            </label>
-            <p class="hint">Используются сохранённые настройки: сначала сохраните форму слева.</p>
-
-            <div class="form-actions">
-              <button class="secondary" type="submit">Отправить</button>
-            </div>
-          </form>
-
-          <div class="form-card">
-            <h2>Планировщик отправки</h2>
-
-            <label class="checkbox">
-              <input type="checkbox" name="birthday_digest_weekends" value="1"
-                     form="mail-settings-form" {{if .Settings.BirthdayDigestWeekends}}checked{{end}}>
-              Отправлять рассылки дней рождения по выходным
-            </label>
-
-            <label>Время ежедневных рассылок
-              <input type="time" name="daily_digest_time" form="mail-settings-form"
-                     value="{{.Settings.DailyDigestTime}}" required>
-            </label>
-            <p class="hint">
-              Время указывается в часовом поясе организации ({{.Company.TimeZone}}).
-              Рассылка уходит подписчикам дней рождения.
-            </p>
-
-            <div class="form-actions">
-              <button class="primary" type="submit" form="mail-settings-form">Сохранить расписание</button>
-            </div>
-          </div>
+        <div class="form-card">
+          <h2>Текущий favicon</h2>
+          <p class="hint">Так значок выглядит сейчас:</p>
+          <p><img class="favicon-preview" src="/favicon.ico" alt="Favicon сайта"></p>
+          <p class="hint">
+            Загруженный файл заменяет значок во вкладке браузера для всего сайта;
+            кнопка «Вернуть стандартный» удаляет загруженный файл и возвращает
+            встроенный значок.
+          </p>
         </div>
+      </div>
+
+      {{$companyID := .Company.ID}}
+      <div class="settings-grid">
+        <div class="form-card">
+          <h2>Ссылки на внутренние сайты</h2>
+          <p class="hint">
+            Эти ссылки видны сотрудникам в виджете «Ссылки» боковой панели.
+            Название показывается в списке, адрес открывается в новой вкладке.
+          </p>
+
+          {{range .Links}}
+          <div class="company-link">
+            <form method="post" action="/management/organizations/{{$companyID}}/settings/links/{{.ID}}/update">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <label>Название
+                <input type="text" name="title" value="{{.Title}}" maxlength="120" required>
+              </label>
+              <label>Адрес
+                <input type="url" name="url" value="{{.URL}}" maxlength="2048" required>
+              </label>
+              <div class="form-actions">
+                <button class="primary" type="submit">Сохранить</button>
+                <button class="secondary" type="submit" form="link-delete-{{.ID}}">Удалить</button>
+              </div>
+            </form>
+            <form id="link-delete-{{.ID}}" method="post" action="/management/organizations/{{$companyID}}/settings/links/{{.ID}}/delete" hidden>
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            </form>
+          </div>
+          {{else}}
+          <p class="hint">Ссылки пока не добавлены.</p>
+          {{end}}
+        </div>
+
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/links">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Добавить ссылку</h2>
+
+          <label>Название
+            <input type="text" name="title" value="{{.LinkTitle}}" maxlength="120"
+                   placeholder="Например, Корпоративная вики" required>
+          </label>
+          <label>Адрес
+            <input type="url" name="url" value="{{.LinkURL}}" maxlength="2048"
+                   placeholder="https://wiki.example.com" required>
+          </label>
+          <p class="hint">
+            Укажите полный адрес с http:// или https://. Ссылка откроется в новой вкладке.
+          </p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Добавить ссылку</button>
+          </div>
+        </form>
       </div>
 
       <div class="settings-grid">
@@ -207,25 +208,52 @@
             и не превышает рабочий день; она подставляется при создании брони.
           </p>
           <p class="hint">
-            Для переговорной комнаты попутчик недоступен. Цель бронирования необязательна.
+            Для переговорной комнаты попутчик недоступен. Для автомобиля обязателен
+            маршрут, для переговорной комнаты — цель: нужно хотя бы одно слово из 3 букв.
           </p>
         </div>
       </div>
 
       <div class="settings-grid">
-        <div class="form-card">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/login">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Вход по паролю</h2>
+
+          <label>Неудачных попыток до блокировки (M)
+            <input type="number" name="login_max_failed_attempts"
+                   value="{{.LoginPolicy.MaxFailedAttempts}}" min="1" max="100" required>
+          </label>
+          <label>Длительность блокировки, минут (N)
+            <input type="number" name="login_lockout_minutes"
+                   value="{{.LoginPolicy.LockoutMinutes}}" min="1" max="10080" required>
+          </label>
+          <p class="hint">
+            После M неверных паролей вход по паролю блокируется на N минут.
+            Кнопка «Войти по ссылке на почту» продолжает работать всегда.
+            По умолчанию M = 5, N = 60 минут.
+          </p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить правила входа</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/import-limit">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <h2>Ограничения на импорт</h2>
 
           <label>Новых сотрудников за один импорт (от 50 до 2000)
-            <input type="number" name="import_max_new" form="mail-settings-form"
+            <input type="number" name="import_max_new"
                    value="{{.Settings.ImportMaxNew}}" min="50" max="2000" required>
           </label>
           <p class="hint">Не меньше 50. Рекомендуемое значение — 150.</p>
 
           <div class="form-actions">
-            <button class="primary" type="submit" form="mail-settings-form">Сохранить ограничение</button>
+            <button class="primary" type="submit">Сохранить ограничение</button>
           </div>
-        </div>
+        </form>
 
         <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">

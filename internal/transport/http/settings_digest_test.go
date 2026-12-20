@@ -19,6 +19,7 @@ type settingsCaptureStore struct {
 	userID                         int
 	theme                          string
 	birthdays, holidays, vacations bool
+	email, telegram, mattermost    bool
 }
 
 func (s *settingsCaptureStore) UpdateUserSettings(
@@ -26,6 +27,7 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	userID int,
 	theme string,
 	digestBirthdays, digestHolidays, digestVacations bool,
+	digestEmail, digestTelegram, digestMattermost bool,
 ) error {
 	s.called = true
 	s.userID = userID
@@ -33,6 +35,9 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	s.birthdays = digestBirthdays
 	s.holidays = digestHolidays
 	s.vacations = digestVacations
+	s.email = digestEmail
+	s.telegram = digestTelegram
+	s.mattermost = digestMattermost
 
 	return nil
 }
@@ -98,5 +103,48 @@ func TestSettingsSaveAcceptsCompanyTheme(t *testing.T) {
 
 	if !store.called || store.theme != domain.CompanyThemeCode {
 		t.Fatalf("company theme choice was not saved: %+v", store)
+	}
+}
+
+func TestSettingsSaveIgnoresUnavailableDigestChannels(t *testing.T) {
+	store := &settingsCaptureStore{}
+	h := newTestHandler(store)
+
+	// The handler has no settings service, so Telegram and Mattermost are not
+	// available. Only the e-mail channel may be enabled from the form.
+	form := url.Values{
+		"theme":                            {"dark"},
+		"calendar_digest_channels_present": {"1"},
+		"calendar_digest_email":            {"on"},
+		"calendar_digest_telegram":         {"on"},
+		"calendar_digest_mattermost":       {"on"},
+	}
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/settings",
+		strings.NewReader(form.Encode()),
+	)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	session := testSession()
+	session.User.CalendarDigestTelegram = false
+	session.User.CalendarDigestMattermost = true
+	req = addTestUser(req, session, "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.settingsSave(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	if !store.called {
+		t.Fatal("settings were not saved")
+	}
+	if !store.email || store.telegram {
+		t.Fatalf("email/telegram channels = %v/%v, want true/false", store.email, store.telegram)
+	}
+	if !store.mattermost {
+		t.Fatal("unavailable Mattermost channel must keep the stored preference")
 	}
 }

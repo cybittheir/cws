@@ -43,7 +43,6 @@ func (h *Handler) departmentPage(
 		CanManage:            h.canManage(session),
 		CanManageAccounts:    h.canManageAccounts(session),
 		CanManageDepartments: true,
-		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	}
 }
 

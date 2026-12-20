@@ -88,6 +88,9 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		`<option value="09:00" selected>`,
 		`<option value="10:00" selected>`,
 		"Петров Иван Алексеевич",
+		"Маршрут",
+		"Например: Офис",
+		`name="goal" value="" maxlength="200" required`,
 	} {
 		if !strings.Contains(newBody, fragment) {
 			t.Errorf("new booking form does not contain %q", fragment)
@@ -95,6 +98,9 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	}
 	if strings.Contains(newBody, `name="route"`) {
 		t.Error("new booking form still contains the removed route field")
+	}
+	if strings.Contains(newBody, "необязательно") {
+		t.Error("car booking form still marks the route as optional")
 	}
 
 	meetingNewReq := bookingResourceRequest(
@@ -110,6 +116,21 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 	meetingNewBody := rec.Body.String()
 	if !strings.Contains(meetingNewBody, "Переговорная комната") {
 		t.Error("meeting new form does not show the meeting room")
+	}
+	for _, fragment := range []string{
+		"Цель",
+		"Например: Встреча с клиентом",
+		`name="goal" value="" maxlength="200" required`,
+	} {
+		if !strings.Contains(meetingNewBody, fragment) {
+			t.Errorf("meeting new form does not contain %q", fragment)
+		}
+	}
+	if strings.Contains(meetingNewBody, "необязательно") {
+		t.Error("meeting room booking form still marks the goal as optional")
+	}
+	if strings.Contains(meetingNewBody, "Например: Аэропорт") {
+		t.Error("meeting room booking form still contains the old placeholder")
 	}
 	if strings.Contains(meetingNewBody, `name="with_companion"`) {
 		t.Error("meeting room form must not offer companions")
@@ -282,12 +303,53 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Error("off-grid response does not show the time validation message")
 	}
 
+	missingGoalReq := bookingResourceRequest(
+		http.MethodPost,
+		"/calendar/bookings/car/new", "car",
+		url.Values{
+			"date":       {"2026-12-20"},
+			"start_time": {"10:00"},
+			"end_time":   {"11:00"},
+			"goal":       {"  "},
+		},
+		employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingCreate(rec, missingGoalReq)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing route status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), msgCalendarBookingRouteRequired) {
+		t.Error("missing route response does not show the route validation message")
+	}
+
+	shortGoalReq := bookingResourceRequest(
+		http.MethodPost,
+		"/calendar/bookings/meeting-room/new", "meeting-room",
+		url.Values{
+			"date":       {"2026-12-20"},
+			"start_time": {"10:00"},
+			"end_time":   {"10:30"},
+			"goal":       {"на 5"},
+		},
+		employee,
+	)
+	rec = httptest.NewRecorder()
+	h.calendarBookingCreate(rec, shortGoalReq)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("short goal status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), msgCalendarBookingGoalRequired) {
+		t.Error("short goal response does not show the goal validation message")
+	}
+
 	defaultEndReq := bookingResourceRequest(
 		http.MethodPost,
 		"/calendar/bookings/meeting-room/new", "meeting-room",
 		url.Values{
 			"date":       {"2026-12-20"},
 			"start_time": {"11:00"},
+			"goal":       {"Встреча с клиентом"},
 		},
 		employee,
 	)
@@ -306,8 +368,9 @@ func TestCalendarBookingPagesAndCreate(t *testing.T) {
 		t.Fatalf("bookings after validation failures = %+v, want 2", bookings)
 	}
 	if bookings[0].EndTime != "10:00" || bookings[1].Resource != domain.BookingResourceMeetingRoom ||
-		bookings[1].StartTime != "11:00" || bookings[1].EndTime != "12:00" || bookings[1].Goal != "" {
-		t.Fatalf("bookings = %+v, want one-hour default end 12:00 and empty goal", bookings)
+		bookings[1].StartTime != "11:00" || bookings[1].EndTime != "12:00" ||
+		bookings[1].Goal != "Встреча с клиентом" {
+		t.Fatalf("bookings = %+v, want one-hour default end 12:00 and saved goal", bookings)
 	}
 }
 
@@ -358,6 +421,7 @@ func TestCalendarBookingSeparateScales(t *testing.T) {
 			"date":       {"2026-12-20"},
 			"start_time": {"12:30"},
 			"end_time":   {"13:30"},
+			"goal":       {"Совещание"},
 		},
 		employee,
 	)

@@ -489,6 +489,98 @@ func TestCalendarVacationLayerCanBeHidden(t *testing.T) {
 	}
 }
 
+func TestCalendarOwnVacationVisibleThroughPersonalOrVacationLayer(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	user, err := h.store.UserByID(ctx, 2)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+
+	own, err := h.store.CreateVacationPeriod(ctx, 2, 1, 2, domain.VacationPeriodInput{
+		PlannedStart: "2027-06-01",
+		PlannedEnd:   "2027-06-14",
+	})
+	if err != nil {
+		t.Fatalf("create own vacation: %v", err)
+	}
+	colleague, err := h.store.CreateVacationPeriod(ctx, 1, 1, 3, domain.VacationPeriodInput{
+		PlannedStart: "2027-06-01",
+		PlannedEnd:   "2027-06-14",
+	})
+	if err != nil {
+		t.Fatalf("create colleague vacation: %v", err)
+	}
+
+	ownName := own.FullName()
+	colleagueName := colleague.FullName()
+
+	cases := []struct {
+		name      string
+		hidden    string
+		wantOwn   bool
+		wantOther bool
+	}{
+		{
+			name:      "all layers visible",
+			hidden:    "",
+			wantOwn:   true,
+			wantOther: true,
+		},
+		{
+			name:      "only personal layer",
+			hidden:    domain.CalendarLayerVacations,
+			wantOwn:   true,
+			wantOther: false,
+		},
+		{
+			name:      "only vacations layer",
+			hidden:    domain.CalendarLayerPersonal,
+			wantOwn:   true,
+			wantOther: true,
+		},
+		{
+			name:      "personal and vacations hidden",
+			hidden:    domain.CalendarLayerPersonal + "," + domain.CalendarLayerVacations,
+			wantOwn:   false,
+			wantOther: false,
+		},
+	}
+
+	for _, tc := range cases {
+		if err := h.store.UpdateUserCalendarLayers(ctx, user.ID, tc.hidden); err != nil {
+			t.Fatalf("%s: UpdateUserCalendarLayers() = %v", tc.name, err)
+		}
+
+		updated, err := h.store.UserByID(ctx, user.ID)
+		if err != nil {
+			t.Fatalf("%s: UserByID() = %v", tc.name, err)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/calendar?view=month&date=2027-06-10", nil)
+		req = addTestUser(req, sessionForUser(updated), "csrf-token")
+
+		rec := httptest.NewRecorder()
+		h.calendarPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200; body: %s", tc.name, rec.Code, rec.Body.String())
+		}
+
+		body := rec.Body.String()
+		if gotOwn := strings.Contains(body, "Мой отпуск"); gotOwn != tc.wantOwn {
+			t.Errorf("%s: own vacation shown = %v, want %v", tc.name, gotOwn, tc.wantOwn)
+		}
+		if ownName == "" || ownName == colleagueName {
+			t.Fatalf("unexpected vacation names: own=%q colleague=%q", ownName, colleagueName)
+		}
+		if gotOther := strings.Contains(body, colleagueName); gotOther != tc.wantOther {
+			t.Errorf("%s: colleague vacation shown = %v, want %v", tc.name, gotOther, tc.wantOther)
+		}
+	}
+}
+
 func TestVacationResolveAllowsDepartmentManager(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 	ctx := context.Background()

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/mailer"
 	"corporate-workspace/internal/repository"
 )
@@ -19,6 +20,12 @@ const (
 // MessageSender is implemented by SettingsService.
 type MessageSender interface {
 	Send(ctx context.Context, companyID int, message mailer.Message) error
+}
+
+// notificationTemplateProvider is optionally implemented by MessageSender to
+// let the login-link service reuse the organization's invitation template.
+type notificationTemplateProvider interface {
+	NotificationTemplate(ctx context.Context, companyID int, kind string) (domain.NotificationTemplate, error)
 }
 
 type LoginLinkService struct {
@@ -102,11 +109,23 @@ func (s *LoginLinkService) Request(ctx context.Context, companyID int, email str
 	var message mailer.Message
 
 	if path == "/invite/" {
-		message = buildInvitationMessage(Invitation{
+		template, _ := domain.DefaultNotificationTemplate(domain.NotificationTemplateInvitation)
+		if provider, ok := s.mail.(notificationTemplateProvider); ok {
+			if loaded, err := provider.NotificationTemplate(
+				ctx, companyID, domain.NotificationTemplateInvitation,
+			); err == nil {
+				template = loaded
+			}
+		}
+
+		message = buildInvitationMessage(template, Invitation{
 			UserID:      target.UserID,
 			CompanyID:   companyID,
 			Email:       target.Email,
 			FullName:    target.FullName,
+			FirstName:   target.FirstName,
+			LastName:    target.LastName,
+			MiddleName:  target.MiddleName,
 			CompanyName: company.Name,
 			Link:        link,
 			TimeZone:    company.TimeZone,

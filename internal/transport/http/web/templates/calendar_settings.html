@@ -46,14 +46,20 @@
         </div>
 
         <p class="hint">
-          Государственные праздники и обязательные выходные делают день нерабочим.
-          Рабочий день по переносу делает рабочей субботу, воскресенье или праздник.
+          Государственные праздники, обязательные выходные и переносы делают день нерабочим.
+          Рабочий выходной по переносу делает рабочей субботу, воскресенье или праздник.
         </p>
 
         <form class="calendar-seed" method="post" action="/management/calendar/seed">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="year" value="{{.CalendarYear}}">
-          <button class="secondary" type="submit">Добавить государственные праздники за {{.CalendarYear}}</button>
+          <button class="secondary" type="submit">Загрузить производственный календарь за {{.CalendarYear}}</button>
+          <p class="hint">
+            Будут добавлены государственные праздники, перенесённые выходные и рабочие выходные (переносы).
+            {{if not .CalendarTransfersAvailable}}
+            Для {{.CalendarYear}} года официальные переносы ещё не внесены в справочник — загрузятся только государственные праздники.
+            {{end}}
+          </p>
         </form>
 
         <table>
@@ -92,7 +98,7 @@
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="hidden" name="year" value="{{.CalendarYear}}">
 
-        <h2>Добавить день</h2>
+        <h2>Добавить праздник или выходной</h2>
 
         <label>Дата
           <input type="date" name="date" required>
@@ -101,7 +107,9 @@
         <label>Тип
           <select name="kind">
             {{range .CalendarDayKinds}}
+            {{if ne .Value "working_day"}}
             <option value="{{.Value}}">{{.Label}}</option>
+            {{end}}
             {{end}}
           </select>
         </label>
@@ -112,6 +120,27 @@
 
         <div class="form-actions">
           <button class="primary" type="submit">Добавить</button>
+        </div>
+      </form>
+
+      <form class="form-card" method="post" action="/management/calendar/days">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="year" value="{{.CalendarYear}}">
+        <input type="hidden" name="kind" value="working_day">
+
+        <h2>Добавить государственный рабочий выходной</h2>
+        <p class="hint">Рабочая суббота или воскресенье по переносу — день станет рабочим.</p>
+
+        <label>Дата
+          <input type="date" name="date" required>
+        </label>
+
+        <label>Название
+          <input type="text" name="name" maxlength="120" placeholder="Например, Рабочая суббота">
+        </label>
+
+        <div class="form-actions">
+          <button class="primary" type="submit">Добавить рабочий выходной</button>
         </div>
       </form>
     </main>

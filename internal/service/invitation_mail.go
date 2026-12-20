@@ -2,11 +2,10 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"html"
-	"strings"
 	"time"
 
+	"corporate-workspace/internal/domain"
 	"corporate-workspace/internal/mailer"
 )
 
@@ -22,10 +21,20 @@ func NewSMTPInvitationSender(settings *SettingsService) *SMTPInvitationSender {
 }
 
 func (s *SMTPInvitationSender) Send(ctx context.Context, invitation Invitation) error {
-	return s.settings.Send(ctx, invitation.CompanyID, buildInvitationMessage(invitation))
+	template, err := s.settings.NotificationTemplate(
+		ctx, invitation.CompanyID, domain.NotificationTemplateInvitation,
+	)
+	if err != nil {
+		return err
+	}
+
+	return s.settings.Send(ctx, invitation.CompanyID, buildInvitationMessage(template, invitation))
 }
 
-func buildInvitationMessage(invitation Invitation) mailer.Message {
+func buildInvitationMessage(
+	template domain.NotificationTemplate,
+	invitation Invitation,
+) mailer.Message {
 	location, err := time.LoadLocation(invitation.TimeZone)
 	if err != nil {
 		location = time.UTC
@@ -33,34 +42,31 @@ func buildInvitationMessage(invitation Invitation) mailer.Message {
 
 	expires := invitation.ExpiresAt.In(location).Format("02.01.2006 15:04")
 
-	greeting := "Здравствуйте!"
-	if invitation.FullName != "" {
-		greeting = "Здравствуйте, " + invitation.FullName + "!"
+	extraText := map[string]string{
+		"LINK":    invitation.Link,
+		"EXPIRES": expires,
+	}
+	extraHTML := map[string]string{
+		"LINK": `<a href="` + html.EscapeString(invitation.Link) + `">` +
+			html.EscapeString(invitation.Link) + `</a>`,
 	}
 
-	text := fmt.Sprintf(
-		"%s\n\nВас пригласили в корпоративное пространство «%s».\n"+
-			"Чтобы задать пароль и войти, откройте ссылку:\n%s\n\n"+
-			"Ссылка действует до %s.\n"+
-			"Если вы не ожидали это письмо, просто проигнорируйте его.\n",
-		greeting, invitation.CompanyName, invitation.Link, expires,
-	)
-
-	page := fmt.Sprintf(
-		"<p>%s</p>"+
-			"<p>Вас пригласили в корпоративное пространство «%s».</p>"+
-			"<p><a href=\"%s\">Задать пароль и войти</a></p>"+
-			"<p>Ссылка действует до %s.</p>"+
-			"<p>Если вы не ожидали это письмо, просто проигнорируйте его.</p>",
-		html.EscapeString(greeting),
-		html.EscapeString(invitation.CompanyName),
-		html.EscapeString(invitation.Link),
-		html.EscapeString(expires),
+	subject, text, page := renderNotificationTemplate(
+		template,
+		invitation.CompanyName,
+		notificationPerson{
+			FirstName:  invitation.FirstName,
+			LastName:   invitation.LastName,
+			MiddleName: invitation.MiddleName,
+			FullName:   invitation.FullName,
+		},
+		extraText,
+		extraHTML,
 	)
 
 	return mailer.Message{
 		To:      invitation.Email,
-		Subject: "Приглашение в «" + strings.TrimSpace(invitation.CompanyName) + "»",
+		Subject: subject,
 		Text:    text,
 		HTML:    page,
 	}

@@ -107,6 +107,7 @@ const (
 	msgSettingsSaved             = "Настройки сохранены."
 	msgInvalidTheme              = "Выберите тему из списка."
 	msgSettingsSaveFailed        = "Не удалось сохранить настройки."
+	msgInvalidTelegramChatID     = "Укажите числовой chat ID личного чата Telegram (только цифры)."
 	msgServicesTitle             = "Сервисы"
 	msgServiceNewTitle           = "Новый сервис"
 	msgServiceEditTitle          = "Изменение сервиса"

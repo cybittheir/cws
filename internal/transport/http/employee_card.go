@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -76,8 +75,6 @@ func (h *Handler) employeeCard(
 		CanManage:                 h.canManage(session),
 		CanManageAccounts:         canManage,
 		VacationCanManage:         h.canManageVacations(session),
-		MattermostEnabled:         h.cfg.MattermostEnabled(),
-		MattermostBaseURL:         strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 	})
 }
 

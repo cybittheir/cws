@@ -21,6 +21,8 @@ func TestDecideHost(t *testing.T) {
 		{service.ScopeCompanyApp, "/super/login", hostNotFound},
 		{service.ScopeCompanyApp, "/super", hostNotFound},
 		{service.ScopeCompanyApp, "/healthz", hostAllow},
+		{service.ScopeCompanyApp, "/favicon.ico", hostAllow},
+		{service.ScopeCompanyApp, "/integrations/telegram/webhook", hostAllow},
 
 		{service.ScopeAdmin, "/", hostRedirectManagement},
 		{service.ScopeAdmin, "/super/login", hostAllow},
@@ -28,6 +30,8 @@ func TestDecideHost(t *testing.T) {
 		{service.ScopeAdmin, "/management/organizations", hostAllow},
 		{service.ScopeAdmin, "/static/styles.css", hostAllow},
 		{service.ScopeAdmin, "/healthz", hostAllow},
+		{service.ScopeAdmin, "/favicon.ico", hostAllow},
+		{service.ScopeAdmin, "/integrations/telegram/webhook", hostAllow},
 		{service.ScopeAdmin, "/login", hostNotFound},
 		{service.ScopeAdmin, "/directory", hostNotFound},
 		{service.ScopeAdmin, "/accounts", hostNotFound},
@@ -36,11 +40,15 @@ func TestDecideHost(t *testing.T) {
 
 		{service.ScopeCompanyAPI, "/directory", hostNotFound},
 		{service.ScopeCompanyAPI, "/healthz", hostAllow},
+		{service.ScopeCompanyAPI, "/favicon.ico", hostAllow},
+		{service.ScopeCompanyAPI, "/integrations/telegram/webhook", hostAllow},
 
 		{service.ScopeNone, "/login", hostNotFound},
 		{service.ScopeNone, "/super/login", hostNotFound},
 		{service.ScopeNone, "/static/styles.css", hostNotFound},
 		{service.ScopeNone, "/healthz", hostAllow},
+		{service.ScopeNone, "/favicon.ico", hostAllow},
+		{service.ScopeNone, "/integrations/telegram/webhook", hostAllow},
 	}
 
 	for _, tc := range cases {

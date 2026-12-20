@@ -47,32 +47,36 @@ accounts:
 ### Telegram
 - В БД: `telegram_username`
 - Ввод: только никнейм, без `@`
-- Вывод: `https://t.me/{telegram_username}`
+- Вывод: `tg://resolve?domain={telegram_username}` (открывает Telegram напрямую)
 
 ### Mattermost
 - В БД: `mattermost_username`
 - Ввод: только никнейм, без `@`
-- Base URL Mattermost хранится в конфигурации приложения:
-  `integrations.mattermost_base_url`
-- Вывод: `{mattermost_base_url}/@{mattermost_username}`
+- URL сервера и токен бота хранятся для каждой организации в
+  `company_settings` (`mattermost_url`, `mattermost_token_enc`) и задаются в
+  карточке организации
+- Вывод: `{mattermost_url}/@{mattermost_username}`
 
 ### Правила
 - Никнейм нормализуется: убираются пробелы и ведущий `@`.
 - Пустой никнейм означает, что ссылка не отображается.
-- Base URL должен быть валидным HTTPS URL.
-- Base URL не хранится в БД: он относится к конфигурации окружения.
+- URL Mattermost должен быть валидным HTTPS URL; токен бота шифруется
+  `SecretBox` и никогда не выводится в интерфейс.
+- Пустое поле токена сохраняет прежний токен; отдельный флаг удаляет его.
 - Предусмотреть миграцию существующих `telegram_url` и `mattermost_url`
   в никнеймы либо обратную совместимость на переходный период.
 
-### Зависимость от конфигурации
+### Зависимость от настроек организации
 
-- Поле Mattermost nickname отображается только если
-  `integrations.mattermost_base_url` задан.
-- Если base URL не задан:
+- Поле Mattermost nickname отображается только если у организации задан
+  URL Mattermost.
+- Если URL не задан:
   - поле скрыто в self-service профиле;
   - поле скрыто в административной форме;
   - backend отклоняет непустой `mattermost_username`;
-  - ссылка Mattermost не отображается в Справочнике.
+  - ссылка Mattermost не отображается в Справочнике и карточках сотрудников.
+- Глобальная настройка `integrations.mattermost_base_url` не включает
+  Mattermost для организации.
 - Telegram nickname доступен всегда: base URL Telegram фиксированный.
 - Конфигурация валидируется при старте приложения.
 

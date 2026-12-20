@@ -45,7 +45,6 @@ func (h *Handler) positionPage(
 		CanManageAccounts:    h.canManageAccounts(session),
 		CanManageDepartments: h.canManageDepartments(session),
 		CanManagePositions:   true,
-		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	}
 }
 

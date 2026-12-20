@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 
@@ -13,7 +14,11 @@ import (
 	"corporate-workspace/internal/repository"
 )
 
-var ErrSMTPNotConfigured = errors.New("отправка почты не настроена")
+var (
+	ErrSMTPNotConfigured       = errors.New("отправка почты не настроена")
+	ErrMattermostNotConfigured = errors.New("Mattermost не настроена")
+	ErrTelegramNotConfigured   = errors.New("Telegram не настроен")
+)
 
 // SettingsError carries a message that is safe to show to the administrator.
 type SettingsError struct {
@@ -42,6 +47,37 @@ type SettingsInput struct {
 	BirthdayDigestWeekends bool
 	// DailyDigestTime is the company-local time of the daily digest, "HH:MM".
 	DailyDigestTime string
+	// BirthdayAdvanceEnabled sends birthday notifications before the birthday.
+	BirthdayAdvanceEnabled bool
+	// BirthdayAdvanceDays is how many days before the birthday the advance
+	// notification is sent (1..30).
+	BirthdayAdvanceDays int
+	// BirthdayAdvanceEveryDay repeats the advance notification every day of
+	// the advance window instead of sending it once.
+	BirthdayAdvanceEveryDay bool
+	// VacationReminderDays is how many days before a vacation the reminder is
+	// sent. Zero disables vacation reminders.
+	VacationReminderDays int
+	// VacationReminderEveryDay repeats the reminder every day until the
+	// vacation starts instead of sending it once.
+	VacationReminderEveryDay bool
+}
+
+// MattermostInput edits the per-organization Mattermost integration.
+type MattermostInput struct {
+	URL        string
+	Token      string // empty keeps the stored token
+	ClearToken bool
+}
+
+// TelegramInput edits the per-organization Telegram integration. An empty
+// Token keeps the stored token; ClearToken removes it.
+type TelegramInput struct {
+	URL            string // full HTTPS webhook-proxy endpoint, empty means direct API
+	Token          string // empty keeps the stored token
+	ClearToken     bool
+	BotName        string // bot username without @, used for the registration link
+	CodeTTLMinutes int    // registration code lifetime, 10..30; zero keeps current/default
 }
 
 // BookingScalesInput edits the visible time scales of the bookable resources
@@ -58,14 +94,28 @@ type BookingScalesInput struct {
 	MeetingRoomDefaultDurationMinutes int
 }
 
+// SecuritySettingsInput edits the password sign-in lockout policy.
+type SecuritySettingsInput struct {
+	MaxFailedAttempts int
+	LockoutMinutes    int
+}
+
 type SettingsService struct {
-	store repository.Store
-	box   *SecretBox
-	send  func(context.Context, mailer.Config, mailer.Message) error
+	store          repository.Store
+	box            *SecretBox
+	send           func(context.Context, mailer.Config, mailer.Message) error
+	mattermostSend func(context.Context, MattermostConfig, string, string) error
+	telegramSend   func(context.Context, TelegramConfig, string, string) error
 }
 
 func NewSettingsService(store repository.Store, box *SecretBox) *SettingsService {
-	return &SettingsService{store: store, box: box, send: mailer.Send}
+	return &SettingsService{
+		store:          store,
+		box:            box,
+		send:           mailer.Send,
+		mattermostSend: SendMattermostMessage,
+		telegramSend:   SendTelegramMessage,
+	}
 }
 
 func (s *SettingsService) Get(ctx context.Context, companyID int) (domain.CompanySettings, error) {
@@ -83,30 +133,23 @@ func (s *SettingsService) Update(
 		return err
 	}
 
-	settings := domain.CompanySettings{
-		CompanyID:              companyID,
-		SMTPEnabled:            input.SMTPEnabled,
-		SMTPHost:               strings.TrimSpace(input.SMTPHost),
-		SMTPPort:               input.SMTPPort,
-		SMTPSecurity:           strings.TrimSpace(input.SMTPSecurity),
-		SMTPUsername:           strings.TrimSpace(input.SMTPUsername),
-		SMTPPasswordEnc:        current.SMTPPasswordEnc,
-		SMTPFromAddress:        strings.TrimSpace(input.SMTPFromAddress),
-		SMTPFromName:           strings.TrimSpace(input.SMTPFromName),
-		ImportMaxNew:           input.ImportMaxNew,
-		BirthdayDigestWeekends: input.BirthdayDigestWeekends,
-		DailyDigestTime:        strings.TrimSpace(input.DailyDigestTime),
-		LastBirthdayDigestDate: current.LastBirthdayDigestDate,
-		// Booking scales are edited by a separate form; keep stored values.
-		CarBookingStartTime:                      current.CarBookingStartTime,
-		CarBookingEndTime:                        current.CarBookingEndTime,
-		CarBookingStepMinutes:                    current.CarBookingStepMinutes,
-		CarBookingDefaultDurationMinutes:         current.CarBookingDefaultDurationMinutes,
-		MeetingRoomBookingStartTime:              current.MeetingRoomBookingStartTime,
-		MeetingRoomBookingEndTime:                current.MeetingRoomBookingEndTime,
-		MeetingRoomBookingStepMinutes:            current.MeetingRoomBookingStepMinutes,
-		MeetingRoomBookingDefaultDurationMinutes: current.MeetingRoomBookingDefaultDurationMinutes,
-	}
+	settings := current
+	settings.CompanyID = companyID
+	settings.SMTPEnabled = input.SMTPEnabled
+	settings.SMTPHost = strings.TrimSpace(input.SMTPHost)
+	settings.SMTPPort = input.SMTPPort
+	settings.SMTPSecurity = strings.TrimSpace(input.SMTPSecurity)
+	settings.SMTPUsername = strings.TrimSpace(input.SMTPUsername)
+	settings.SMTPFromAddress = strings.TrimSpace(input.SMTPFromAddress)
+	settings.SMTPFromName = strings.TrimSpace(input.SMTPFromName)
+	settings.ImportMaxNew = input.ImportMaxNew
+	settings.BirthdayDigestWeekends = input.BirthdayDigestWeekends
+	settings.DailyDigestTime = strings.TrimSpace(input.DailyDigestTime)
+	settings.BirthdayAdvanceEnabled = input.BirthdayAdvanceEnabled
+	settings.BirthdayAdvanceDays = input.BirthdayAdvanceDays
+	settings.BirthdayAdvanceEveryDay = input.BirthdayAdvanceEveryDay
+	settings.VacationReminderDays = input.VacationReminderDays
+	settings.VacationReminderEveryDay = input.VacationReminderEveryDay
 
 	if settings.SMTPPort == 0 {
 		settings.SMTPPort = 587
@@ -118,6 +161,10 @@ func (s *SettingsService) Update(
 
 	if parsed, err := time.Parse("15:04", settings.DailyDigestTime); err == nil {
 		settings.DailyDigestTime = parsed.Format("15:04")
+	}
+
+	if settings.BirthdayAdvanceDays == 0 && !settings.BirthdayAdvanceEnabled {
+		settings.BirthdayAdvanceDays = domain.DefaultCompanySettings(companyID).BirthdayAdvanceDays
 	}
 
 	if err := validateSettings(settings); err != nil {
@@ -244,6 +291,281 @@ func (s *SettingsService) UpdateBookingScales(
 	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
 }
 
+func (s *SettingsService) UpdateLoginPolicy(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input SecuritySettingsInput,
+) error {
+	if input.MaxFailedAttempts < domain.LoginMaxFailedAttemptsMin ||
+		input.MaxFailedAttempts > domain.LoginMaxFailedAttemptsMax {
+		return settingsError(fmt.Sprintf(
+			"неудачных попыток до блокировки: от %d до %d",
+			domain.LoginMaxFailedAttemptsMin,
+			domain.LoginMaxFailedAttemptsMax,
+		))
+	}
+	if input.LockoutMinutes < domain.LoginLockoutMinutesMin ||
+		input.LockoutMinutes > domain.LoginLockoutMinutesMax {
+		return settingsError(fmt.Sprintf(
+			"длительность блокировки входа: от %d до %d минут",
+			domain.LoginLockoutMinutesMin,
+			domain.LoginLockoutMinutesMax,
+		))
+	}
+
+	return s.store.SaveLoginPolicy(ctx, companyID, updatedBy, domain.LoginPolicy{
+		CompanyID:         companyID,
+		MaxFailedAttempts: input.MaxFailedAttempts,
+		LockoutMinutes:    input.LockoutMinutes,
+	})
+}
+
+// LoginPolicy returns the company password sign-in lockout policy.
+func (s *SettingsService) LoginPolicy(ctx context.Context, companyID int) (domain.LoginPolicy, error) {
+	return s.store.LoginPolicy(ctx, companyID)
+}
+
+// UpdateMattermost saves only the Mattermost URL and bot token of a company.
+// An empty token keeps the stored one; ClearToken removes it.
+func (s *SettingsService) UpdateMattermost(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input MattermostInput,
+) error {
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	settings := current
+	settings.CompanyID = companyID
+	settings.MattermostURL = strings.TrimRight(strings.TrimSpace(input.URL), "/")
+
+	if strings.ContainsAny(settings.MattermostURL, "\r\n") {
+		return settingsError("URL Mattermost не может содержать переводы строк")
+	}
+
+	if settings.MattermostURL != "" {
+		parsed, err := url.ParseRequestURI(settings.MattermostURL)
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+			return settingsError("URL Mattermost должен быть корректным HTTPS-адресом")
+		}
+	}
+
+	if strings.ContainsAny(input.Token, "\r\n") {
+		return settingsError("токен Mattermost не может содержать переводы строк")
+	}
+
+	switch {
+	case input.ClearToken:
+		settings.MattermostTokenEnc = ""
+	case strings.TrimSpace(input.Token) != "":
+		encrypted, err := s.box.Encrypt(strings.TrimSpace(input.Token))
+		if errors.Is(err, ErrSecretKeyMissing) {
+			return settingsError("в конфигурации не задан ключ шифрования (security.secret_key): токен сохранить нельзя")
+		}
+		if err != nil {
+			return err
+		}
+
+		settings.MattermostTokenEnc = encrypted
+	}
+
+	if settings.MattermostURL == "" && settings.MattermostTokenEnc != "" {
+		return settingsError("укажите URL Mattermost или удалите сохранённый токен")
+	}
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
+}
+
+// MattermostConfig returns the decrypted Mattermost settings of a company; the
+// bool is false when either the URL or the bot token is missing.
+func (s *SettingsService) MattermostConfig(
+	ctx context.Context,
+	companyID int,
+) (MattermostConfig, bool, error) {
+	settings, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return MattermostConfig{}, false, err
+	}
+
+	if !settings.MattermostDeliveryConfigured() {
+		return MattermostConfig{}, false, nil
+	}
+
+	token, err := s.box.Decrypt(settings.MattermostTokenEnc)
+	if err != nil {
+		return MattermostConfig{}, false, fmt.Errorf("decrypt mattermost token: %w", err)
+	}
+
+	return MattermostConfig{
+		BaseURL: strings.TrimRight(strings.TrimSpace(settings.MattermostURL), "/"),
+		Token:   token,
+	}, true, nil
+}
+
+// SendMattermost delivers a direct message to an employee by Mattermost
+// username.
+func (s *SettingsService) SendMattermost(
+	ctx context.Context,
+	companyID int,
+	username, message string,
+) error {
+	config, enabled, err := s.MattermostConfig(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	if !enabled {
+		return ErrMattermostNotConfigured
+	}
+
+	return s.mattermostSend(ctx, config, username, message)
+}
+
+// UpdateTelegram saves only the Telegram webhook-proxy URL and bot token of a
+// company. An empty token keeps the stored one; ClearToken removes it. When
+// the proxy URL is empty, messages go directly to api.telegram.org.
+func (s *SettingsService) UpdateTelegram(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input TelegramInput,
+) error {
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	settings := current
+	settings.CompanyID = companyID
+	settings.TelegramProxyURL = strings.TrimSpace(input.URL)
+
+	if strings.ContainsAny(settings.TelegramProxyURL, "\r\n") {
+		return settingsError("URL прокси Telegram не может содержать переводы строк")
+	}
+
+	if settings.TelegramProxyURL != "" {
+		parsed, err := url.ParseRequestURI(settings.TelegramProxyURL)
+		if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" {
+			return settingsError("URL прокси Telegram должен быть корректным HTTPS-адресом, например https://site.example/tbot/itsend.php")
+		}
+	}
+
+	settings.TelegramBotName = NormalizeTelegramBotName(input.BotName)
+	if err := ValidateTelegramBotName(settings.TelegramBotName); err != nil {
+		return settingsError("Имя бота Telegram: укажите username бота без @ (латиница, цифры и подчёркивание, например my_company_bot)")
+	}
+
+	if input.CodeTTLMinutes == 0 {
+		if current.TelegramCodeTTLMinutes != 0 {
+			settings.TelegramCodeTTLMinutes = current.TelegramCodeTTLMinutes
+		} else {
+			settings.TelegramCodeTTLMinutes = domain.DefaultCompanySettings(companyID).TelegramCodeTTLMinutes
+		}
+	} else {
+		settings.TelegramCodeTTLMinutes = input.CodeTTLMinutes
+	}
+	if settings.TelegramCodeTTLMinutes < 10 || settings.TelegramCodeTTLMinutes > 30 {
+		return settingsError("срок жизни кода регистрации Telegram: от 10 до 30 минут")
+	}
+
+	if strings.ContainsAny(input.Token, "\r\n") {
+		return settingsError("токен Telegram не может содержать переводы строк")
+	}
+
+	switch {
+	case input.ClearToken:
+		settings.TelegramTokenEnc = ""
+	case strings.TrimSpace(input.Token) != "":
+		encrypted, err := s.box.Encrypt(strings.TrimSpace(input.Token))
+		if errors.Is(err, ErrSecretKeyMissing) {
+			return settingsError("в конфигурации не задан ключ шифрования (security.secret_key): токен сохранить нельзя")
+		}
+		if err != nil {
+			return err
+		}
+
+		settings.TelegramTokenEnc = encrypted
+	}
+
+	if settings.TelegramProxyURL != "" && settings.TelegramTokenEnc == "" {
+		return settingsError("укажите токен Telegram или очистите URL прокси")
+	}
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
+}
+
+// TelegramConfig returns the decrypted Telegram settings of a company; the
+// bool is false when no bot token is saved.
+func (s *SettingsService) TelegramConfig(
+	ctx context.Context,
+	companyID int,
+) (TelegramConfig, bool, error) {
+	settings, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return TelegramConfig{}, false, err
+	}
+
+	if !settings.TelegramDeliveryConfigured() {
+		return TelegramConfig{}, false, nil
+	}
+
+	token, err := s.box.Decrypt(settings.TelegramTokenEnc)
+	if err != nil {
+		return TelegramConfig{}, false, fmt.Errorf("decrypt telegram token: %w", err)
+	}
+
+	return TelegramConfig{
+		ProxyURL: strings.TrimSpace(settings.TelegramProxyURL),
+		Token:    token,
+	}, true, nil
+}
+
+// SendTelegram delivers a Telegram message to an employee chat id.
+func (s *SettingsService) SendTelegram(
+	ctx context.Context,
+	companyID int,
+	chatID, message string,
+) error {
+	config, enabled, err := s.TelegramConfig(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	if !enabled {
+		return ErrTelegramNotConfigured
+	}
+
+	return s.telegramSend(ctx, config, chatID, message)
+}
+
+func (s *SettingsService) UpdateImportLimit(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	limit int,
+) error {
+	if limit < domain.ImportMaxNewMin || limit > domain.ImportMaxNewMax {
+		return settingsError(fmt.Sprintf(
+			"лимит новых сотрудников за один импорт: от %d до %d",
+			domain.ImportMaxNewMin, domain.ImportMaxNewMax,
+		))
+	}
+
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	current.CompanyID = companyID
+	current.ImportMaxNew = limit
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, current)
+}
+
 func validateSettings(settings domain.CompanySettings) error {
 	if err := validateBookingScales(settings); err != nil {
 		return err
@@ -270,6 +592,14 @@ func validateSettings(settings domain.CompanySettings) error {
 
 	if _, err := time.Parse("15:04", settings.DailyDigestTime); err != nil {
 		return settingsError("укажите время ежедневных рассылок в формате ЧЧ:ММ")
+	}
+
+	if settings.BirthdayAdvanceDays < 1 || settings.BirthdayAdvanceDays > 30 {
+		return settingsError("за сколько дней предупреждать о дне рождения: от 1 до 30")
+	}
+
+	if settings.VacationReminderDays < 0 || settings.VacationReminderDays > 30 {
+		return settingsError("за сколько дней напоминать об отпуске: от 0 до 30")
 	}
 
 	for _, value := range []string{

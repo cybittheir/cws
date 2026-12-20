@@ -14,13 +14,13 @@
       {{if .HolidayName}}<span class="cal-holiday">{{.HolidayName}}</span>{{end}}
       {{range .Birthdays}}<span class="cal-birthday">🎂 {{.}}</span>{{end}}
       {{range .Events}}
-      <a class="cal-pill kind-{{.Kind}}" href="{{if .Editable}}/calendar/events/{{.ID}}/edit{{else}}/calendar?view=week&date={{.DateStart}}{{end}}" title="{{.Title}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}">{{if .RepeatLabel}}↻ {{end}}{{.Title}}</a>
+      <a class="cal-pill kind-{{.Kind}}{{if .Hidden}} hidden{{end}}" id="event-{{.ID}}" href="{{if .Editable}}/calendar/events/{{.ID}}/edit{{else}}/calendar?view=week&date={{.DateStart}}{{end}}" title="{{if not .AllDay}}{{.TimeLabel}} · {{end}}{{.Title}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}">{{if .RepeatLabel}}↻ {{end}}{{if not .AllDay}}{{.TimeLabel}} {{end}}{{.Title}}</a>
       {{end}}
       {{range .Vacations}}
       <a class="cal-pill vacation status-{{.Status}}" href="/calendar?view=team&date={{.DateStart}}" title="{{.Employee}} · {{.StatusLabel}} · {{.DateStart}} — {{.DateEnd}}">🏖 {{if .Own}}Мой отпуск{{else}}{{.Employee}}{{end}}</a>
       {{end}}
       {{range .Bookings}}
-      <a class="cal-pill booking resource-{{.Resource}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{if eq .Resource "car"}}car{{else}}meeting-room{{end}}?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
+      <a class="cal-pill booking resource-{{.Resource}}" id="booking-{{.ID}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{if eq .Resource "car"}}car{{else}}meeting-room{{end}}?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
       {{end}}
     </div>
     {{end}}
@@ -66,11 +66,13 @@
           <a class="button secondary" href="/management/calendar">Настройки</a>
           {{end}}
           <a class="button secondary" href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
+          <a class="button secondary" href="/calendar/export.ics">Экспорт .ics</a>
           <a class="button" href="/calendar/events/new?date={{.Calendar.TodayDate}}">+ Событие</a>
         </div>
       </header>
 
       {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
       <div class="calendar-toolbar">
         <div class="calendar-nav">
@@ -87,6 +89,34 @@
           <a href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
         </nav>
       </div>
+
+      <details class="card calendar-import-panel">
+        <summary>Импорт из Google Календаря / Яндекс Календаря (.ics)</summary>
+        <form method="post" action="/calendar/import" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <label>Файл .ics
+            <input type="file" name="file" accept=".ics,text/calendar">
+          </label>
+
+          <label>…или вставьте содержимое файла
+            <textarea name="content" rows="4" placeholder="BEGIN:VCALENDAR ... END:VCALENDAR"></textarea>
+          </label>
+
+          <label>Куда импортировать
+            <select name="scope">
+              <option value="personal">В мой личный календарь</option>
+              {{if .Calendar.CanManage}}<option value="company">В общий календарь компании</option>{{end}}
+            </select>
+          </label>
+
+          <button class="primary" type="submit">Импортировать</button>
+          <p class="form-hint">
+            Поддерживаются события Google Календаря и Яндекс Календаря в формате iCalendar (.ics):
+            события «весь день», события со временем и годовые повторы.
+          </p>
+        </form>
+      </details>
 
       <details class="card calendar-layers-panel">
         <summary>Слои календаря</summary>
@@ -140,7 +170,7 @@
       </section>
       {{else}}
       <section class="calendar-week">
-        <div class="calendar-week-allday" aria-label="Общие слои: праздники, дни рождения и события компании">
+        <div class="calendar-week-allday" aria-label="События на весь день, праздники, дни рождения и отпуска">
           {{range .Calendar.Week.Days}}
           <div class="cal-allday-cell{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}">
             <header>
@@ -149,14 +179,14 @@
 
             {{if .HolidayName}}<div class="cal-allday-item holiday">{{.HolidayName}}</div>{{end}}
             {{range .Birthdays}}<div class="cal-allday-item birthday">🎂 {{.}}</div>{{end}}
-            {{range .SharedEvents}}
-            <div class="cal-allday-item kind-{{.Kind}}">
+            {{range .AllDayEvents}}
+            <div class="cal-allday-item kind-{{.Kind}}{{if .Hidden}} hidden{{end}}" id="event-{{.ID}}">
               {{if .Editable}}
               <a href="/calendar/events/{{.ID}}/edit">{{.Title}}</a>
               {{else}}
               <span>{{.Title}}</span>
               {{end}}
-              <small>{{.KindLabel}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
+              <small>{{if .Hidden}}Личное событие{{else}}{{.KindLabel}}{{end}}{{if .SpansDays}} · {{.DateStart}} – {{.DateEnd}}{{end}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
             </div>
             {{end}}
             {{range .Vacations}}
@@ -170,28 +200,46 @@
         </div>
 
         <div class="calendar-week-view">
+          <div class="calendar-week-axis" aria-hidden="true">
+            <div class="cal-week-axis-head"></div>
+            <div class="cal-week-axis-track" style="height:{{.Calendar.GridHeight}}px">
+              {{range .Calendar.GridHours}}<span class="cal-hour-label" style="height:60px">{{.}}</span>{{end}}
+            </div>
+          </div>
           {{range .Calendar.Week.Days}}
           <article class="cal-week-column{{if .IsWeekend}} weekend{{end}}{{if .IsHoliday}} holiday{{end}}{{if .IsWorking}} working{{end}}{{if .IsToday}} today{{end}}">
-            {{range .PersonalEvents}}
-            <div class="cal-event kind-{{.Kind}}">
-              {{if .Editable}}
-              <a href="/calendar/events/{{.ID}}/edit">{{.Title}}</a>
-              {{else}}
-              <span>{{.Title}}</span>
+            <header class="cal-week-head">
+              <a href="/calendar?view=week&date={{.Date}}">{{.Weekday}}, {{.Day}}</a>
+            </header>
+            <div class="cal-week-track" style="height:{{$.Calendar.GridHeight}}px">
+              <div class="cal-week-lines">
+                {{range $.Calendar.GridHours}}<span style="height:60px"></span>{{end}}
+              </div>
+              {{range .TimedEvents}}
+              <div class="cal-event cal-timed kind-{{.Kind}}{{if .Hidden}} hidden{{end}}"
+                   id="event-{{.ID}}"
+                   style="top:{{printf "%.4f" .Top}}%;height:{{printf "%.4f" .Height}}%;left:{{printf "%.4f" .Left}}%;width:{{printf "%.4f" .Width}}%">
+                {{if .Editable}}
+                <a href="/calendar/events/{{.ID}}/edit">{{.Title}}</a>
+                {{else}}
+                <span>{{.Title}}</span>
+                {{end}}
+                <small>{{.TimeLabel}}{{if not .Hidden}} · {{.KindLabel}}{{end}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
+              </div>
               {{end}}
-              <small>{{.KindLabel}}{{if .SpansDays}} · {{.DateStart}} – {{.DateEnd}}{{end}}{{if .RepeatLabel}} · {{.RepeatLabel}}{{end}}</small>
-            </div>
-            {{end}}
-            {{range .Bookings}}
-            <div class="cal-event booking resource-{{.Resource}}">
-              {{if .Editable}}
-              <a href="/calendar/bookings/{{.ID}}/edit">{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
-              {{else}}
-              <span>{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</span>
+              {{range .Bookings}}
+              <div class="booking-block resource-{{.Resource}}"
+                   id="booking-{{.ID}}"
+                   style="top:{{printf "%.4f" .Top}}%;height:{{printf "%.4f" .Height}}%;left:{{printf "%.4f" .Left}}%;width:{{printf "%.4f" .Width}}%">
+                {{if .Editable}}
+                <a href="/calendar/bookings/{{.ID}}/edit">{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
+                {{else}}
+                <span>{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</span>
+                {{end}}
+                <small>{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .WithCompanion}} · можно с попутчиком{{end}}</small>
+              </div>
               {{end}}
-              <small>{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .WithCompanion}} · можно с попутчиком{{end}}</small>
             </div>
-            {{end}}
           </article>
           {{end}}
         </div>

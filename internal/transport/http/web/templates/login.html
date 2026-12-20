@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/theme.js"></script>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <title>{{.Title}}</title>
 </head>
 <body class="login">
@@ -15,12 +16,12 @@
     {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
     <form method="post" action="/login">
       <label>Email
-        <input type="email" name="email" autocomplete="username" required>
+        <input type="email" name="email" autocomplete="username" value="{{.LoginEmail}}" required>
       </label>
       <label>Пароль
-        <input type="password" name="password" autocomplete="current-password" required>
+        <input type="password" name="password" autocomplete="current-password"{{if .LoginLocked}} disabled placeholder="Вход по паролю временно заблокирован"{{end}} required>
       </label>
-      <button class="primary" type="submit">Войти</button>
+      <button class="primary" type="submit"{{if .LoginLocked}} disabled{{end}}>Войти</button>
       <button class="secondary" type="submit" formaction="/login/link" formnovalidate>Войти по ссылке на почту</button>
     </form>
   </main>

@@ -38,7 +38,6 @@ func (h *Handler) importPage(
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	}
 }
 

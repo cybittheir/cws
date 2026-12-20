@@ -58,7 +58,7 @@
                  href="{{if .CanEdit}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{$.BookingResourceSlug}}?date={{.Date}}{{end}}"
                  title="{{.TimeRangeLabel}} · {{.ResourceLabel}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">
                 <span class="booking-block-time">{{.TimeRangeLabel}}</span>
-                <strong>{{if .Goal}}{{.Goal}}{{else}}Без цели{{end}}</strong>
+                <strong>{{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</strong>
                 <small>{{.BookerName}}{{if .WithCompanion}} · с попутчиком{{end}}</small>
               </a>
               {{end}}
@@ -75,7 +75,7 @@
             <tr>
               <th scope="col">Время</th>
               <th scope="col">Забронировал</th>
-              <th scope="col">Цель</th>
+              <th scope="col">{{.BookingGoalLabel}}</th>
               {{if .BookingCanCompanion}}<th scope="col">Попутчик</th>{{end}}
               <th scope="col"></th>
             </tr>

@@ -1,0 +1,383 @@
+{{template "layout_head.html" .}}
+
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <a href="/management">← Управление</a>
+      <h1>{{.Title}}</h1>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+
+      {{with .OrgSettings}}
+      <p class="hint">
+        Настройки уведомлений вашей организации:
+        <a href="/management/organizations/{{.Company.ID}}/settings">настройки организации</a>.
+      </p>
+
+      <div class="settings-grid">
+        <form class="form-card" id="mail-settings-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/mail">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="import_max_new" value="{{.Settings.ImportMaxNew}}">
+          <h2>Настройка почты</h2>
+
+          <label class="checkbox">
+            <input type="checkbox" name="smtp_enabled" value="1" {{if .Settings.SMTPEnabled}}checked{{end}}>
+            Отправлять приглашения по SMTP
+          </label>
+
+          <label>SMTP-сервер
+            <input type="text" name="smtp_host" value="{{.Settings.SMTPHost}}" placeholder="smtp.alpha.example" autocomplete="off">
+          </label>
+
+          <label>Порт
+            <input type="number" name="smtp_port" value="{{.Settings.SMTPPort}}" min="1" max="65535">
+          </label>
+
+          <label>Шифрование
+            <select name="smtp_security">
+              <option value="starttls" {{if eq .Settings.SMTPSecurity "starttls"}}selected{{end}}>STARTTLS (обычно порт 587)</option>
+              <option value="tls" {{if eq .Settings.SMTPSecurity "tls"}}selected{{end}}>TLS/SSL (обычно порт 465)</option>
+              <option value="none" {{if eq .Settings.SMTPSecurity "none"}}selected{{end}}>Без шифрования (только для разработки)</option>
+            </select>
+          </label>
+
+          <label>Имя пользователя
+            <input type="text" name="smtp_username" value="{{.Settings.SMTPUsername}}" autocomplete="off">
+          </label>
+
+          <label>Пароль
+            <input type="password" name="smtp_password" autocomplete="new-password"
+                   placeholder="{{if .Settings.SMTPPasswordSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
+          </label>
+
+          {{if .Settings.SMTPPasswordSet}}
+          <label class="checkbox">
+            <input type="checkbox" name="clear_password" value="1">
+            Удалить сохранённый пароль
+          </label>
+          {{end}}
+
+          <label>Адрес отправителя
+            <input type="email" name="smtp_from_address" value="{{.Settings.SMTPFromAddress}}" placeholder="noreply@alpha.example">
+          </label>
+
+          <label>Имя отправителя
+            <input type="text" name="smtp_from_name" value="{{.Settings.SMTPFromName}}" placeholder="Альфа Workspace">
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить почту</button>
+          </div>
+        </form>
+
+        <div class="settings-column">
+          <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mail">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <h2>Проверка почты</h2>
+
+            <label>Отправить тестовое письмо на
+              <input type="email" name="to" required>
+            </label>
+            <p class="hint">Используются сохранённые настройки: сначала сохраните форму слева.</p>
+
+            <div class="form-actions">
+              <button class="secondary" type="submit">Отправить</button>
+            </div>
+          </form>
+
+          <div class="form-card">
+            <h2>Планировщик рассылок</h2>
+
+            <label class="checkbox">
+              <input type="checkbox" name="birthday_digest_weekends" value="1"
+                     form="mail-settings-form" {{if .Settings.BirthdayDigestWeekends}}checked{{end}}>
+              Отправлять ежедневные рассылки по выходным
+            </label>
+
+            <label>Время ежедневных рассылок
+              <input type="time" name="daily_digest_time" form="mail-settings-form"
+                     value="{{.Settings.DailyDigestTime}}" required>
+            </label>
+            <p class="hint">
+              Время указывается в часовом поясе организации ({{.Company.TimeZone}}).
+              Рассылки уходят подписчикам в настройках профиля; уведомления также
+              отправляются в Mattermost и Telegram, если они настроены.
+            </p>
+
+            <label class="checkbox">
+              <input type="checkbox" name="birthday_advance_enabled" value="1"
+                     form="mail-settings-form" {{if .Settings.BirthdayAdvanceEnabled}}checked{{end}}>
+              Предупреждать о днях рождения заранее
+            </label>
+
+            <label>За сколько дней до дня рождения
+              <input type="number" name="birthday_advance_days" form="mail-settings-form"
+                     value="{{.Settings.BirthdayAdvanceDays}}" min="1" max="30" required>
+            </label>
+
+            <label>Если дней несколько
+              <select name="birthday_advance_mode" form="mail-settings-form">
+                <option value="once" {{if not .Settings.BirthdayAdvanceEveryDay}}selected{{end}}>Отправить один раз</option>
+                <option value="every_day" {{if .Settings.BirthdayAdvanceEveryDay}}selected{{end}}>Отправлять каждый день</option>
+              </select>
+            </label>
+            <p class="hint">
+              В день рождения уведомление отправляется всегда. При выборе «один раз»
+              предупреждение придёт за указанное число дней, при выборе «каждый день» —
+              ежедневно до дня рождения. Виджет «Дни рождения» в боковой панели показывает
+              дни рождения за тот же срок (или только сегодняшние, если предупреждение
+              выключено) независимо от отправки уведомлений.
+            </p>
+
+            <label>За сколько дней напоминать об отпуске
+              <input type="number" name="vacation_reminder_days" form="mail-settings-form"
+                     value="{{.Settings.VacationReminderDays}}" min="0" max="30" required>
+            </label>
+
+            <label>Если дней несколько
+              <select name="vacation_reminder_mode" form="mail-settings-form">
+                <option value="once" {{if not .Settings.VacationReminderEveryDay}}selected{{end}}>Отправить один раз</option>
+                <option value="every_day" {{if .Settings.VacationReminderEveryDay}}selected{{end}}>Отправлять каждый день</option>
+              </select>
+            </label>
+            <p class="hint">
+              Укажите 0, чтобы не напоминать об отпусках. При выборе «каждый день»
+              напоминание приходит ежедневно до начала отпуска. Виджет «Отпуска» в
+              боковой панели показывает отпуска за тот же срок; при 0 — только идущие
+              сегодня. Виджеты работают даже при отключённой рассылке уведомлений.
+            </p>
+
+            <div class="form-actions">
+              <button class="primary" type="submit" form="mail-settings-form">Сохранить расписание</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/mattermost">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Mattermost</h2>
+
+          <label>URL сервера
+            <input type="url" name="mattermost_url" value="{{.Settings.MattermostURL}}"
+                   placeholder="https://mattermost.example.com" autocomplete="off">
+          </label>
+          <p class="hint">
+            Адрес вашего сервера Mattermost с https://. Пока URL не указан, поле
+            аккаунта Mattermost в профилях сотрудников скрыто.
+          </p>
+
+          <label>Токен бота
+            <input type="password" name="mattermost_token" autocomplete="new-password"
+                   placeholder="{{if .Settings.MattermostTokenSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
+          </label>
+          <p class="hint">
+            Токен бота с правами на чтение пользователей и отправку личных сообщений.
+            Хранится в зашифрованном виде и не показывается.
+          </p>
+
+          {{if .Settings.MattermostTokenSet}}
+          <label class="checkbox">
+            <input type="checkbox" name="clear_mattermost_token" value="1">
+            Удалить сохранённый токен
+          </label>
+          {{end}}
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить Mattermost</button>
+          </div>
+        </form>
+
+        <div class="settings-column">
+          <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-mattermost">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <h2>Проверка Mattermost</h2>
+
+            <label>Отправить тестовое сообщение пользователю (никнейм)
+              <input type="text" name="username" placeholder="ivanpetrov" required autocomplete="off">
+            </label>
+            <p class="hint">Используются сохранённые настройки: сначала сохраните блок Mattermost.</p>
+
+            <div class="form-actions">
+              <button class="secondary" type="submit">Отправить</button>
+            </div>
+          </form>
+
+          <div class="form-card">
+            <h2>Как работают уведомления в Mattermost</h2>
+            <p class="hint">
+              Если указаны URL сервера и токен бота, сотрудники с заполненным
+              аккаунтом Mattermost получают уведомления о днях рождения и отпусках
+              личными сообщениями от имени бота.
+            </p>
+            <p class="hint">
+              После настройки Mattermost в профиле и карточках сотрудников появляется
+              поле аккаунта, а в справочнике — ссылки на профили Mattermost.
+            </p>
+
+            <details class="setup-guide">
+              <summary>Как добавить бота в Mattermost</summary>
+              <ol>
+                <li>Войдите в Mattermost под системным администратором и откройте <b>System Console</b> (или <code>/admin_console</code>).</li>
+                <li>Перейдите в <b>Integrations → Bot Accounts</b> и включите <b>Enable Bot Account Creation</b>, если создание ботов выключено.</li>
+                <li>Нажмите <b>Add Bot Account</b>, укажите username (например, <code>corporate-workspace</code>), отображаемое имя и описание.</li>
+                <li>Скопируйте показанный токен бота: обычно он показывается один раз. При утере или утечке создайте новый токен.</li>
+                <li>В форме слева укажите <code>https://mattermost.example.com</code> (без <code>/api/v4</code>) и токен, сохраните и проверьте отправку по никнейму сотрудника без @.</li>
+              </ol>
+              <p class="hint">
+                Сервер Mattermost должен быть доступен с машины Corporate Workspace по HTTPS
+                с доверенным сертификатом. Сотрудник указывает тот же никнейм Mattermost
+                в профиле и включает нужные рассылки в настройках.
+              </p>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/telegram">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Telegram</h2>
+
+          <label>URL webhook-прокси
+            <input type="url" name="telegram_proxy_url" value="{{.Settings.TelegramProxyURL}}"
+                   placeholder="https://site.example/tbot/itsend.php" autocomplete="off">
+          </label>
+          <p class="hint">
+            Полный HTTPS-адрес обработчика прокси, например https://site.example/tbot/itsend.php.
+            Если оставить пустым, сообщения отправляются напрямую в api.telegram.org.
+          </p>
+
+          <label>Токен бота
+            <input type="password" name="telegram_token" autocomplete="new-password"
+                   placeholder="{{if .Settings.TelegramTokenSet}}сохранён; оставьте пустым, чтобы не менять{{end}}">
+          </label>
+          <p class="hint">
+            Токен бота Telegram. При работе через прокси передаётся параметром tc.
+            Хранится в зашифрованном виде и не показывается.
+          </p>
+
+          {{if .Settings.TelegramTokenSet}}
+          <label class="checkbox">
+            <input type="checkbox" name="clear_telegram_token" value="1">
+            Удалить сохранённый токен
+          </label>
+          {{end}}
+
+          <label>Имя бота
+            <input type="text" name="telegram_bot_name" value="{{.Settings.TelegramBotName}}"
+                   placeholder="my_company_bot" maxlength="64" autocomplete="off">
+          </label>
+          <p class="hint">
+            Username бота в Telegram без @, например my_company_bot. Используется для
+            ссылки регистрации https://t.me/&lt;имя&gt;?start=&lt;код&gt;.
+          </p>
+
+          <label>Срок жизни кода регистрации, минут (от 10 до 30)
+            <input type="number" name="telegram_code_ttl_minutes"
+                   value="{{.Settings.TelegramCodeTTLMinutes}}" min="10" max="30" required>
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить Telegram</button>
+          </div>
+        </form>
+
+        <div class="settings-column">
+          <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/test-telegram">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <h2>Проверка Telegram</h2>
+
+            <label>Отправить тестовое сообщение в chat ID
+              <input type="text" name="chat_id" placeholder="123456789" inputmode="numeric" required autocomplete="off">
+            </label>
+            <p class="hint">Используются сохранённые настройки: сначала сохраните блок Telegram.</p>
+
+            <div class="form-actions">
+              <button class="secondary" type="submit">Отправить</button>
+            </div>
+          </form>
+
+          <div class="form-card">
+            <h2>Как работают уведомления в Telegram</h2>
+            <p class="hint">
+              Сотрудники подключают бота в разделе «Настройки»: получают ссылку с кодом
+              регистрации, отправляют код боту, после чего в настройках появляется
+              подключённый бот уведомлений. Если сайт работает только на отправку и
+              входящий webhook недоступен, сотрудник может сохранить chat ID личного
+              чата вручную — после сохранения chat ID не показывается, его можно
+              изменить или отключиться от бота, сняв соответствующий чекбокс.
+              После подключения сотрудники с подпиской на слой и выбранным способом
+              доставки Telegram получают дайджесты дней рождения и отпусков личными
+              сообщениями.
+            </p>
+            <p class="hint">
+              Если указан URL webhook-прокси, приложение отправляет запрос POST с JSON
+              chat_id и text в этот адрес, передавая токен в параметре tc. Без URL
+              сообщения отправляются напрямую в Telegram Bot API.
+            </p>
+            <p class="hint">
+              Webhook для входящих сообщений бота:
+              <code>{{if .PublicURL}}{{.PublicURL}}{{end}}/integrations/telegram/webhook</code>.
+              Укажите его в настройках Telegram-бота или в PHP-прокси, чтобы код регистрации
+              с сайта доходил до сервера.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {{$selectedTemplate := .NotificationTemplate.Kind}}
+      <div class="settings-grid" id="notification-templates">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/templates">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="template" value="{{.NotificationTemplate.Kind}}">
+          <h2>Шаблон уведомления</h2>
+
+          <label>Шаблон
+            <select onchange="window.location.href='?template='+encodeURIComponent(this.value)+'#notification-templates'">
+              {{range .NotificationTemplateOptions}}
+              <option value="{{.Kind}}" {{if eq .Kind $selectedTemplate}}selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </select>
+          </label>
+          <p class="hint">{{.NotificationTemplateInfo.Description}}</p>
+
+          <label>Тема письма
+            <input type="text" name="subject" value="{{.NotificationTemplate.Subject}}" maxlength="200" required>
+          </label>
+
+          <label>Текст уведомления
+            <textarea name="body" rows="12" maxlength="10000" required>{{.NotificationTemplate.Body}}</textarea>
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить шаблон</button>
+          </div>
+        </form>
+
+        <div class="form-card">
+          <h2>Переменные шаблона «{{.NotificationTemplateInfo.Label}}»</h2>
+          <p class="hint">Переменные подставляются отдельно для каждого получателя.</p>
+          <ul class="template-variables">
+            {{range .NotificationTemplateInfo.Variables}}
+            <li><code>{{.Token}}</code> — {{.Description}}</li>
+            {{end}}
+          </ul>
+          <p class="hint">
+            Например, «Добрый день, %NAME%!» превратится в «Добрый день, Николай!»,
+            а «%FULLNAME%, довожу до вашего сведения...» — в
+            «Николай Смирнов, довожу до вашего сведения...».
+          </p>
+        </div>
+      </div>
+      {{end}}
+    </main>
+  </div>
+  {{template "footer.html" .}}
+  </div>
+</body>
+</html>

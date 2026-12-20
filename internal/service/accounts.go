@@ -320,8 +320,8 @@ func validateAccountUsername(value string, mattermost bool) error {
 	}
 
 	if mattermost {
-		// Mattermost username validation will also depend on
-		// integrations.mattermost_base_url being configured.
+		// Whether the organization has Mattermost configured is checked by
+		// HTTP handlers using the organization settings.
 	}
 
 	return nil

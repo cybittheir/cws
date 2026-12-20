@@ -98,6 +98,72 @@ func TestMailingSendsFromCompanyWithAuthorReplyTo(t *testing.T) {
 	}
 }
 
+func TestMailingPersonalizesNameVariables(t *testing.T) {
+	store := &fakeMailingStore{entries: []domain.DirectoryEntry{
+		{
+			User: domain.User{
+				ID: 2, Email: "nick@alpha.example", FirstName: "Николай", LastName: "Смирнов",
+			},
+			Employee: domain.Employee{ID: 2},
+		},
+		{
+			User: domain.User{
+				ID: 3, Email: "olga@alpha.example", FirstName: "Ольга",
+				LastName: "Кузнецова", MiddleName: "Петровна",
+			},
+			Employee: domain.Employee{ID: 3},
+		},
+	}}
+
+	var messages []mailer.Message
+	svc := &MailingService{
+		store: store,
+		send: func(_ context.Context, _ int, message mailer.Message) error {
+			messages = append(messages, message)
+			return nil
+		},
+	}
+
+	actor := domain.User{ID: 1, Name: "Анна Петрова", Email: "admin@alpha.example"}
+	report, err := svc.SendToEmployees(
+		context.Background(),
+		actor,
+		1,
+		[]int{2, 3},
+		"Для %NAME%: %FULLNAME%",
+		"Добрый день, %NAME%!\n\n%FULLNAME%, довожу до вашего сведения...",
+	)
+	if err != nil {
+		t.Fatalf("SendToEmployees() = %v", err)
+	}
+	if report.Sent != 2 {
+		t.Fatalf("report = %+v, want sent 2", report)
+	}
+	if len(messages) != 2 {
+		t.Fatalf("messages = %d, want 2", len(messages))
+	}
+
+	if messages[0].Subject != "Для Николай: Николай Смирнов" {
+		t.Errorf("first subject = %q", messages[0].Subject)
+	}
+	if !strings.Contains(messages[0].Text, "Добрый день, Николай!") ||
+		!strings.Contains(messages[0].Text, "Николай Смирнов, довожу до вашего сведения...") ||
+		strings.Contains(messages[0].Text, "%NAME%") || strings.Contains(messages[0].Text, "%FULLNAME%") {
+		t.Errorf("first text = %q", messages[0].Text)
+	}
+	if !strings.Contains(messages[0].HTML, "Николай Смирнов, довожу до вашего сведения...") {
+		t.Errorf("first html = %q", messages[0].HTML)
+	}
+
+	if messages[1].Subject != "Для Ольга: Ольга Петровна Кузнецова" {
+		t.Errorf("second subject = %q", messages[1].Subject)
+	}
+	if !strings.Contains(messages[1].Text, "Добрый день, Ольга!") ||
+		!strings.Contains(messages[1].Text, "Ольга Петровна Кузнецова, довожу до вашего сведения...") {
+		t.Errorf("second text = %q", messages[1].Text)
+	}
+}
+
 func TestMailingRejectsEmptyAndUnknownRecipients(t *testing.T) {
 	store := &fakeMailingStore{entries: []domain.DirectoryEntry{
 		{User: domain.User{ID: 2, Email: "ivan@alpha.example"}, Employee: domain.Employee{ID: 2}},

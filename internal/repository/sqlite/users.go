@@ -53,11 +53,16 @@ SELECT
 	mobile_phone,
 	personal_email,
 	telegram_username,
+	telegram_chat_id,
 	coalesce(birthday, '') AS birthday,
 	show_birthday,
 	calendar_digest_birthdays,
 	calendar_digest_holidays,
 	calendar_digest_vacations,
+	calendar_digest_email,
+	calendar_digest_telegram,
+	calendar_digest_mattermost,
+	telegram_registered_at,
 	calendar_hidden_layers
 FROM users
 WHERE id = ? AND status = 'active'
@@ -74,11 +79,16 @@ WHERE id = ? AND status = 'active'
 		&user.MobilePhone,
 		&user.PersonalEmail,
 		&user.TelegramUsername,
+		&user.TelegramChatID,
 		&user.Birthday,
 		&user.ShowBirthday,
 		&user.CalendarDigestBirthdays,
 		&user.CalendarDigestHolidays,
 		&user.CalendarDigestVacations,
+		&user.CalendarDigestEmail,
+		&user.CalendarDigestTelegram,
+		&user.CalendarDigestMattermost,
+		&user.TelegramRegisteredAt,
 		&user.CalendarHiddenLayers,
 	)
 	if err != nil {
@@ -304,14 +314,19 @@ func (s *Store) UpdateUserSettings(
 	userID int,
 	theme string,
 	digestBirthdays, digestHolidays, digestVacations bool,
+	digestEmail, digestTelegram, digestMattermost bool,
 ) error {
 	_, err := s.db.ExecContext(ctx, `
 UPDATE users SET theme = ?,
 	calendar_digest_birthdays = ?,
 	calendar_digest_holidays = ?,
-	calendar_digest_vacations = ?
+	calendar_digest_vacations = ?,
+	calendar_digest_email = ?,
+	calendar_digest_telegram = ?,
+	calendar_digest_mattermost = ?
 WHERE id = ?
-`, theme, digestBirthdays, digestHolidays, digestVacations, userID)
+`, theme, digestBirthdays, digestHolidays, digestVacations,
+		digestEmail, digestTelegram, digestMattermost, userID)
 
 	return err
 }

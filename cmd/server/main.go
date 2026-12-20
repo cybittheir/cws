@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -12,7 +13,10 @@ import (
 
 	"corporate-workspace/internal/app"
 	"corporate-workspace/internal/config"
+	"corporate-workspace/internal/version"
 )
+
+const programCopyright = "Copyright c 2026"
 
 func main() {
 	p := flag.String("config", "config/config.json", "path to JSON configuration")
@@ -20,7 +24,12 @@ func main() {
 	superCreate := flag.String("superadmin-create", "", "create super administrator with the given username, then exit")
 	superSetPassword := flag.String("superadmin-set-password", "", "change super administrator password, then exit")
 	passwordStdin := flag.Bool("password-stdin", false, "read super administrator password from stdin")
+	showVersion := flag.Bool("version", false, "show version information and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Printf("%s\n%s\n", version.String(), programCopyright)
+		return
+	}
 	cfg, created, err := config.LoadOrCreate(*p)
 	if err != nil {
 		log.Fatal(err)
@@ -64,7 +73,7 @@ func main() {
 	}
 	defer a.Close()
 	go func() {
-		logger.Printf("starting %s", cfg.App.Name)
+		logger.Printf("starting %s %s", cfg.App.Name, version.Short())
 		if err := a.ListenAndServe(); err != nil && err.Error() != "http: Server closed" {
 			logger.Fatal(err)
 		}

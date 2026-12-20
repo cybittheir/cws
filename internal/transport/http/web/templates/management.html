@@ -4,13 +4,15 @@
   <div class="app-body">
     {{template "sidebar.html" .}}
     <main>
-            <header>
+      <header>
         <div>
           <p>АДМИНИСТРИРОВАНИЕ</p>
           <h1>{{.Title}}</h1>
         </div>
-       
       </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
 
       <div class="management-grid">
         {{if .CanManageOrganization}}
@@ -30,7 +32,7 @@
         </section>
         {{end}}
 
-                {{if .CanManageDepartments}}
+        {{if .CanManageDepartments}}
         <section class="management-card">
           <h2>Подразделения</h2>
           <p>Стройте структуру компании: создавайте подразделения, вкладывайте их друг в друга и меняйте порядок.</p>
@@ -50,6 +52,18 @@
         </section>
         {{end}}
 
+        {{if .CanManageAccounts}}
+        <section class="management-card">
+          <h2>Доступы</h2>
+          <p>Создавайте учётные записи, связывайте существующих пользователей, управляйте ролями и сбросом паролей.</p>
+          <div class="management-actions">
+            <a class="button" href="/accounts">Учётные записи</a>
+            <a class="button secondary" href="/accounts/new">Создать сотрудника</a>
+            <a class="button secondary" href="/accounts/link">Связать пользователя</a>
+          </div>
+        </section>
+        {{end}}
+
         {{if .CanManageServices}}
         <section class="management-card">
           <h2>Сервисы</h2>
@@ -59,16 +73,6 @@
           </div>
         </section>
         {{end}}
-
-        {{if .CanManageAccounts}}
-<section class="management-card">
-  <h2>Обходной лист</h2>
-  <p>Создавайте шаблоны обходного листа и выбирайте должности обязательных подписантов.</p>
-  <div class="management-actions">
-    <a class="button" href="/management/offboarding-templates">Шаблоны обходного листа</a>
-  </div>
-</section>
-{{end}}
 
         {{if .CanManageCalendar}}
         <section class="management-card">
@@ -90,22 +94,22 @@
         </section>
         {{end}}
 
+        {{if .CanManageOrganization}}
         <section class="management-card">
-          <h2>Сотрудники</h2>
-          <p>Просматривайте сотрудников компании и работайте со справочником.</p>
+          <h2>Уведомления</h2>
+          <p>Почта, Telegram, Mattermost, расписание рассылок и шаблоны уведомлений.</p>
           <div class="management-actions">
-            <a class="button" href="/directory">Справочник</a>
+            <a class="button" href="/management/notifications">Уведомления</a>
           </div>
         </section>
+        {{end}}
 
         {{if .CanManageAccounts}}
         <section class="management-card">
-          <h2>Доступы</h2>
-          <p>Создавайте учётные записи, связывайте существующих пользователей, управляйте ролями и сбросом паролей.</p>
+          <h2>Обходной лист</h2>
+          <p>Создавайте шаблоны обходного листа и выбирайте должности обязательных подписантов.</p>
           <div class="management-actions">
-            <a class="button" href="/accounts">Учётные записи</a>
-            <a class="button secondary" href="/accounts/new">Создать сотрудника</a>
-            <a class="button secondary" href="/accounts/link">Связать пользователя</a>
+            <a class="button" href="/management/offboarding-templates">Шаблоны обходного листа</a>
           </div>
         </section>
         {{end}}

@@ -27,6 +27,28 @@
           </label>
         </div>
 
+        <input type="hidden" name="all_day_form" value="1">
+        <div class="calendar-checkboxes">
+          <label>
+            <input type="checkbox" name="all_day" value="1" {{if .CalendarEvent.AllDay}}checked{{end}}>
+            Весь день
+          </label>
+        </div>
+        <p class="form-hint">
+          Чтобы задать время, снимите «Весь день» и укажите начало и окончание в пределах одного дня.
+          События со временем показываются в сетке часов на неделе.
+        </p>
+
+        <div class="calendar-form-dates">
+          <label>Время начала
+            <input type="time" name="start_time" value="{{.CalendarEvent.StartTime}}">
+          </label>
+
+          <label>Время окончания
+            <input type="time" name="end_time" value="{{.CalendarEvent.EndTime}}">
+          </label>
+        </div>
+
         <label>Тип
           <select name="kind">
             {{range .CalendarKindOptions}}
@@ -92,6 +114,22 @@
               <option value="30" {{if eq $.CalendarEvent.RemindDaysBefore 30}}selected{{end}}>За 30 дней</option>
             </select>
           </label>
+        </details>
+
+        <details class="calendar-recurrence">
+          <summary>Приватность личного события</summary>
+
+          <div class="calendar-checkboxes">
+            <label>
+              <input type="checkbox" name="hide_details" value="1" {{if .CalendarEvent.HideDetails}}checked{{end}}>
+              Скрывать содержание от коллег
+            </label>
+          </div>
+          <p class="form-hint">
+            Для личного события: название и описание увидите только вы, а коллеги
+            увидят в календаре только занятое время («Занято»). Без этой галочки
+            коллеги видят событие вместе с названием.
+          </p>
         </details>
 
         <label>Описание

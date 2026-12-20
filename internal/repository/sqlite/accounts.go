@@ -585,8 +585,8 @@ WHERE company_id = ? AND user_id = ?
 
 	result, err := tx.ExecContext(ctx, `
 UPDATE users
-SET password_hash = ?
-WHERE id = ? AND status = 'active'
+SET password_hash = ?, status = 'active'
+WHERE id = ? AND status IN ('active', 'invited')
 `, passwordHash, userID)
 	if err != nil {
 		return err

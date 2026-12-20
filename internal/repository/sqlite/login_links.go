@@ -25,12 +25,14 @@ func (s *Store) LoginTarget(
 	var membership string
 
 	err := s.db.QueryRowContext(ctx, `
-SELECT u.id, u.email, u.full_name, u.status, m.status
+SELECT u.id, u.email, u.full_name, u.status, m.status,
+       coalesce(u.first_name, ''), coalesce(u.last_name, ''), coalesce(u.middle_name, '')
 FROM users AS u
 JOIN company_memberships AS m ON m.user_id = u.id
 WHERE lower(u.email) = lower(?) AND m.company_id = ?
 `, strings.TrimSpace(email), companyID).Scan(
 		&target.UserID, &target.Email, &target.FullName, &target.UserStatus, &membership,
+		&target.FirstName, &target.LastName, &target.MiddleName,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return repository.LoginTarget{}, repository.ErrLoginTargetNotFound

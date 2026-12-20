@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseBookingMinutes(t *testing.T) {
 	valid := map[string]int{
@@ -71,7 +74,7 @@ func TestBookingScaleValidationRange(t *testing.T) {
 	if got := custom.DefaultEnd("11:30"); got != "12:00" {
 		t.Errorf("custom DefaultEnd(11:30) = %q, want 12:00", got)
 	}
-	if custom.ValidStart(9*60+10) {
+	if custom.ValidStart(9*60 + 10) {
 		t.Error("start outside the step grid must be rejected")
 	}
 
@@ -100,8 +103,23 @@ func TestValidateCalendarBookingInput(t *testing.T) {
 
 	withoutGoal := valid
 	withoutGoal.Goal = ""
-	if err := ValidateCalendarBookingInput(withoutGoal); err != nil {
-		t.Fatalf("optional goal must allow an empty value: %v", err)
+	if err := ValidateCalendarBookingInput(withoutGoal); err == nil {
+		t.Fatal("empty goal must be rejected")
+	}
+
+	for _, goal := range []string{"", "   ", "Аэ", "ab", "12 34", "Оф ис"} {
+		input := valid
+		input.Goal = goal
+		if err := ValidateCalendarBookingInput(input); err == nil {
+			t.Errorf("goal %q without a word of 3+ letters accepted", goal)
+		}
+	}
+	for _, goal := range []string{"Офис", "Встреча с клиентом", "  Аэропорт  ", "A12BCDE"} {
+		input := valid
+		input.Goal = goal
+		if err := ValidateCalendarBookingInput(input); err != nil {
+			t.Errorf("valid goal %q rejected: %v", goal, err)
+		}
 	}
 
 	meeting := CalendarBookingInput{
@@ -109,6 +127,7 @@ func TestValidateCalendarBookingInput(t *testing.T) {
 		Date:      "2026-12-20",
 		StartTime: "09:00",
 		EndTime:   "10:00",
+		Goal:      "Встреча с клиентом",
 	}
 	if err := ValidateCalendarBookingInput(meeting); err != nil {
 		t.Fatalf("meeting room without companion rejected: %v", err)
@@ -120,14 +139,16 @@ func TestValidateCalendarBookingInput(t *testing.T) {
 	}
 
 	invalid := map[string]func(*CalendarBookingInput){
-		"bad resource":      func(in *CalendarBookingInput) { in.Resource = "helicopter" },
-		"bad date":          func(in *CalendarBookingInput) { in.Date = "20.12.2026" },
-		"bad start":         func(in *CalendarBookingInput) { in.StartTime = "25:00" },
-		"bad end":           func(in *CalendarBookingInput) { in.EndTime = "9:00" },
-		"end before start":  func(in *CalendarBookingInput) { in.StartTime = "10:00"; in.EndTime = "09:00" },
-		"outside scale":     func(in *CalendarBookingInput) { in.StartTime = "07:30"; in.EndTime = "09:00" },
-		"off scale step":    func(in *CalendarBookingInput) { in.StartTime = "09:15"; in.EndTime = "10:00" },
-		"goal longer than":  func(in *CalendarBookingInput) { in.Goal = string(make([]rune, BookingMaxGoalLength+1)) },
+		"bad resource":     func(in *CalendarBookingInput) { in.Resource = "helicopter" },
+		"bad date":         func(in *CalendarBookingInput) { in.Date = "20.12.2026" },
+		"bad start":        func(in *CalendarBookingInput) { in.StartTime = "25:00" },
+		"bad end":          func(in *CalendarBookingInput) { in.EndTime = "9:00" },
+		"end before start": func(in *CalendarBookingInput) { in.StartTime = "10:00"; in.EndTime = "09:00" },
+		"outside scale":    func(in *CalendarBookingInput) { in.StartTime = "07:30"; in.EndTime = "09:00" },
+		"off scale step":   func(in *CalendarBookingInput) { in.StartTime = "09:15"; in.EndTime = "10:00" },
+		"goal longer than": func(in *CalendarBookingInput) { in.Goal = strings.Repeat("а", BookingMaxGoalLength+1) },
+		"empty goal":       func(in *CalendarBookingInput) { in.Goal = "" },
+		"short goal words": func(in *CalendarBookingInput) { in.Goal = "на 5" },
 	}
 	for name, mutate := range invalid {
 		input := valid

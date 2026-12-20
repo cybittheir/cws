@@ -25,6 +25,9 @@ type Invitation struct {
 	CompanyID   int
 	Email       string
 	FullName    string
+	FirstName   string
+	LastName    string
+	MiddleName  string
 	CompanyName string
 	Link        string
 	TimeZone    string
@@ -200,6 +203,9 @@ func (s *InvitationService) Deliver(
 		CompanyID:   account.CompanyID,
 		Email:       account.Email,
 		FullName:    account.FullName,
+		FirstName:   account.FirstName,
+		LastName:    account.LastName,
+		MiddleName:  account.MiddleName,
 		CompanyName: company.Name,
 		Link:        baseURL + "/invite/" + token,
 		ExpiresAt:   expiresAt,

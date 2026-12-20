@@ -8,6 +8,7 @@ import (
 	"corporate-workspace/internal/repository"
 	sqlstore "corporate-workspace/internal/repository/sqlite"
 	"corporate-workspace/internal/service"
+	"corporate-workspace/internal/version"
 	"crypto/subtle"
 	"database/sql"
 	"embed"
@@ -45,11 +46,16 @@ type Handler struct {
 	linkLimiter          *rateLimiter
 	offboardingTemplates *service.OffboardingTemplateService
 	vacations            *service.VacationService
+	now                  func() time.Time
 }
 
 type Page struct {
 	Title                           string
 	ActivePage                      string
+	Version                         string
+	HasCustomFavicon                bool
+	Telegram                        *TelegramConnectView
+	Channels                        *NotificationChannelsView
 	User                            domain.User
 	ActiveCompanyID                 int
 	Employees                       []domain.DirectoryEntry
@@ -132,6 +138,8 @@ type Page struct {
 	InviteName                      string
 	InviteEmail                     string
 	LinkLogin                       bool
+	LoginLocked                     bool
+	LoginEmail                      string
 	OffboardingPositionOptions      []OffboardingPositionOption
 	OffboardingTemplates            []domain.OffboardingTemplate
 	OffboardingTemplate             domain.OffboardingTemplate
@@ -148,6 +156,7 @@ type Page struct {
 	CalendarPrevYear                int
 	CalendarNextYear                int
 	CalendarDayKinds                []CalendarKindOption
+	CalendarTransfersAvailable      bool
 	CalendarEvent                   *domain.CalendarEvent
 	CalendarKindOptions             []CalendarKindOption
 	CalendarRecurrenceOptions       []CalendarKindOption
@@ -166,6 +175,7 @@ type Page struct {
 	BookingResource                 string
 	BookingResourceSlug             string
 	BookingResourceLabel            string
+	BookingGoalLabel                string
 	BookingCanCompanion             bool
 	BookingScale                    domain.BookingScale
 	BookingScaleHint                string
@@ -275,6 +285,7 @@ func NewHandler(
 		linkLimiter:          newRateLimiter(5, 10*time.Minute),
 		offboardingTemplates: offboardingTemplates,
 		vacations:            service.NewVacationService(s),
+		now:                  time.Now,
 	}
 
 	mux := http.NewServeMux()
@@ -323,10 +334,24 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/remove", h.authManagement(h.csrf(h.organizationAdminRemove)))
 	mux.HandleFunc("POST /management/organizations/{id}/admins/{userID}/reset-password", h.authManagement(h.csrf(h.organizationAdminResetPassword)))
 	mux.HandleFunc("GET /management/organizations/{id}/settings", h.authManagement(h.organizationSettings))
+	mux.HandleFunc("GET /management/notifications", h.authManagement(h.notificationsSettings))
+	mux.HandleFunc("GET /management/organizations/{id}/notifications", h.authManagement(h.organizationNotifications))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/host", h.authManagement(h.csrf(h.organizationHostSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/mail", h.authManagement(h.csrf(h.organizationMailSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/import-limit", h.authManagement(h.csrf(h.organizationImportLimitSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/favicon", h.authManagement(h.csrf(limitBody(maxFaviconBytes+1<<20, h.faviconUpload))))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/favicon/delete", h.authManagement(h.csrf(h.faviconDelete)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/mattermost", h.authManagement(h.csrf(h.organizationMattermostSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/telegram", h.authManagement(h.csrf(h.organizationTelegramSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/templates", h.authManagement(h.csrf(h.organizationNotificationTemplateSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/links", h.authManagement(h.csrf(h.organizationLinkCreate)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/links/{linkID}/update", h.authManagement(h.csrf(h.organizationLinkUpdate)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/links/{linkID}/delete", h.authManagement(h.csrf(h.organizationLinkDelete)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/bookings", h.authManagement(h.csrf(h.organizationBookingSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/login", h.authManagement(h.csrf(h.organizationLoginPolicySave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/test-telegram", h.authManagement(h.csrf(h.organizationTelegramTest)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mattermost", h.authManagement(h.csrf(h.organizationMattermostTest)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/phonebook", h.authManagement(h.csrf(h.organizationPhonebook)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/logo", h.authManagement(h.csrf(limitBody(maxCompanyLogoBytes+1<<20, h.organizationLogoUpload))))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/logo/delete", h.authManagement(h.csrf(h.organizationLogoDelete)))
@@ -394,6 +419,8 @@ func NewHandler(
 	mux.HandleFunc("GET /calendar/events/{id}/edit", h.auth(h.calendarEventEdit))
 	mux.HandleFunc("POST /calendar/events/{id}/edit", h.auth(h.csrf(h.calendarEventUpdate)))
 	mux.HandleFunc("POST /calendar/events/{id}/delete", h.auth(h.csrf(h.calendarEventDelete)))
+	mux.HandleFunc("GET /calendar/export.ics", h.auth(h.calendarExportICS))
+	mux.HandleFunc("POST /calendar/import", h.auth(limitBody(importUploadLimit, h.csrf(h.calendarImport))))
 	mux.HandleFunc("GET /calendar/bookings", h.auth(h.calendarBookingsIndex))
 	mux.HandleFunc("GET /calendar/bookings/{resource}", h.auth(h.calendarBookingsPage))
 	mux.HandleFunc("GET /calendar/bookings/{resource}/new", h.auth(h.calendarBookingNew))
@@ -448,6 +475,8 @@ func NewHandler(
 	mux.HandleFunc("GET /accounts/import/report/{id}/csv", h.auth(h.accountImportReportCSV))
 
 	mux.HandleFunc("GET /healthz", h.health)
+	mux.HandleFunc("GET /favicon.ico", h.favicon)
+	mux.HandleFunc("POST /integrations/telegram/webhook", limitBody(maxTelegramWebhookBytes+1, h.telegramWebhook))
 	mux.HandleFunc("GET /management", h.auth(h.management))
 
 	mux.HandleFunc("GET /api/users/search", h.auth(h.userSearch))
@@ -469,7 +498,7 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"status":  "ok",
-		"version": h.cfg.App.Version,
+		"version": version.Short(),
 	})
 }
 
@@ -480,14 +509,60 @@ func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.FormValue("email"))
 	password := r.FormValue("password")
+	ctx := r.Context()
+	now := h.loginTime()
+	companyID, onCompanyHost := companyHostID(r)
 
-	u, err := h.store.Authenticate(r.Context(), email, password)
+	if onCompanyHost {
+		status, err := h.store.PasswordLoginStatus(ctx, companyID, email, now)
+		if err != nil {
+			h.logger.Printf("load password login status: %v", err)
+			http.Error(w, "session error", http.StatusInternalServerError)
+			return
+		}
+		if status.Locked(now) {
+			h.renderLoginLocked(w, r, email, status.LockedUntil, now)
+			return
+		}
+	}
+
+	u, err := h.store.Authenticate(ctx, email, password)
 	if err != nil {
+		if onCompanyHost {
+			policy, policyErr := h.store.LoginPolicy(ctx, companyID)
+			if policyErr != nil {
+				h.logger.Printf("load login policy: %v", policyErr)
+			} else {
+				policy = policy.Normalize()
+				status, registerErr := h.store.RegisterPasswordLoginFailure(
+					ctx,
+					companyID,
+					email,
+					policy.MaxFailedAttempts,
+					time.Duration(policy.LockoutMinutes)*time.Minute,
+					now,
+				)
+				if registerErr != nil {
+					h.logger.Printf("register password login failure: %v", registerErr)
+				} else if status.Locked(now) {
+					h.renderLoginLocked(w, r, email, status.LockedUntil, now)
+					return
+				}
+			}
+		}
+
 		h.render(w, r, http.StatusUnauthorized, "login.html", Page{
-			Title: "Вход",
-			Error: "Неверный email или пароль.",
+			Title:      "Вход",
+			Error:      "Неверный email или пароль.",
+			LoginEmail: email,
 		})
 		return
+	}
+
+	if onCompanyHost {
+		if err := h.store.ClearPasswordLoginFailures(ctx, companyID, u.ID); err != nil {
+			h.logger.Printf("clear password login failures: %v", err)
+		}
 	}
 
 	activeCompanyID := 0
@@ -497,8 +572,9 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	if activeCompanyID == 0 {
 		h.render(w, r, http.StatusUnauthorized, "login.html", Page{
-			Title: "Вход",
-			Error: "Неверный email или пароль.",
+			Title:      "Вход",
+			Error:      "Неверный email или пароль.",
+			LoginEmail: email,
 		})
 		return
 	}
@@ -750,8 +826,6 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		Found:                   found,
 		Notice:                  notice,
 		Error:                   message,
-		MattermostEnabled:       h.cfg.MattermostEnabled(),
-		MattermostBaseURL:       strings.TrimRight(h.cfg.Integrations.MattermostBaseURL, "/"),
 		DirectoryPage:           page,
 		DirectoryPageSize:       pageSize,
 		DirectoryPageSizes:      directoryPageSizes,
@@ -962,7 +1036,6 @@ func (h *Handler) profile(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -997,7 +1070,6 @@ func (h *Handler) profileTemplate(
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
 		CanManageAccounts: h.canManageAccounts(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1037,7 +1109,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		Version:            version,
 	}
 
-	if !h.cfg.MattermostEnabled() && update.MattermostUsername != "" {
+	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && update.MattermostUsername != "" {
 		h.profileTemplate(
 			w, r,
 			"profile_edit.html",
@@ -1192,7 +1264,17 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.render(w, r, http.StatusOK, "management.html", Page{
+	h.renderManagement(w, r, session, http.StatusOK, "", "")
+}
+
+func (h *Handler) renderManagement(
+	w http.ResponseWriter,
+	r *http.Request,
+	session domain.SessionContext,
+	status int,
+	message, notice string,
+) {
+	h.render(w, r, status, "management.html", Page{
 		Title:                 msgManagementTitle,
 		ActivePage:            "management",
 		User:                  session.User,
@@ -1206,7 +1288,8 @@ func (h *Handler) management(w http.ResponseWriter, r *http.Request) {
 		CanManageServices:     h.canManageServices(session),
 		IsSystemAdmin:         session.IsSystemAdmin,
 		VacationCanManage:     h.canManageVacations(session),
-		MattermostEnabled:     h.cfg.MattermostEnabled(),
+		Error:                 message,
+		Notice:                notice,
 	})
 }
 
@@ -1240,7 +1323,6 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1274,7 +1356,6 @@ func (h *Handler) accountLinkNew(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1292,7 +1373,7 @@ func (h *Handler) accountLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && input.MattermostUsername != "" {
 		h.accountFormError(
 			w, r, session, nil,
 			msgMattermostDisabled,
@@ -1405,7 +1486,6 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1423,7 +1503,7 @@ func (h *Handler) accountCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && input.MattermostUsername != "" {
 		h.accountFormError(
 			w, r, session, nil,
 			msgMattermostDisabled,
@@ -1487,7 +1567,7 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.cfg.MattermostEnabled() && input.MattermostUsername != "" {
+	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && input.MattermostUsername != "" {
 		h.accountFormError(
 			w, r, session, &targetUserID,
 			msgMattermostDisabled,
@@ -1764,7 +1844,6 @@ func (h *Handler) accountFormError(
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -1812,6 +1891,8 @@ func (h *Handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 // permissions, CSRF token, the "signed in by link" note and the widgets.
 // Pages outside a user session (login, super admin) are left untouched.
 func (h *Handler) fillChrome(r *http.Request, p *Page) {
+	p.Version = version.Current().Full
+
 	session, ok := r.Context().Value(userKey{}).(domain.SessionContext)
 	if !ok {
 		return
@@ -1819,6 +1900,9 @@ func (h *Handler) fillChrome(r *http.Request, p *Page) {
 
 	if p.User.ID == 0 {
 		p.User = session.User
+		p.ActiveCompanyID = session.ActiveCompanyID
+	}
+	if p.ActiveCompanyID == 0 {
 		p.ActiveCompanyID = session.ActiveCompanyID
 	}
 
@@ -1842,6 +1926,12 @@ func (h *Handler) fillChrome(r *http.Request, p *Page) {
 	p.CanManageAccounts = p.CanManageAccounts || h.canManageAccounts(session)
 	p.CanManageCalendar = p.CanManageCalendar || h.canManageCalendar(session)
 	p.Widgets = h.sidebarWidgets(r.Context(), session)
+
+	// Mattermost is configured per organization: the nickname field and links
+	// appear only when the current organization has its own server URL.
+	mattermost := h.companyMattermostSettings(r.Context(), p.ActiveCompanyID)
+	p.MattermostEnabled = mattermost.MattermostEnabled()
+	p.MattermostBaseURL = strings.TrimRight(strings.TrimSpace(mattermost.MattermostURL), "/")
 
 	// The service catalog is the only entry point to service accounts for a
 	// responsible employee, who usually has no access to management pages.
@@ -1920,6 +2010,31 @@ func validateExternalURL(raw string, telegram bool) error {
 
 	if parsed.Scheme != "https" || parsed.Host == "" {
 		return errors.New("mattermost URL must be HTTPS")
+	}
+
+	return nil
+}
+
+func validateTelegramChatID(value string) error {
+	if value == "" {
+		return nil
+	}
+	if len(value) > 32 {
+		return errors.New("telegram chat id is too long")
+	}
+
+	digits := value
+	if strings.HasPrefix(digits, "-") {
+		digits = digits[1:]
+	}
+	if digits == "" {
+		return errors.New("telegram chat id must contain digits")
+	}
+
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return errors.New("telegram chat id must be numeric")
+		}
 	}
 
 	return nil
@@ -2013,7 +2128,6 @@ func (h *Handler) organizationsList(w http.ResponseWriter, r *http.Request) {
 		CanManageAccounts:     h.canManageAccounts(session),
 		CanManageOrganization: canManage,
 		IsSystemAdmin:         session.IsSystemAdmin,
-		MattermostEnabled:     h.cfg.MattermostEnabled(),
 		Notice:                notice,
 	})
 }
@@ -2039,7 +2153,6 @@ func (h *Handler) organizationNew(w http.ResponseWriter, r *http.Request) {
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
 		IsSystemAdmin:     session.IsSystemAdmin,
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -2136,7 +2249,6 @@ func (h *Handler) organizationEdit(w http.ResponseWriter, r *http.Request) {
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
 		IsSystemAdmin:     session.IsSystemAdmin,
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 
@@ -2213,7 +2325,6 @@ func (h *Handler) organizationFormError(
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
-		MattermostEnabled: h.cfg.MattermostEnabled(),
 	})
 }
 

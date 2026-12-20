@@ -54,7 +54,6 @@ func (h *Handler) servicePage(
 		CanManageDepartments: h.canManageDepartments(session),
 		CanManagePositions:   h.canManagePositions(session),
 		CanManageServices:    true,
-		MattermostEnabled:    h.cfg.MattermostEnabled(),
 	}
 }
 
