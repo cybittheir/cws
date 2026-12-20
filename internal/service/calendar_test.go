@@ -56,6 +56,41 @@ func TestBuildCalendarWeekStartsMondayByDefault(t *testing.T) {
 	}
 }
 
+func TestBuildCalendarShowsDutyAssignmentOnEveryDayOfRange(t *testing.T) {
+	input := calendarTestInput(
+		domain.CalendarViewMonth,
+		time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC),
+		domain.DefaultCalendarSettings(1),
+	)
+	input.Duties = []domain.DutyAssignment{{
+		ID:           7,
+		EmployeeID:   2,
+		EmployeeName: "Петров Иван",
+		DateStart:    "2026-12-20",
+		DateEnd:      "2026-12-22",
+		Note:         "Офис",
+	}}
+
+	view := BuildCalendar(input)
+	firstDay := findCalendarDay(t, view.Month, "2026-12-20")
+	if len(firstDay.Duties) != 1 || firstDay.Duties[0].ID != 7 ||
+		firstDay.Duties[0].Employee != "Петров Иван" || firstDay.Duties[0].Note != "Офис" || !firstDay.HasItems {
+		t.Fatalf("first duty day = %+v", firstDay)
+	}
+	if middle := findCalendarDay(t, view.Month, "2026-12-21"); len(middle.Duties) != 1 {
+		t.Fatalf("middle duty day = %+v, want one duty", middle)
+	}
+	if last := findCalendarDay(t, view.Month, "2026-12-22"); len(last.Duties) != 1 {
+		t.Fatalf("last duty day = %+v, want one duty", last)
+	}
+	if before := findCalendarDay(t, view.Month, "2026-12-19"); len(before.Duties) != 0 {
+		t.Fatalf("day before duty range = %+v, want no duties", before)
+	}
+	if after := findCalendarDay(t, view.Month, "2026-12-23"); len(after.Duties) != 0 {
+		t.Fatalf("day after duty range = %+v, want no duties", after)
+	}
+}
+
 func TestBuildCalendarWeekStartsSundayWhenConfigured(t *testing.T) {
 	settings := domain.DefaultCalendarSettings(1)
 	settings.WeekStart = domain.CalendarWeekStartSunday

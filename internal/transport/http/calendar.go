@@ -113,6 +113,13 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	companySettings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load calendar company settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
 	from, to := service.CalendarRange(view, anchor, settings.WeekStart, location)
 	fromKey := domain.CalendarDateKey(from)
 	toKey := domain.CalendarDateKey(to)
@@ -172,6 +179,9 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 			hiddenLayers[code] = true
 		}
 	}
+	if !companySettings.DutiesEnabled {
+		hiddenLayers[domain.CalendarLayerDuties] = true
+	}
 
 	vacations, err := h.store.VacationPeriods(
 		r.Context(), session.ActiveCompanyID, 0, 0,
@@ -182,13 +192,33 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bookings, err := h.store.CalendarBookings(
-		r.Context(), session.ActiveCompanyID, fromKey, toKey,
-	)
-	if err != nil {
-		h.logger.Printf("load calendar bookings: %v", err)
-		http.Error(w, "calendar error", http.StatusInternalServerError)
-		return
+	var bookings []domain.CalendarBooking
+	if companySettings.AnyBookingEnabled() {
+		loadedBookings, err := h.store.CalendarBookings(
+			r.Context(), session.ActiveCompanyID, fromKey, toKey,
+		)
+		if err != nil {
+			h.logger.Printf("load calendar bookings: %v", err)
+			http.Error(w, "calendar error", http.StatusInternalServerError)
+			return
+		}
+		for _, booking := range loadedBookings {
+			if companySettings.BookingEnabled(booking.Resource) {
+				bookings = append(bookings, booking)
+			}
+		}
+	}
+
+	var duties []domain.DutyAssignment
+	if companySettings.DutiesEnabled && !hiddenLayers[domain.CalendarLayerDuties] {
+		duties, err = h.store.DutyAssignments(
+			r.Context(), session.ActiveCompanyID, fromKey, toKey,
+		)
+		if err != nil {
+			h.logger.Printf("load calendar duties: %v", err)
+			http.Error(w, "calendar error", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	if hiddenLayers[domain.CalendarLayerDays] {
@@ -242,18 +272,29 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		Birthdays: birthdays,
 		Vacations: vacations,
 		Bookings:  bookings,
+		Duties:    duties,
 		UserID:    session.User.ID,
 		CanManage: h.canManageCalendar(session),
 	})
 
 	layers := make([]CalendarLayerOption, 0, len(domain.CalendarLayerList()))
 	for _, layer := range domain.CalendarLayerList() {
+		if layer.Code == domain.CalendarLayerDuties && !companySettings.DutiesEnabled {
+			continue
+		}
 		layers = append(layers, CalendarLayerOption{
 			Code:        layer.Code,
 			Label:       layer.Label,
 			Description: layer.Description,
 			Visible:     !hiddenLayers[layer.Code],
 		})
+	}
+
+	bookingsPath := ""
+	if companySettings.CarBookingEnabled {
+		bookingsPath = "/calendar/bookings/car"
+	} else if companySettings.MeetingRoomBookingEnabled {
+		bookingsPath = "/calendar/bookings/meeting-room"
 	}
 
 	returnPath := "/calendar?view=" + view + "&date=" + domain.CalendarDateKey(anchor)
@@ -289,18 +330,24 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, r, http.StatusOK, "calendar.html", Page{
-		Title:             "Календарь",
-		ActivePage:        "calendar",
-		User:              session.User,
-		ActiveCompanyID:   session.ActiveCompanyID,
-		CSRFToken:         h.csrfToken(r),
-		CanManage:         h.canManage(session),
-		CanManageAccounts: h.canManageAccounts(session),
-		Calendar:          &calendar,
-		CalendarLayers:    layers,
-		CalendarReturn:    returnPath,
-		Notice:            notice,
-		Error:             errorMessage,
+		Title:                     "Календарь",
+		ActivePage:                "calendar",
+		User:                      session.User,
+		ActiveCompanyID:           session.ActiveCompanyID,
+		CSRFToken:                 h.csrfToken(r),
+		CanManage:                 h.canManage(session),
+		CanManageAccounts:         h.canManageAccounts(session),
+		Calendar:                  &calendar,
+		CalendarLayers:            layers,
+		CalendarReturn:            returnPath,
+		CalendarBookingsPath:      bookingsPath,
+		CalendarBookingsEnabled:   bookingsPath != "",
+		CalendarDutiesEnabled:     companySettings.DutiesEnabled,
+		BookingCarEnabled:         companySettings.CarBookingEnabled,
+		BookingMeetingRoomEnabled: companySettings.MeetingRoomBookingEnabled,
+		DutyCanManage:             companySettings.DutiesEnabled && h.canManageDuties(session),
+		Notice:                    notice,
+		Error:                     errorMessage,
 	})
 }
 
@@ -405,6 +452,13 @@ func (h *Handler) calendarTeamPage(
 		periods = filteredPeriods
 	}
 
+	companySettings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load calendar company settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
 	hiddenLayers := domain.ParseHiddenCalendarLayers(session.User.CalendarHiddenLayers)
 
 	if hiddenLayers[domain.CalendarLayerVacations] {
@@ -437,12 +491,22 @@ func (h *Handler) calendarTeamPage(
 
 	layers := make([]CalendarLayerOption, 0, len(domain.CalendarLayerList()))
 	for _, layer := range domain.CalendarLayerList() {
+		if layer.Code == domain.CalendarLayerDuties && !companySettings.DutiesEnabled {
+			continue
+		}
 		layers = append(layers, CalendarLayerOption{
 			Code:        layer.Code,
 			Label:       layer.Label,
 			Description: layer.Description,
 			Visible:     !hiddenLayers[layer.Code],
 		})
+	}
+
+	bookingsPath := ""
+	if companySettings.CarBookingEnabled {
+		bookingsPath = "/calendar/bookings/car"
+	} else if companySettings.MeetingRoomBookingEnabled {
+		bookingsPath = "/calendar/bookings/meeting-room"
 	}
 
 	returnPath := "/calendar?view=team&date=" + calendar.Anchor
@@ -464,6 +528,9 @@ func (h *Handler) calendarTeamPage(
 		Calendar:                 &calendar,
 		CalendarLayers:           layers,
 		CalendarReturn:           returnPath,
+		CalendarBookingsPath:     bookingsPath,
+		CalendarDutiesEnabled:    companySettings.DutiesEnabled,
+		DutyCanManage:            companySettings.DutiesEnabled && h.canManageDuties(session),
 		VacationYear:             year,
 		VacationYears:            service.VacationYears(now.In(location)),
 		VacationTimeline:         &timeline,
@@ -491,8 +558,24 @@ func (h *Handler) calendarLayersSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	companySettings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load calendar company settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	existingHidden := domain.ParseHiddenCalendarLayers(session.User.CalendarHiddenLayers)
+
 	var hidden []string
 	for _, layer := range domain.CalendarLayerList() {
+		// Keep the previous preference of a module that is not shown in the
+		// layer panel right now, so enabling it later uses the saved choice.
+		if layer.Code == domain.CalendarLayerDuties && !companySettings.DutiesEnabled {
+			if existingHidden[layer.Code] {
+				hidden = append(hidden, layer.Code)
+			}
+			continue
+		}
 		if !selected[layer.Code] {
 			hidden = append(hidden, layer.Code)
 		}

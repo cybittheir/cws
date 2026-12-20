@@ -22,6 +22,9 @@
       {{range .Bookings}}
       <a class="cal-pill booking resource-{{.Resource}}" id="booking-{{.ID}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{if eq .Resource "car"}}car{{else}}meeting-room{{end}}?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
       {{end}}
+      {{range .Duties}}
+      <span class="cal-pill duty" id="duty-{{.ID}}" title="Дежурство · {{.Employee}}{{if .Note}} · {{.Note}}{{end}}">Дежурство: {{.Employee}}</span>
+      {{end}}
     </div>
     {{end}}
   </div>
@@ -65,7 +68,12 @@
           {{if .Calendar.CanManage}}
           <a class="button secondary" href="/management/calendar">Настройки</a>
           {{end}}
-          <a class="button secondary" href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
+          {{if .DutyCanManage}}
+          <a class="button secondary" href="/management/duties">График дежурств</a>
+          {{end}}
+          {{if .CalendarBookingsEnabled}}
+          <a class="button secondary" href="{{.CalendarBookingsPath}}?date={{.Calendar.Anchor}}">Бронирования</a>
+          {{end}}
           <a class="button secondary" href="/calendar/export.ics">Экспорт .ics</a>
           <a class="button" href="/calendar/events/new?date={{.Calendar.TodayDate}}">+ Событие</a>
         </div>
@@ -86,7 +94,9 @@
           <a class="{{if eq .Calendar.View "month"}}active{{end}}" href="/calendar?view=month&date={{.Calendar.Anchor}}">Месяц</a>
           <a class="{{if eq .Calendar.View "week"}}active{{end}}" href="/calendar?view=week&date={{.Calendar.Anchor}}">Неделя</a>
           <a class="{{if eq .Calendar.View "team"}}active{{end}}" href="/calendar?view=team&date={{.Calendar.Anchor}}">Отпуска компании</a>
-          <a href="/calendar/bookings/car?date={{.Calendar.Anchor}}">Бронирования</a>
+          {{if .CalendarBookingsEnabled}}
+          <a href="{{.CalendarBookingsPath}}?date={{.Calendar.Anchor}}">Бронирования</a>
+          {{end}}
         </nav>
       </div>
 
@@ -195,6 +205,12 @@
               <small>{{.StatusLabel}}</small>
             </div>
             {{end}}
+            {{range .Duties}}
+            <div class="cal-allday-item duty" id="duty-{{.ID}}">
+              <span>Дежурство: {{.Employee}}</span>
+              {{if .Note}}<small>{{.Note}}</small>{{end}}
+            </div>
+            {{end}}
           </div>
           {{end}}
         </div>
@@ -252,8 +268,15 @@
         <span><i class="legend-swatch working"></i> Рабочий день по переносу</span>
         <span><i class="legend-swatch birthday"></i> День рождения</span>
         <span><i class="legend-swatch vacation"></i> Отпуск</span>
+        {{if .CalendarDutiesEnabled}}
+        <span><i class="legend-swatch duty"></i> Дежурство</span>
+        {{end}}
+        {{if .BookingCarEnabled}}
         <span><i class="legend-swatch booking-car"></i> Корпоративное авто</span>
+        {{end}}
+        {{if .BookingMeetingRoomEnabled}}
         <span><i class="legend-swatch booking-room"></i> Переговорная комната</span>
+        {{end}}
       </div>
     </main>
   </div>

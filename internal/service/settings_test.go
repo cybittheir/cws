@@ -348,6 +348,36 @@ func TestUpdateBookingScales(t *testing.T) {
 	}
 }
 
+func TestUpdateCalendarModulesPreservesOtherSettings(t *testing.T) {
+	ctx := context.Background()
+	store, svc := newSettingsFixture(t)
+
+	if err := svc.Update(ctx, 1, "root", validSettingsInput()); err != nil {
+		t.Fatalf("Update() = %v", err)
+	}
+	before := store.settings[1]
+
+	if err := svc.UpdateCalendarModules(ctx, 1, "root", CalendarModulesInput{
+		CarBookingEnabled:         false,
+		MeetingRoomBookingEnabled: false,
+		DutiesEnabled:             true,
+	}); err != nil {
+		t.Fatalf("UpdateCalendarModules() = %v", err)
+	}
+
+	saved := store.settings[1]
+	if saved.CarBookingEnabled || saved.MeetingRoomBookingEnabled || !saved.DutiesEnabled {
+		t.Fatalf("calendar modules = car:%v room:%v duties:%v, want false/false/true",
+			saved.CarBookingEnabled, saved.MeetingRoomBookingEnabled, saved.DutiesEnabled)
+	}
+	if saved.SMTPHost != before.SMTPHost || saved.SMTPPasswordEnc != before.SMTPPasswordEnc ||
+		saved.DailyDigestTime != before.DailyDigestTime || saved.ImportMaxNew != before.ImportMaxNew ||
+		saved.CarBookingStartTime != before.CarBookingStartTime ||
+		saved.MeetingRoomBookingEndTime != before.MeetingRoomBookingEndTime {
+		t.Fatalf("calendar modules update changed other settings: %+v", saved)
+	}
+}
+
 func TestSettingsWithoutSecretKey(t *testing.T) {
 	svc := NewSettingsService(&fakeSettingsStore{}, nil)
 

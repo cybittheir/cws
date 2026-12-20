@@ -1310,6 +1310,11 @@ button.danger {
 .cal-pill.booking.resource-meeting_room, .cal-event.booking.resource-meeting_room, .cal-allday-item.booking.resource-meeting_room{border-left-color:var(--success)}
 .legend-swatch.booking-car{background:var(--warn)}
 .legend-swatch.booking-room{background:var(--success)}
+.cal-pill.duty{border-left-color:var(--accent);background:var(--surface-alt);font-weight:bold}
+.cal-allday-item.duty{border-left-color:var(--accent)}
+.legend-swatch.duty{background:var(--accent)}
+.duty-list-card,.duty-history-card{margin-top:16px}
+.duty-list-card h2,.duty-history-card h2{padding:16px 16px 0;margin:0}
 .booking-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .booking-card-head h2{margin:0}
 .booking-grid-wrap{overflow-x:auto;margin-top:12px}

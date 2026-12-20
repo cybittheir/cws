@@ -17,6 +17,9 @@ func (s *Store) CompanySettings(ctx context.Context, companyID int) (domain.Comp
 	var birthdayAdvanceEnabled int
 	var birthdayAdvanceEveryDay int
 	var vacationReminderEveryDay int
+	var carBookingEnabled int
+	var meetingRoomBookingEnabled int
+	var dutiesEnabled int
 
 	err := s.db.QueryRowContext(ctx, `
 SELECT
@@ -32,7 +35,8 @@ SELECT
 	vacation_reminder_days, vacation_reminder_every_day, last_vacation_digest_date,
 	mattermost_url, mattermost_token_enc,
 	telegram_proxy_url, telegram_token_enc,
-	telegram_bot_name, telegram_code_ttl_minutes
+	telegram_bot_name, telegram_code_ttl_minutes,
+	car_booking_enabled, meeting_room_booking_enabled, duties_enabled
 FROM company_settings
 WHERE company_id = ?
 `, companyID).Scan(
@@ -68,6 +72,9 @@ WHERE company_id = ?
 		&settings.TelegramTokenEnc,
 		&settings.TelegramBotName,
 		&settings.TelegramCodeTTLMinutes,
+		&carBookingEnabled,
+		&meetingRoomBookingEnabled,
+		&dutiesEnabled,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
@@ -82,6 +89,9 @@ WHERE company_id = ?
 	settings.BirthdayAdvanceEnabled = birthdayAdvanceEnabled != 0
 	settings.BirthdayAdvanceEveryDay = birthdayAdvanceEveryDay != 0
 	settings.VacationReminderEveryDay = vacationReminderEveryDay != 0
+	settings.CarBookingEnabled = carBookingEnabled != 0
+	settings.MeetingRoomBookingEnabled = meetingRoomBookingEnabled != 0
+	settings.DutiesEnabled = dutiesEnabled != 0
 
 	return settings, nil
 }
@@ -132,10 +142,11 @@ INSERT INTO company_settings (
 	mattermost_url, mattermost_token_enc,
 	telegram_proxy_url, telegram_token_enc,
 	telegram_bot_name, telegram_code_ttl_minutes,
+	car_booking_enabled, meeting_room_booking_enabled, duties_enabled,
 	updated_by
 ) VALUES (
 	?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-	?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+	?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
 ON CONFLICT(company_id) DO UPDATE SET
 	smtp_enabled = excluded.smtp_enabled,
@@ -170,6 +181,9 @@ ON CONFLICT(company_id) DO UPDATE SET
 	telegram_token_enc = excluded.telegram_token_enc,
 	telegram_bot_name = excluded.telegram_bot_name,
 	telegram_code_ttl_minutes = excluded.telegram_code_ttl_minutes,
+	car_booking_enabled = excluded.car_booking_enabled,
+	meeting_room_booking_enabled = excluded.meeting_room_booking_enabled,
+	duties_enabled = excluded.duties_enabled,
 	updated_at = CURRENT_TIMESTAMP,
 	updated_by = excluded.updated_by
 `,
@@ -206,6 +220,9 @@ ON CONFLICT(company_id) DO UPDATE SET
 		settings.TelegramTokenEnc,
 		settings.TelegramBotName,
 		settings.TelegramCodeTTLMinutes,
+		boolInt(settings.CarBookingEnabled),
+		boolInt(settings.MeetingRoomBookingEnabled),
+		boolInt(settings.DutiesEnabled),
 		updatedBy,
 	)
 

@@ -440,6 +440,8 @@ func (h *Handler) organizationSettings(w http.ResponseWriter, r *http.Request) {
 		notice = "Адрес сайта сохранён."
 	case "booking-saved":
 		notice = "Шкалы времени бронирований сохранены."
+	case "calendars-saved":
+		notice = "Подключение календарей сохранено."
 	case "login-saved":
 		notice = "Правила входа по паролю сохранены."
 	case "import-saved":
@@ -873,6 +875,22 @@ func (h *Handler) organizationBookingSave(w http.ResponseWriter, r *http.Request
 		),
 	}
 
+	// Disabled booking calendars hide their scale fields. Preserve the stored
+	// values of a disabled resource so saving the enabled resource's scale
+	// keeps passing validation and does not change hidden settings.
+	if !view.Settings.CarBookingEnabled {
+		input.CarStartTime = view.Settings.CarBookingStartTime
+		input.CarEndTime = view.Settings.CarBookingEndTime
+		input.CarStepMinutes = view.Settings.CarBookingStepMinutes
+		input.CarDefaultDurationMinutes = view.Settings.CarBookingDefaultDurationMinutes
+	}
+	if !view.Settings.MeetingRoomBookingEnabled {
+		input.MeetingRoomStartTime = view.Settings.MeetingRoomBookingStartTime
+		input.MeetingRoomEndTime = view.Settings.MeetingRoomBookingEndTime
+		input.MeetingRoomStepMinutes = view.Settings.MeetingRoomBookingStepMinutes
+		input.MeetingRoomDefaultDurationMinutes = view.Settings.MeetingRoomBookingDefaultDurationMinutes
+	}
+
 	if err := h.settings.UpdateBookingScales(r.Context(), id, session.User.Name, input); err != nil {
 		view.Settings.CarBookingStartTime = strings.TrimSpace(input.CarStartTime)
 		view.Settings.CarBookingEndTime = strings.TrimSpace(input.CarEndTime)
@@ -888,6 +906,44 @@ func (h *Handler) organizationBookingSave(w http.ResponseWriter, r *http.Request
 	}
 
 	settingsRedirect(w, r, id, "booking-saved")
+}
+
+func (h *Handler) organizationCalendarsSave(w http.ResponseWriter, r *http.Request) {
+	id, err := organizationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	session, ok := h.requireOrganizationAccess(w, r, id)
+	if !ok {
+		return
+	}
+
+	view, err := h.loadOrganizationSettings(r.Context(), id)
+	if err != nil {
+		h.organizationError(w, err)
+		return
+	}
+
+	input := service.CalendarModulesInput{
+		CarBookingEnabled:         r.FormValue("car_booking_enabled") == "1",
+		MeetingRoomBookingEnabled: r.FormValue("meeting_room_booking_enabled") == "1",
+		DutiesEnabled:             r.FormValue("duties_enabled") == "1",
+	}
+
+	if err := h.settings.UpdateCalendarModules(
+		r.Context(), id, session.User.Name, input,
+	); err != nil {
+		view.Settings.CarBookingEnabled = input.CarBookingEnabled
+		view.Settings.MeetingRoomBookingEnabled = input.MeetingRoomBookingEnabled
+		view.Settings.DutiesEnabled = input.DutiesEnabled
+		h.organizationSettingsFailure(w, r, session, view, err)
+
+		return
+	}
+
+	settingsRedirect(w, r, id, "calendars-saved")
 }
 
 func (h *Handler) organizationLoginPolicySave(w http.ResponseWriter, r *http.Request) {

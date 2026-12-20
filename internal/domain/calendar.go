@@ -206,6 +206,7 @@ const (
 	CalendarLayerBirthdays    = "birthdays"
 	CalendarLayerDays         = "days"
 	CalendarLayerVacations    = "vacations"
+	CalendarLayerDuties       = "duties"
 )
 
 // CalendarLayer describes one switchable calendar layer.
@@ -252,6 +253,11 @@ func CalendarLayerList() []CalendarLayer {
 			Code:        CalendarLayerVacations,
 			Label:       "Отпуска",
 			Description: "Плановые и утверждённые отпуска коллег",
+		},
+		{
+			Code:        CalendarLayerDuties,
+			Label:       "Дежурства",
+			Description: "График дежурств сотрудников",
 		},
 	}
 }

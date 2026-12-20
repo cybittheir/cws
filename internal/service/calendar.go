@@ -90,7 +90,18 @@ type CalendarDayView struct {
 	TimedEvents    []CalendarEventView
 	Vacations      []CalendarVacationView
 	Bookings       []CalendarBookingView
+	Duties         []CalendarDutyView
 	HasItems       bool
+}
+
+// CalendarDutyView is one duty shift shown in a calendar day cell.
+type CalendarDutyView struct {
+	ID         int
+	EmployeeID int
+	Employee   string
+	DateStart  string
+	DateEnd    string
+	Note       string
 }
 
 // CalendarBookingView is one car or meeting-room booking shown in a day cell.
@@ -179,6 +190,7 @@ type CalendarInput struct {
 	Birthdays []repository.BirthdayRecord
 	Vacations []domain.VacationPeriod
 	Bookings  []domain.CalendarBooking
+	Duties    []domain.DutyAssignment
 	UserID    int
 	CanManage bool
 }
@@ -198,6 +210,7 @@ type calendarBuilder struct {
 	birthdays []repository.BirthdayRecord
 	vacations []domain.VacationPeriod
 	bookings  []domain.CalendarBooking
+	duties    []domain.DutyAssignment
 	userID    int
 	canManage bool
 }
@@ -293,6 +306,7 @@ func BuildCalendar(in CalendarInput) CalendarView {
 		birthdays: in.Birthdays,
 		vacations: in.Vacations,
 		bookings:  in.Bookings,
+		duties:    in.Duties,
 		userID:    in.UserID,
 		canManage: in.CanManage,
 	}
@@ -454,10 +468,42 @@ func (b calendarBuilder) buildDay(date time.Time, inMonth bool) CalendarDayView 
 
 	day.Vacations = b.vacationsOn(date)
 	day.Bookings = b.bookingsOn(date)
+	day.Duties = b.dutiesOn(date)
 	day.HasItems = len(day.Birthdays) > 0 || len(day.Events) > 0 ||
-		len(day.Vacations) > 0 || len(day.Bookings) > 0
+		len(day.Vacations) > 0 || len(day.Bookings) > 0 || len(day.Duties) > 0
 
 	return day
+}
+
+func (b calendarBuilder) dutiesOn(date time.Time) []CalendarDutyView {
+	key := domain.CalendarDateKey(date)
+
+	var views []CalendarDutyView
+
+	for _, assignment := range b.duties {
+		if assignment.DateStart == "" || assignment.DateEnd == "" {
+			continue
+		}
+		if key < assignment.DateStart || key > assignment.DateEnd {
+			continue
+		}
+
+		employee := strings.TrimSpace(assignment.EmployeeName)
+		if employee == "" {
+			employee = "Сотрудник"
+		}
+
+		views = append(views, CalendarDutyView{
+			ID:         assignment.ID,
+			EmployeeID: assignment.EmployeeID,
+			Employee:   employee,
+			DateStart:  assignment.DateStart,
+			DateEnd:    assignment.DateEnd,
+			Note:       assignment.Note,
+		})
+	}
+
+	return views
 }
 
 func (b calendarBuilder) bookingsOn(date time.Time) []CalendarBookingView {

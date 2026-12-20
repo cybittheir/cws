@@ -94,6 +94,14 @@ type BookingScalesInput struct {
 	MeetingRoomDefaultDurationMinutes int
 }
 
+// CalendarModulesInput enables or disables the optional calendar modules of
+// an organization.
+type CalendarModulesInput struct {
+	CarBookingEnabled         bool
+	MeetingRoomBookingEnabled bool
+	DutiesEnabled             bool
+}
+
 // SecuritySettingsInput edits the password sign-in lockout policy.
 type SecuritySettingsInput struct {
 	MaxFailedAttempts int
@@ -289,6 +297,27 @@ func (s *SettingsService) UpdateBookingScales(
 	}
 
 	return s.store.SaveCompanySettings(ctx, updatedBy, settings)
+}
+
+// UpdateCalendarModules saves only the enabled state of the optional calendar
+// modules and keeps all other organization settings untouched.
+func (s *SettingsService) UpdateCalendarModules(
+	ctx context.Context,
+	companyID int,
+	updatedBy string,
+	input CalendarModulesInput,
+) error {
+	current, err := s.store.CompanySettings(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	current.CompanyID = companyID
+	current.CarBookingEnabled = input.CarBookingEnabled
+	current.MeetingRoomBookingEnabled = input.MeetingRoomBookingEnabled
+	current.DutiesEnabled = input.DutiesEnabled
+
+	return s.store.SaveCompanySettings(ctx, updatedBy, current)
 }
 
 func (s *SettingsService) UpdateLoginPolicy(

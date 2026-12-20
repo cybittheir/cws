@@ -63,6 +63,12 @@ type CompanySettings struct {
 	MeetingRoomBookingEndTime                string
 	MeetingRoomBookingStepMinutes            int
 	MeetingRoomBookingDefaultDurationMinutes int
+	// Calendar modules enabled in the organization. Bookings can be enabled
+	// separately for the corporate car and the meeting room; duty shifts are
+	// optional for the organization as well.
+	CarBookingEnabled         bool
+	MeetingRoomBookingEnabled bool
+	DutiesEnabled             bool
 
 	// Birthday notification rules. BirthdayAdvanceEnabled adds a reminder before
 	// the birthday itself; BirthdayAdvanceEveryDay makes the reminder repeat on
@@ -168,7 +174,28 @@ func DefaultCompanySettings(companyID int) CompanySettings {
 		MeetingRoomBookingEndTime:                FormatBookingMinutes(BookingDayEndMinutes),
 		MeetingRoomBookingStepMinutes:            BookingTimeStepMinutes,
 		MeetingRoomBookingDefaultDurationMinutes: BookingDefaultDurationMinutes,
+		CarBookingEnabled:                        true,
+		MeetingRoomBookingEnabled:                true,
+		DutiesEnabled:                            true,
 	}
+}
+
+// BookingEnabled reports whether the booking resource is enabled for the
+// organization.
+func (s CompanySettings) BookingEnabled(resource string) bool {
+	switch resource {
+	case BookingResourceCar:
+		return s.CarBookingEnabled
+	case BookingResourceMeetingRoom:
+		return s.MeetingRoomBookingEnabled
+	default:
+		return false
+	}
+}
+
+// AnyBookingEnabled reports whether at least one booking resource is enabled.
+func (s CompanySettings) AnyBookingEnabled() bool {
+	return s.CarBookingEnabled || s.MeetingRoomBookingEnabled
 }
 
 func bookingClockMinutes(raw string, fallback int) int {

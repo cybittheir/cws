@@ -96,3 +96,12 @@ func CanManagePositions(role domain.Role) bool {
 func CanManageServices(role domain.Role) bool {
 	return role == domain.RoleSystemAdmin || role == domain.RoleCompanyAdmin
 }
+
+// CanManageDuties permits the company administrator, manager (HR) and
+// department manager to maintain the duty schedule. Department managers are
+// additionally limited to their supervised employees by the HTTP layer.
+func CanManageDuties(role domain.Role) bool {
+	return role == domain.RoleCompanyAdmin ||
+		role == domain.RoleHR ||
+		role == domain.RoleDepartmentManager
+}

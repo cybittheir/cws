@@ -74,9 +74,18 @@
             его для всего сайта.
           </p>
 
+          <p class="hint"><strong>Текущий favicon</strong> — так значок выглядит сейчас:</p>
+          <p><img class="favicon-preview" src="/favicon.ico" alt="Favicon сайта"></p>
+
           <label>Файл ICO или PNG (до 1 МБ)
             <input type="file" name="favicon" accept=".ico,.png,image/x-icon,image/vnd.microsoft.icon,image/png" required>
           </label>
+
+          <p class="hint">
+            Загруженный файл заменяет значок во вкладке браузера для всего сайта;
+            кнопка «Вернуть стандартный» удаляет загруженный файл и возвращает
+            встроенный значок.
+          </p>
 
           <div class="form-actions">
             <button class="primary" type="submit">Загрузить favicon</button>
@@ -86,22 +95,84 @@
           </div>
         </form>
 
-        {{if $.HasCustomFavicon}}
-        <form id="favicon-delete-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/favicon/delete" hidden>
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/login">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        </form>
-        {{end}}
+          <h2>Вход по паролю</h2>
 
-        <div class="form-card">
-          <h2>Текущий favicon</h2>
-          <p class="hint">Так значок выглядит сейчас:</p>
-          <p><img class="favicon-preview" src="/favicon.ico" alt="Favicon сайта"></p>
+          <label>Неудачных попыток до блокировки (M)
+            <input type="number" name="login_max_failed_attempts"
+                   value="{{.LoginPolicy.MaxFailedAttempts}}" min="1" max="100" required>
+          </label>
+          <label>Длительность блокировки, минут (N)
+            <input type="number" name="login_lockout_minutes"
+                   value="{{.LoginPolicy.LockoutMinutes}}" min="1" max="10080" required>
+          </label>
           <p class="hint">
-            Загруженный файл заменяет значок во вкладке браузера для всего сайта;
-            кнопка «Вернуть стандартный» удаляет загруженный файл и возвращает
-            встроенный значок.
+            После M неверных паролей вход по паролю блокируется на N минут.
+            Кнопка «Войти по ссылке на почту» продолжает работать всегда.
+            По умолчанию M = 5, N = 60 минут.
           </p>
-        </div>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить правила входа</button>
+          </div>
+        </form>
+      </div>
+      {{if $.HasCustomFavicon}}
+      <form id="favicon-delete-form" method="post" action="/management/organizations/{{.Company.ID}}/settings/favicon/delete" hidden>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      </form>
+      {{end}}
+
+      <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/import-limit">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Ограничения на импорт</h2>
+
+          <label>Новых сотрудников за один импорт (от 50 до 2000)
+            <input type="number" name="import_max_new"
+                   value="{{.Settings.ImportMaxNew}}" min="50" max="2000" required>
+          </label>
+          <p class="hint">Не меньше 50. Рекомендуемое значение — 150.</p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить ограничение</button>
+          </div>
+        </form>
+
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Телефонный справочник</h2>
+
+          {{if .YealinkURL}}
+          <label>Yealink
+            <input type="text" readonly value="{{.YealinkURL}}">
+          </label>
+
+          <label>Fanvil
+            <input type="text" readonly value="{{.FanvilURL}}">
+          </label>
+
+          <p class="hint">
+            В справочник попадают активные сотрудники из справочника с внутренним номером
+            (фамилия и инициалы). Ссылку укажите в разделе удалённого справочника телефона.
+            Ссылка работает без входа, поэтому не публикуйте её.
+          </p>
+          {{else if .PhonebookToken}}
+          <p class="hint">Справочник включён, но не задан адрес сайта: ссылки собрать нельзя.</p>
+          {{else}}
+          <p class="hint">Справочник выключен: ссылки не работают.</p>
+          {{end}}
+
+          <div class="form-actions">
+            <button class="primary" type="submit" name="action" value="generate">
+              {{if .PhonebookToken}}Перевыпустить ссылки{{else}}Включить справочник{{end}}
+            </button>
+            {{if .PhonebookToken}}
+            <button class="secondary" type="submit" name="action" value="disable">Выключить</button>
+            {{end}}
+          </div>
+        </form>
       </div>
 
       {{$companyID := .Company.ID}}
@@ -160,10 +231,47 @@
       </div>
 
       <div class="settings-grid">
+        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/calendars">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <h2>Календари</h2>
+          <p class="hint">
+            Подключите только актуальные для организации календари. Отключённые
+            разделы скрываются из календаря и недоступны по прямым ссылкам, а
+            сохранённые данные не удаляются.
+          </p>
+
+          <div class="calendar-checkboxes">
+            <label><input type="checkbox" name="car_booking_enabled" value="1" {{if .Settings.CarBookingEnabled}}checked{{end}}> Корпоративное авто (бронирование)</label>
+            <label><input type="checkbox" name="meeting_room_booking_enabled" value="1" {{if .Settings.MeetingRoomBookingEnabled}}checked{{end}}> Переговорная комната (бронирование)</label>
+            <label><input type="checkbox" name="duties_enabled" value="1" {{if .Settings.DutiesEnabled}}checked{{end}}> Дежурства</label>
+          </div>
+
+          <p class="hint">
+            Календари бронирования: если отключить корпоративное авто или переговорную
+            комнату, их разделы и настройка шкалы времени скрываются, а сохранённые
+            брони остаются в базе. При отключении обоих ресурсов раздел «Бронирования»
+            исчезает из календаря.
+          </p>
+          <p class="hint">
+            Календарь дежурств отображается отдельным слоем «Дежурства» и доступен для
+            включения в панели слоёв календаря. График дежурств ведут администратор,
+            менеджер и руководитель подразделения; все изменения записываются в историю
+            действий с указанием сотрудника, автора и времени изменения. При отключении
+            календаря дежурств его пункты управления скрываются, а записи и история
+            сохраняются.
+          </p>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить календари</button>
+          </div>
+        </form>
+
+        {{if or .Settings.CarBookingEnabled .Settings.MeetingRoomBookingEnabled}}
         <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/bookings">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <h2>Шкалы времени бронирований</h2>
 
+          {{if .Settings.CarBookingEnabled}}
           <h3>Корпоративное авто</h3>
           <label>Начало рабочего дня
             <input type="time" name="car_booking_start_time" value="{{.Settings.CarBookingStartTime}}" required>
@@ -177,7 +285,9 @@
           <label>Длительность по умолчанию, минут
             <input type="number" name="car_booking_default_duration_minutes" value="{{.Settings.CarBookingDefaultDurationMinutes}}" min="5" max="1440" required>
           </label>
+          {{end}}
 
+          {{if .Settings.MeetingRoomBookingEnabled}}
           <h3>Переговорная комната</h3>
           <label>Начало рабочего дня
             <input type="time" name="meeting_room_booking_start_time" value="{{.Settings.MeetingRoomBookingStartTime}}" required>
@@ -191,103 +301,24 @@
           <label>Длительность по умолчанию, минут
             <input type="number" name="meeting_room_booking_default_duration_minutes" value="{{.Settings.MeetingRoomBookingDefaultDurationMinutes}}" min="5" max="1440" required>
           </label>
+          {{end}}
 
-          <div class="form-actions">
-            <button class="primary" type="submit">Сохранить шкалы</button>
-          </div>
-        </form>
-
-        <div class="form-card">
-          <h2>Как работают шкалы</h2>
           <p class="hint">
             Шкала задаёт видимые часы и шаг времени для бронирований. Начало и окончание
-            брони выбираются из шкалы, а окончание должно быть позже начала.
-          </p>
-          <p class="hint">
-            Шаг должен делить рабочий день нацело. Длительность по умолчанию кратна шагу
-            и не превышает рабочий день; она подставляется при создании брони.
+            брони выбираются из шкалы, а окончание должно быть позже начала. Шаг должен
+            делить рабочий день нацело. Длительность по умолчанию кратна шагу и не
+            превышает рабочий день; она подставляется при создании брони.
           </p>
           <p class="hint">
             Для переговорной комнаты попутчик недоступен. Для автомобиля обязателен
             маршрут, для переговорной комнаты — цель: нужно хотя бы одно слово из 3 букв.
           </p>
-        </div>
-      </div>
-
-      <div class="settings-grid">
-        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/login">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <h2>Вход по паролю</h2>
-
-          <label>Неудачных попыток до блокировки (M)
-            <input type="number" name="login_max_failed_attempts"
-                   value="{{.LoginPolicy.MaxFailedAttempts}}" min="1" max="100" required>
-          </label>
-          <label>Длительность блокировки, минут (N)
-            <input type="number" name="login_lockout_minutes"
-                   value="{{.LoginPolicy.LockoutMinutes}}" min="1" max="10080" required>
-          </label>
-          <p class="hint">
-            После M неверных паролей вход по паролю блокируется на N минут.
-            Кнопка «Войти по ссылке на почту» продолжает работать всегда.
-            По умолчанию M = 5, N = 60 минут.
-          </p>
 
           <div class="form-actions">
-            <button class="primary" type="submit">Сохранить правила входа</button>
+            <button class="primary" type="submit">Сохранить шкалы</button>
           </div>
         </form>
-      </div>
-
-      <div class="settings-grid">
-        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/import-limit">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <h2>Ограничения на импорт</h2>
-
-          <label>Новых сотрудников за один импорт (от 50 до 2000)
-            <input type="number" name="import_max_new"
-                   value="{{.Settings.ImportMaxNew}}" min="50" max="2000" required>
-          </label>
-          <p class="hint">Не меньше 50. Рекомендуемое значение — 150.</p>
-
-          <div class="form-actions">
-            <button class="primary" type="submit">Сохранить ограничение</button>
-          </div>
-        </form>
-
-        <form class="form-card" method="post" action="/management/organizations/{{.Company.ID}}/settings/phonebook">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <h2>Телефонный справочник</h2>
-
-          {{if .YealinkURL}}
-          <label>Yealink
-            <input type="text" readonly value="{{.YealinkURL}}">
-          </label>
-
-          <label>Fanvil
-            <input type="text" readonly value="{{.FanvilURL}}">
-          </label>
-
-          <p class="hint">
-            В справочник попадают активные сотрудники из справочника с внутренним номером
-            (фамилия и инициалы). Ссылку укажите в разделе удалённого справочника телефона.
-            Ссылка работает без входа, поэтому не публикуйте её.
-          </p>
-          {{else if .PhonebookToken}}
-          <p class="hint">Справочник включён, но не задан адрес сайта: ссылки собрать нельзя.</p>
-          {{else}}
-          <p class="hint">Справочник выключен: ссылки не работают.</p>
-          {{end}}
-
-          <div class="form-actions">
-            <button class="primary" type="submit" name="action" value="generate">
-              {{if .PhonebookToken}}Перевыпустить ссылки{{else}}Включить справочник{{end}}
-            </button>
-            {{if .PhonebookToken}}
-            <button class="secondary" type="submit" name="action" value="disable">Выключить</button>
-            {{end}}
-          </div>
-        </form>
+        {{end}}
       </div>
       {{end}}
     </main>

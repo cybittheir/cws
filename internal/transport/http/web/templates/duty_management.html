@@ -1,0 +1,154 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>График дежурств</h1>
+        </div>
+        <div class="header-actions">
+          <a class="button secondary" href="/calendar?view=month">← В календарь</a>
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <div class="settings-grid">
+        <form class="form-card" method="post"
+              action="{{if .DutyEditingID}}/management/duties/{{.DutyEditingID}}/edit{{else}}/management/duties/new{{end}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <h2>{{if .DutyEditingID}}Изменить дежурство{{else}}Добавить дежурство{{end}}</h2>
+
+          <label>Сотрудник
+            <select name="employee_id" required>
+              <option value="">Выберите сотрудника</option>
+              {{range .DutyEmployees}}
+              <option value="{{.EmployeeID}}" {{if eq .EmployeeID $.DutyForm.EmployeeID}}selected{{end}}>
+                {{.FullName}}{{if .DepartmentName}} — {{.DepartmentName}}{{end}}
+              </option>
+              {{end}}
+            </select>
+          </label>
+
+          <label>Дата начала
+            <input type="date" name="date_start" value="{{.DutyForm.DateStart}}" required>
+          </label>
+
+          <label>Дата окончания
+            <input type="date" name="date_end" value="{{.DutyForm.DateEnd}}">
+          </label>
+          <p class="hint">
+            Для дежурства на один день оставьте дату окончания пустой или равной дате начала.
+          </p>
+
+          <label>Примечание
+            <input type="text" name="note" value="{{.DutyForm.Note}}" maxlength="200"
+                   placeholder="Например, дежурство по офису">
+          </label>
+
+          <div class="form-actions">
+            <button class="primary" type="submit">{{if .DutyEditingID}}Сохранить изменения{{else}}Добавить дежурство{{end}}</button>
+            {{if .DutyEditingID}}
+            <a class="button secondary" href="/management/duties">Отмена</a>
+            {{end}}
+          </div>
+        </form>
+
+        <div class="form-card">
+          <h2>О графике дежурств</h2>
+          <p class="hint">
+            Дежурства отображаются в календаре отдельным слоем «Дежурства». Слой можно
+            включить или скрыть в панели слоёв календаря. Если календарь дежурств
+            отключён в настройках организации, управление графиком недоступно.
+          </p>
+          <p class="hint">
+            Администратор компании, менеджер и руководитель подразделения могут
+            добавлять, изменять и удалять дежурства. Руководитель подразделения видит
+            только сотрудников своих подразделений.
+          </p>
+          <p class="hint">
+            Каждое изменение графика записывается в историю действий ниже с указанием
+            сотрудника, действия, автора и времени изменения.
+          </p>
+        </div>
+      </div>
+
+      <section class="card duty-list-card">
+        <h2>Дежурства сотрудников</h2>
+        {{if .DutyAssignments}}
+        <table class="duty-table">
+          <thead>
+            <tr>
+              <th scope="col">Даты</th>
+              <th scope="col">Сотрудник</th>
+              <th scope="col">Подразделение</th>
+              <th scope="col">Примечание</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .DutyAssignments}}
+            <tr id="duty-row-{{.ID}}">
+              <td>{{.DateRangeLabel}}</td>
+              <td>
+                {{.EmployeeName}}
+                {{if .Position}}<br><small class="hint">{{.Position}}</small>{{end}}
+              </td>
+              <td>{{.DepartmentName}}</td>
+              <td>{{.Note}}</td>
+              <td>
+                <a class="button secondary compact" href="/management/duties/{{.ID}}/edit">Изменить</a>
+                <form method="post" action="/management/duties/{{.ID}}/delete" style="display:inline"
+                      onsubmit="return confirm('Удалить дежурство?')">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <button class="secondary compact" type="submit">Удалить</button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+        {{else}}
+        <p class="muted">Дежурства ещё не добавлены.</p>
+        {{end}}
+      </section>
+
+      <section class="card duty-history-card" id="duty-history">
+        <h2>История действий</h2>
+        {{if .DutyHistory}}
+        <table class="duty-history-table">
+          <thead>
+            <tr>
+              <th scope="col">Дата и время</th>
+              <th scope="col">Сотрудник</th>
+              <th scope="col">Действие</th>
+              <th scope="col">Кто изменил</th>
+              <th scope="col">Подробности</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .DutyHistory}}
+            <tr>
+              <td>{{.CreatedAt}}</td>
+              <td>{{.EmployeeName}}</td>
+              <td>{{.ActionLabel}}</td>
+              <td>{{if .ActorName}}{{.ActorName}}{{else}}Система{{end}}</td>
+              <td>{{.Details}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+        {{else}}
+        <p class="muted">История изменений графика пока пуста.</p>
+        {{end}}
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

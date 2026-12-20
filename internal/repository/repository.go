@@ -47,6 +47,8 @@ var (
 	ErrCalendarEventNotFound   = errors.New("calendar event not found")
 	ErrCalendarBookingInvalid  = errors.New("invalid calendar booking")
 	ErrCalendarBookingNotFound = errors.New("calendar booking not found")
+	ErrDutyAssignmentInvalid   = errors.New("invalid duty assignment")
+	ErrDutyAssignmentNotFound  = errors.New("duty assignment not found")
 	ErrVacationInvalid         = errors.New("invalid vacation period")
 	ErrVacationNotFound        = errors.New("vacation period not found")
 	ErrVacationTransition      = errors.New("vacation transition is not allowed")
@@ -529,6 +531,31 @@ type Store interface {
 		input domain.CalendarBookingInput,
 	) (domain.CalendarBooking, error)
 	DeleteCalendarBooking(ctx context.Context, actorUserID, companyID, bookingID int) error
+
+	// DutyAssignments returns duty shifts overlapping the inclusive [from, to]
+	// date range, ordered by date and employee.
+	DutyAssignments(ctx context.Context, companyID int, from, to string) ([]domain.DutyAssignment, error)
+	// DutyAssignmentsManagement returns all duty shifts of a company ordered
+	// by date for the management page.
+	DutyAssignmentsManagement(ctx context.Context, companyID int) ([]domain.DutyAssignment, error)
+	DutyAssignment(ctx context.Context, companyID, assignmentID int) (domain.DutyAssignment, error)
+	// CreateDutyAssignment stores a duty shift and records its history and
+	// audit entry atomically.
+	CreateDutyAssignment(
+		ctx context.Context,
+		actorUserID, companyID int,
+		input domain.DutyAssignmentInput,
+	) (domain.DutyAssignment, error)
+	// UpdateDutyAssignment changes EmployeeID, DateStart, DateEnd and Note of
+	// a duty shift and records the previous and new values in the history.
+	UpdateDutyAssignment(
+		ctx context.Context,
+		actorUserID, companyID, assignmentID int,
+		input domain.DutyAssignmentInput,
+	) (domain.DutyAssignment, error)
+	DeleteDutyAssignment(ctx context.Context, actorUserID, companyID, assignmentID int) error
+	// DutyHistory returns all duty history entries of a company, newest first.
+	DutyHistory(ctx context.Context, companyID int) ([]domain.DutyHistoryEntry, error)
 
 	// VacationSettings returns company planning options and whether they were
 	// explicitly saved. The caller applies the global defaults when found is false.

@@ -27,8 +27,12 @@
         </div>
 
         <nav class="calendar-views" aria-label="Режим просмотра">
+          {{if .BookingCarEnabled}}
           <a href="/calendar/bookings/car?date={{.BookingDate}}" class="{{if eq .BookingResource "car"}}active{{end}}">Авто</a>
+          {{end}}
+          {{if .BookingMeetingRoomEnabled}}
           <a href="/calendar/bookings/meeting-room?date={{.BookingDate}}" class="{{if eq .BookingResource "meeting_room"}}active{{end}}">Переговорная</a>
+          {{end}}
           <a href="/calendar?view=week&date={{.BookingDate}}">Календарь</a>
         </nav>
       </div>

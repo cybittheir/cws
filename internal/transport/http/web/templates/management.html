@@ -94,6 +94,16 @@
         </section>
         {{end}}
 
+        {{if .DutyCanManage}}
+        <section class="management-card">
+          <h2>Дежурства</h2>
+          <p>График дежурств сотрудников и история изменений с указанием автора и времени.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/duties">График дежурств</a>
+          </div>
+        </section>
+        {{end}}
+
         {{if .CanManageOrganization}}
         <section class="management-card">
           <h2>Уведомления</h2>

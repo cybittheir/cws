@@ -114,7 +114,26 @@ func (h *Handler) bookingScale(
 }
 
 func (h *Handler) calendarBookingsIndex(w http.ResponseWriter, r *http.Request) {
-	target := bookingResourcePath(domain.BookingResourceCar)
+	session := h.currentUser(r)
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
+	resource := ""
+	switch {
+	case settings.CarBookingEnabled:
+		resource = domain.BookingResourceCar
+	case settings.MeetingRoomBookingEnabled:
+		resource = domain.BookingResourceMeetingRoom
+	default:
+		http.NotFound(w, r)
+		return
+	}
+
+	target := bookingResourcePath(resource)
 	if query := r.URL.RawQuery; query != "" {
 		target += "?" + query
 	}
@@ -134,6 +153,17 @@ func (h *Handler) calendarBookingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	session := h.currentUser(r)
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(resource) {
+		http.NotFound(w, r)
+		return
+	}
+
 	location := h.calendarLocation(session)
 	now := time.Now().In(location)
 	date := h.bookingDateFromRequest(r, location, now)
@@ -184,30 +214,32 @@ func (h *Handler) calendarBookingsPage(w http.ResponseWriter, r *http.Request) {
 
 	slug := domain.BookingResourceSlug(resource)
 	h.render(w, r, http.StatusOK, "calendar_bookings.html", Page{
-		Title:                "Бронирования — " + domain.BookingResourceLabel(resource),
-		ActivePage:           "calendar",
-		User:                 session.User,
-		ActiveCompanyID:      session.ActiveCompanyID,
-		CSRFToken:            h.csrfToken(r),
-		CanManage:            h.canManage(session),
-		CanManageAccounts:    h.canManageAccounts(session),
-		BookingDate:          date,
-		BookingDateLabel:     bookingDateLabel(date),
-		BookingPrevDate:      prevDate,
-		BookingNextDate:      nextDate,
-		BookingToday:         domain.CalendarDateKey(now),
-		Bookings:             list,
-		BookingBlocks:        blocks,
-		BookingResource:      resource,
-		BookingResourceSlug:  slug,
-		BookingResourceLabel: domain.BookingResourceLabel(resource),
-		BookingGoalLabel:     bookingGoalLabel(resource),
-		BookingCanCompanion:  resource == domain.BookingResourceCar,
-		BookingScale:         scale,
-		BookingScaleHint:     bookingScaleHint(scale),
-		BookingTimeLabels:    scale.TimeLabels(),
-		BookingTrackHeight:   len(scale.TimeLabels()) * 22,
-		Notice:               notice,
+		Title:                     "Бронирования — " + domain.BookingResourceLabel(resource),
+		ActivePage:                "calendar",
+		User:                      session.User,
+		ActiveCompanyID:           session.ActiveCompanyID,
+		CSRFToken:                 h.csrfToken(r),
+		CanManage:                 h.canManage(session),
+		CanManageAccounts:         h.canManageAccounts(session),
+		BookingDate:               date,
+		BookingDateLabel:          bookingDateLabel(date),
+		BookingPrevDate:           prevDate,
+		BookingNextDate:           nextDate,
+		BookingToday:              domain.CalendarDateKey(now),
+		Bookings:                  list,
+		BookingBlocks:             blocks,
+		BookingResource:           resource,
+		BookingResourceSlug:       slug,
+		BookingResourceLabel:      domain.BookingResourceLabel(resource),
+		BookingCarEnabled:         settings.CarBookingEnabled,
+		BookingMeetingRoomEnabled: settings.MeetingRoomBookingEnabled,
+		BookingGoalLabel:          bookingGoalLabel(resource),
+		BookingCanCompanion:       resource == domain.BookingResourceCar,
+		BookingScale:              scale,
+		BookingScaleHint:          bookingScaleHint(scale),
+		BookingTimeLabels:         scale.TimeLabels(),
+		BookingTrackHeight:        len(scale.TimeLabels()) * 22,
+		Notice:                    notice,
 	})
 }
 
@@ -341,6 +373,17 @@ func (h *Handler) calendarBookingNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	session := h.currentUser(r)
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(resource) {
+		http.NotFound(w, r)
+		return
+	}
+
 	location := h.calendarLocation(session)
 	now := time.Now().In(location)
 	date := h.bookingDateFromRequest(r, location, now)
@@ -394,6 +437,16 @@ func (h *Handler) calendarBookingCreate(w http.ResponseWriter, r *http.Request) 
 	}
 
 	session := h.currentUser(r)
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(resource) {
+		http.NotFound(w, r)
+		return
+	}
 
 	scale, err := h.bookingScale(r, session, resource)
 	if err != nil {
@@ -455,6 +508,16 @@ func (h *Handler) calendarBookingEdit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(booking.Resource) {
+		http.NotFound(w, r)
+		return
+	}
 
 	scale, err := h.bookingScale(r, session, booking.Resource)
 	if err != nil {
@@ -493,6 +556,16 @@ func (h *Handler) calendarBookingUpdate(w http.ResponseWriter, r *http.Request) 
 
 	if !h.canEditBooking(session, current) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(current.Resource) {
+		http.NotFound(w, r)
 		return
 	}
 
@@ -561,6 +634,16 @@ func (h *Handler) calendarBookingDelete(w http.ResponseWriter, r *http.Request) 
 
 	if !h.canEditBooking(session, booking) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	settings, err := h.store.CompanySettings(r.Context(), session.ActiveCompanyID)
+	if err != nil {
+		h.logger.Printf("load booking module settings: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+	if !settings.BookingEnabled(booking.Resource) {
+		http.NotFound(w, r)
 		return
 	}
 

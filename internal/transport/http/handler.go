@@ -164,6 +164,12 @@ type Page struct {
 	CalendarMonths                  []domain.CalendarOption
 	CalendarLayers                  []CalendarLayerOption
 	CalendarReturn                  string
+	CalendarBookingsPath            string
+	CalendarBookingsEnabled         bool
+	CalendarDutiesEnabled           bool
+	DutyCanManage                   bool
+	BookingCarEnabled               bool
+	BookingMeetingRoomEnabled       bool
 	Booking                         *domain.CalendarBooking
 	BookingDate                     string
 	BookingDateLabel                string
@@ -201,6 +207,11 @@ type Page struct {
 	VacationDeadlinePast            bool
 	VacationConfirmWindowOpen       bool
 	VacationPeriodView              VacationPeriodView
+	DutyAssignments                 []domain.DutyAssignment
+	DutyHistory                     []domain.DutyHistoryEntry
+	DutyEmployees                   []domain.VacationEmployee
+	DutyForm                        domain.DutyAssignment
+	DutyEditingID                   int
 	Themes                          []domain.Theme
 	ThemeInherited                  bool
 	CompanyTheme                    string
@@ -348,6 +359,7 @@ func NewHandler(
 	mux.HandleFunc("POST /management/organizations/{id}/settings/links/{linkID}/update", h.authManagement(h.csrf(h.organizationLinkUpdate)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/links/{linkID}/delete", h.authManagement(h.csrf(h.organizationLinkDelete)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/bookings", h.authManagement(h.csrf(h.organizationBookingSave)))
+	mux.HandleFunc("POST /management/organizations/{id}/settings/calendars", h.authManagement(h.csrf(h.organizationCalendarsSave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/login", h.authManagement(h.csrf(h.organizationLoginPolicySave)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-mail", h.authManagement(h.csrf(h.organizationMailTest)))
 	mux.HandleFunc("POST /management/organizations/{id}/settings/test-telegram", h.authManagement(h.csrf(h.organizationTelegramTest)))
@@ -433,6 +445,12 @@ func NewHandler(
 	mux.HandleFunc("POST /management/calendar/days", h.auth(h.csrf(h.calendarDaySave)))
 	mux.HandleFunc("POST /management/calendar/days/{id}/delete", h.auth(h.csrf(h.calendarDayDelete)))
 	mux.HandleFunc("POST /management/calendar/seed", h.auth(h.csrf(h.calendarYearSeed)))
+
+	mux.HandleFunc("GET /management/duties", h.auth(h.dutyManagementPage))
+	mux.HandleFunc("GET /management/duties/{id}/edit", h.auth(h.dutyAssignmentEditPage))
+	mux.HandleFunc("POST /management/duties/new", h.auth(h.csrf(h.dutyAssignmentCreate)))
+	mux.HandleFunc("POST /management/duties/{id}/edit", h.auth(h.csrf(h.dutyAssignmentUpdate)))
+	mux.HandleFunc("POST /management/duties/{id}/delete", h.auth(h.csrf(h.dutyAssignmentDelete)))
 
 	mux.HandleFunc("GET /vacations", h.auth(h.vacationsPage))
 	mux.HandleFunc("POST /vacations/new", h.auth(h.csrf(h.vacationCreate)))
@@ -1288,6 +1306,7 @@ func (h *Handler) renderManagement(
 		CanManageServices:     h.canManageServices(session),
 		IsSystemAdmin:         session.IsSystemAdmin,
 		VacationCanManage:     h.canManageVacations(session),
+		DutyCanManage:         h.dutyScheduleAvailable(r, session),
 		Error:                 message,
 		Notice:                notice,
 	})
