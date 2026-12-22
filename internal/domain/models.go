@@ -300,3 +300,22 @@ func (r Role) Label() string {
 		return string(r)
 	}
 }
+
+// Description explains the access granted by the role for hints in the
+// account form.
+func (r Role) Description() string {
+	switch r {
+	case RoleSystemAdmin:
+		return "Полный доступ к управлению установкой, компаниями, доменами и системными настройками."
+	case RoleCompanyAdmin:
+		return "Управление сотрудниками, подразделениями, ролями, доступом, календарями и настройками своей компании."
+	case RoleHR:
+		return "Кадровые данные сотрудников, приглашения, учётные записи, теги, справочник и график дежурств."
+	case RoleDepartmentManager:
+		return "Руководство назначенными подразделениями: график отпусков, согласование отпусков подчинённых и дежурства сотрудников этих подразделений."
+	case RoleEmployee:
+		return "Свой профиль, справочник, календарь, личные события, отпуска и рассылки."
+	default:
+		return ""
+	}
+}

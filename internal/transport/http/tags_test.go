@@ -306,6 +306,86 @@ func TestDirectoryFiltersByTag(t *testing.T) {
 	}
 }
 
+func TestDirectoryHidesTagsFromNonAdminRoles(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	tagID, err := h.store.CreateTag(ctx, 1, 1, "⮯")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.store.SetEmployeeTags(ctx, 1, 1, 1, []int{tagID}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Department manager and ordinary employee must not see tags or the tag
+	// filter, and a manual ?tag= filter must not be applied for them.
+	deptManagerUser, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deptManagerUser.Memberships = []domain.Membership{{
+		CompanyID: 1, Role: domain.RoleDepartmentManager, Active: true,
+	}}
+	for name, session := range map[string]domain.SessionContext{
+		"department manager": sessionForUser(deptManagerUser),
+		"employee":           tagTestSession(t, h, 2),
+	} {
+		req := httptest.NewRequest(
+			http.MethodGet, "/directory?tag="+strconv.Itoa(tagID), nil,
+		)
+		req = addTestUser(req, session, "csrf-token")
+		rec := httptest.NewRecorder()
+		h.directory(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s directory status = %d, want 200", name, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, hidden := range []string{"#⮯", `name="tag"`, "Все теги"} {
+			if strings.Contains(body, hidden) {
+				t.Errorf("%s directory still contains hidden tag element %q", name, hidden)
+			}
+		}
+		if !strings.Contains(body, `href="/directory/employees/1"`) ||
+			!strings.Contains(body, `href="/directory/employees/2"`) {
+			t.Errorf("%s directory tag query must be ignored and show all employees", name)
+		}
+	}
+
+	// Administrator and manager (HR) still see tags and can filter by them.
+	admin := tagTestSession(t, h, 1)
+	hrUser, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hrUser.Memberships = []domain.Membership{{
+		CompanyID: 1, Role: domain.RoleHR, Active: true,
+	}}
+	for name, session := range map[string]domain.SessionContext{
+		"administrator": admin,
+		"manager":       sessionForUser(hrUser),
+	} {
+		req := httptest.NewRequest(
+			http.MethodGet, "/directory?tag="+strconv.Itoa(tagID), nil,
+		)
+		req = addTestUser(req, session, "csrf-token")
+		rec := httptest.NewRecorder()
+		h.directory(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s directory status = %d, want 200", name, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, visible := range []string{"#⮯", `name="tag"`, "Все теги"} {
+			if !strings.Contains(body, visible) {
+				t.Errorf("%s directory does not contain %q", name, visible)
+			}
+		}
+		if strings.Contains(body, `href="/directory/employees/2"`) {
+			t.Errorf("%s tag filter must hide untagged employee", name)
+		}
+	}
+}
+
 func TestCalendarTeamFiltersByTag(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 	ctx := context.Background()

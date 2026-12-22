@@ -228,23 +228,41 @@ func (s *Store) UpdateOwnContacts(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(ctx, `
+	firstName := strings.TrimSpace(update.FirstName)
+	lastName := strings.TrimSpace(update.LastName)
+	middleName := strings.TrimSpace(update.MiddleName)
+	updateNames := update.UpdateName || firstName != "" || lastName != "" || middleName != ""
+
+	query := `
 UPDATE users
 SET
     mobile_phone = ?,
     personal_email = ?,
     telegram_username = ?,
     birthday = NULLIF(?, ''),
-    show_birthday = ?
-WHERE id = ?
-`,
+    show_birthday = ?`
+	args := []any{
 		update.MobilePhone,
 		update.PersonalEmail,
 		update.TelegramUsername,
 		update.Birthday,
 		update.ShowBirthday,
-		userID,
-	)
+	}
+	if updateNames {
+		query += `,
+    first_name = ?,
+    last_name = ?,
+    middle_name = ?,
+    full_name = ?`
+		args = append(args, firstName, lastName, middleName,
+			joinName(lastName, firstName, middleName))
+	}
+	query += `
+WHERE id = ?
+`
+	args = append(args, userID)
+
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return domain.DirectoryEntry{}, err
 	}

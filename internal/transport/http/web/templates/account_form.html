@@ -24,106 +24,111 @@
 
           {{if .Account.UserID}}
           <label>Email для входа
+            {{if .CanEditLoginEmail}}
+            <input
+              type="email"
+              name="email"
+              value="{{.Account.Email}}"
+              autocomplete="username"
+              required>
+            {{else}}
             <input
               type="email"
               name="email"
               value="{{.Account.Email}}"
               autocomplete="username"
               readonly>
+            {{end}}
           </label>
+          {{if .CanEditLoginEmail}}
+          <p class="hint">
+            Email для входа в систему. После изменения вход выполняется по новому адресу;
+            изменить его может администратор компании.
+          </p>
+          {{end}}
           {{end}}
 
           <div class="form-grid">
-            <label>Фамилия
-              <input type="text" name="last_name" value="{{.Account.LastName}}" autocomplete="family-name" required>
-            </label>
+            <div class="form-column">
+              <label>Фамилия
+                <input type="text" name="last_name" value="{{.Account.LastName}}" autocomplete="family-name" required>
+              </label>
 
-            <label>Имя
-              <input type="text" name="first_name" value="{{.Account.FirstName}}" autocomplete="given-name" required>
-            </label>
+              <label>Имя
+                <input type="text" name="first_name" value="{{.Account.FirstName}}" autocomplete="given-name" required>
+              </label>
 
-            <label>Отчество
-              <input type="text" name="middle_name" value="{{.Account.MiddleName}}" autocomplete="additional-name">
-            </label>
+              <label>Отчество
+                <input type="text" name="middle_name" value="{{.Account.MiddleName}}" autocomplete="additional-name">
+              </label>
 
-           <label>Должность
-  <select name="position_id" required>
-    <option value="">Выберите должность</option>
-    {{range .Positions}}
-    <option value="{{.ID}}" {{if eq .ID $.Account.PositionID}}selected{{end}}>{{.Name}}</option>
-    {{end}}
-  </select>
-  {{if not .Positions}}<small>Справочник должностей пуст. Добавьте должности в разделе «Управление».</small>{{end}}
-</label> 
+              <label>Город
+                <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">
+              </label>
 
-            <label>Город
-              <input type="text" name="city" value="{{.Account.City}}" autocomplete="address-level2">
-            </label>
-
-            <label>{{if .Account.UserID}}Рабочий email{{else}}Рабочий email (он же логин){{end}}
-              <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email" {{if not .Account.UserID}}required{{end}}>
-            </label>
-
-            <label>Внутренний телефон
-              <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
-            </label>
-
-            <label>Мобильный телефон
-              <input type="text" name="mobile_phone" value="{{.Account.MobilePhone}}">
-            </label>
-
-            <label>Личный email
-              <input type="email" name="personal_email" value="{{.Account.PersonalEmail}}">
-            </label>
-
-            <label>Telegram
-              <input type="text" name="telegram_username" value="{{.Account.TelegramUsername}}" placeholder="ivanpetrov">
-            </label>
-
-            {{if .MattermostEnabled}}
-            <label>Mattermost
-              <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
-            </label>
-            {{end}}
-
-            <label>Подразделение
-              <select name="department_id">
-                <option value="0">Не выбрано</option>
-                {{range .Departments}}
-                <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+              <label>Роль
+                {{if not .Account.UserID}}
+                <input type="hidden" name="role" value="employee">
+                <input type="text" value="Сотрудник" disabled>
+                {{else if .Account.Active}}
+                <select name="role" required
+                        onchange="var o=this.options[this.selectedIndex];var h=document.getElementById('role-hint');if(h){h.textContent=o.getAttribute('data-description')||'';}">
+                  {{range .AvailableRoles}}
+                  <option value="{{.}}" data-description="{{.Description}}" {{if eq . $.Account.Role}}selected{{end}}>{{.Label}}</option>
+                  {{end}}
+                </select>
+                {{else}}
+                <input type="hidden" name="role" value="{{.Account.Role}}">
+                <input type="text" value="{{.Account.Role.Label}}" disabled>
+                <small>Роль можно менять только у активных пользователей.</small>
                 {{end}}
-              </select>
-            </label>
+                <small class="hint role-hint" id="role-hint">{{.Account.Role.Description}}</small>
+              </label>
+            </div>
 
-                      <label>Роль
-              {{if not .Account.UserID}}
-              <input type="hidden" name="role" value="employee">
-              <input type="text" value="Сотрудник" disabled>
-              {{else if .Account.Active}}
-              <select name="role" required>
-                {{range .AvailableRoles}}
-                <option value="{{.}}" {{if eq . $.Account.Role}}selected{{end}}>{{.Label}}</option>
-                {{end}}
-              </select>
-              {{else}}
-              <input type="hidden" name="role" value="{{.Account.Role}}">
-              <input type="text" value="{{.Account.Role.Label}}" disabled>
-              <small>Роль можно менять только у активных пользователей.</small>
+            <div class="form-column">
+              <label>Подразделение
+                <select name="department_id">
+                  <option value="0">Не выбрано</option>
+                  {{range .Departments}}
+                  <option value="{{.ID}}" {{if eq .ID $.Account.DepartmentID}}selected{{end}}>{{.Path}}</option>
+                  {{end}}
+                </select>
+              </label>
+
+              <label>Должность
+                <select name="position_id" required>
+                  <option value="">Выберите должность</option>
+                  {{range .Positions}}
+                  <option value="{{.ID}}" {{if eq .ID $.Account.PositionID}}selected{{end}}>{{.Name}}</option>
+                  {{end}}
+                </select>
+                {{if not .Positions}}<small>Справочник должностей пуст. Добавьте должности в разделе «Управление».</small>{{end}}
+              </label>
+
+              <label>{{if .Account.UserID}}Рабочий email{{else}}Рабочий email (он же логин){{end}}
+                <input type="email" name="work_email" value="{{.Account.WorkEmail}}" autocomplete="email" {{if not .Account.UserID}}required{{end}}>
+              </label>
+
+              <label>Внутренний телефон
+                <input type="text" name="internal_phone" value="{{.Account.InternalPhone}}">
+              </label>
+
+              {{if .MattermostEnabled}}
+              <label>Mattermost
+                <input type="text" name="mattermost_username" value="{{.Account.MattermostUsername}}" placeholder="ivanpetrov">
+              </label>
               {{end}}
-            </label>
+            </div>
+          </div>
 
           <div class="checkbox-group">
-            <label class="checkbox-label">
-              <input type="checkbox" name="show_personal_email" {{if .Account.ShowPersonalEmail}}checked{{end}}>
-              Показывать личный email в справочнике
-            </label>
-
             <label class="checkbox-label">
               <input type="checkbox" name="show_in_directory" {{if .Account.ShowInDirectory}}checked{{end}}>
               Показывать в справочнике
             </label>
 
-                        {{if .Account.UserID}}
+            {{if .Account.UserID}}
             <label class="checkbox-label">
               <input type="checkbox" name="active" {{if .Account.Active}}checked{{end}}>
               Активировать учётную запись в этой компании
@@ -134,6 +139,11 @@
               Отправить приглашение сразу (иначе учётная запись останется неактивной)
             </label>
             {{end}}
+
+            <p class="hint">
+              Личный email, мобильный телефон, Telegram и их видимость сотрудник
+              настраивает самостоятельно в своём профиле.
+            </p>
           </div>
 
           {{if .Account.UserID}}

@@ -29,6 +29,25 @@ func TestCanManageDirectory(t *testing.T) {
 	}
 }
 
+func TestCanViewDirectoryTags(t *testing.T) {
+	tests := []struct {
+		role domain.Role
+		want bool
+	}{
+		{domain.RoleSystemAdmin, true},
+		{domain.RoleCompanyAdmin, true},
+		{domain.RoleHR, true},
+		{domain.RoleDepartmentManager, false},
+		{domain.RoleEmployee, false},
+		{domain.Role("unknown"), false},
+	}
+	for _, tt := range tests {
+		if got := CanViewDirectoryTags(tt.role); got != tt.want {
+			t.Errorf("CanViewDirectoryTags(%q) = %v, want %v", tt.role, got, tt.want)
+		}
+	}
+}
+
 func TestCanSeeArchived(t *testing.T) {
 	tests := []struct {
 		name string

@@ -105,3 +105,12 @@ func CanManageDuties(role domain.Role) bool {
 		role == domain.RoleHR ||
 		role == domain.RoleDepartmentManager
 }
+
+// CanViewDirectoryTags reports whether a role may see employee tags and the
+// tag filter in the directory. Tags are visible only to administrators and
+// managers (HR); department managers and regular employees do not see them.
+func CanViewDirectoryTags(role domain.Role) bool {
+	return role == domain.RoleSystemAdmin ||
+		role == domain.RoleCompanyAdmin ||
+		role == domain.RoleHR
+}

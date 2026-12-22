@@ -144,6 +144,13 @@ func (s *AccountService) Update(
 		return domain.Account{}, err
 	}
 
+	// Login email is visible to the employee and is changed only by a company
+	// or system administrator. HR can edit the rest of the account.
+	if strings.TrimSpace(input.Email) != strings.TrimSpace(target.Email) &&
+		role != domain.RoleCompanyAdmin && role != domain.RoleSystemAdmin {
+		return domain.Account{}, ErrAccountForbidden
+	}
+
 	input.Password = ""
 	return s.store.UpdateAccount(
 		ctx,

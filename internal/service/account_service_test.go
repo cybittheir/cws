@@ -272,6 +272,7 @@ func TestUpdateAccountAllowsHRToUpdateEmployee(t *testing.T) {
 	service := NewAccountService(store)
 
 	input := validAccountInput()
+	input.Email = store.target.Email
 	input.Role = domain.RoleEmployee
 	input.Active = true
 
@@ -287,6 +288,72 @@ func TestUpdateAccountAllowsHRToUpdateEmployee(t *testing.T) {
 	}
 	if !store.updateCalled {
 		t.Fatal("repository UpdateAccount was not called")
+	}
+}
+
+func TestUpdateAccountEmailChangeRequiresCompanyAdmin(t *testing.T) {
+	tests := []struct {
+		name       string
+		actorRole  domain.Role
+		wantErr    error
+		wantCalled bool
+	}{
+		{"company admin can change login email", domain.RoleCompanyAdmin, nil, true},
+		{"system admin can change login email", domain.RoleSystemAdmin, nil, true},
+		{"HR cannot change login email", domain.RoleHR, ErrAccountForbidden, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeAccountStore{target: employeeTarget()}
+			service := NewAccountService(store)
+
+			input := validAccountInput()
+			input.Email = "changed@example.com"
+			input.Role = domain.RoleEmployee
+			input.Active = true
+
+			_, err := service.Update(
+				context.Background(),
+				sessionWithRole(tt.actorRole),
+				2,
+				input,
+			)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("Update() error = %v, want %v", err, tt.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("Update() = %v, want nil", err)
+			}
+			if store.updateCalled != tt.wantCalled {
+				t.Errorf("repository UpdateAccount called = %v, want %v",
+					store.updateCalled, tt.wantCalled)
+			}
+		})
+	}
+}
+
+func TestUpdateAccountHRCannotChangeLoginEmailCase(t *testing.T) {
+	store := &fakeAccountStore{target: employeeTarget()}
+	service := NewAccountService(store)
+
+	input := validAccountInput()
+	input.Email = strings.ToUpper(store.target.Email)
+	input.Role = domain.RoleEmployee
+	input.Active = true
+
+	_, err := service.Update(
+		context.Background(),
+		sessionWithRole(domain.RoleHR),
+		2,
+		input,
+	)
+	if !errors.Is(err, ErrAccountForbidden) {
+		t.Fatalf("Update() error = %v, want ErrAccountForbidden", err)
+	}
+	if store.updateCalled {
+		t.Error("repository UpdateAccount must not be called")
 	}
 }
 

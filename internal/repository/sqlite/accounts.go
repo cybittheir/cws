@@ -460,22 +460,20 @@ WHERE company_id = ? AND user_id = ?
 	result, err = tx.ExecContext(ctx, `
 UPDATE users
 SET
+	email = coalesce(nullif(?, ''), email),
 	first_name = ?,
 	last_name = ?,
 	middle_name = ?,
-	city = ?,
-	mobile_phone = ?,
-	personal_email = ?,
-	telegram_username = ?
+	full_name = ?,
+	city = ?
 WHERE id = ?
 `,
+		strings.TrimSpace(input.Email),
 		input.FirstName,
 		input.LastName,
 		input.MiddleName,
+		joinName(input.LastName, input.FirstName, input.MiddleName),
 		input.City,
-		input.MobilePhone,
-		input.PersonalEmail,
-		input.TelegramUsername,
 		userID,
 	)
 	if err != nil {
@@ -498,7 +496,6 @@ SET
 	work_email = ?,
 	internal_phone = ?,
 	mattermost_username = ?,
-	show_personal_email = ?,
 	show_in_directory = ?,
 	primary_department_id = ?,
 	role = ?,
@@ -511,7 +508,6 @@ WHERE company_id = ? AND user_id = ?
 		input.WorkEmail,
 		input.InternalPhone,
 		input.MattermostUsername,
-		input.ShowPersonalEmail,
 		input.ShowInDirectory,
 		input.DepartmentID,
 		input.Role,

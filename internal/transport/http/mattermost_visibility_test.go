@@ -146,7 +146,7 @@ func TestDirectoryAndEmployeeCardMattermostVisibilityScopedToOrganization(t *tes
 
 	rec = renderDirectory()
 	body := rec.Body.String()
-	if !strings.Contains(body, `href="https://mattermost.example.com/@ivan_mm"`) {
+	if !strings.Contains(body, `href="mattermost://mattermost.example.com/dc/messages/@ivan_mm"`) {
 		t.Fatalf("directory does not link to Mattermost when configured:\n%s", body)
 	}
 	if strings.Contains(body, "other.example.com") || strings.Contains(body, "global.example.com") {
@@ -156,7 +156,7 @@ func TestDirectoryAndEmployeeCardMattermostVisibilityScopedToOrganization(t *tes
 	rec = renderCard()
 	body = rec.Body.String()
 	if !strings.Contains(body, "MATTERMOST") ||
-		!strings.Contains(body, `href="https://mattermost.example.com/@ivan_mm"`) {
+		!strings.Contains(body, `href="mattermost://mattermost.example.com/dc/messages/@ivan_mm"`) {
 		t.Fatalf("employee card does not link to Mattermost when configured:\n%s", body)
 	}
 }

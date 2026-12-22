@@ -8,7 +8,7 @@
       <header>
         <div>
           <p>МОЙ ПРОФИЛЬ</p>
-          <h1>Изменение контактов</h1>
+          <h1>Изменение профиля</h1>
         </div>
       </header>
 
@@ -17,70 +17,99 @@
       {{end}}
 
       <section class="card">
-        <form class="form-card" method="post" action="/profile/edit">
+        <form class="form-card profile-edit-form" method="post" action="/profile/edit">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="version" value="{{.Employee.Employee.Version}}">
 
-          <label>Мобильный телефон
-            <input
-              type="tel"
-              name="mobile_phone"
-              value="{{.Employee.User.MobilePhone}}"
-              autocomplete="tel">
-          </label>
+          <div class="profile-form-grid">
+            <div class="profile-form-column">
+              <h2>Личные данные</h2>
 
-          <label>Личный email
-            <input
-              type="email"
-              name="personal_email"
-              value="{{.Employee.User.PersonalEmail}}"
-              autocomplete="email">
-          </label>
+              <label>Фамилия
+                <input
+                  type="text"
+                  name="last_name"
+                  value="{{.Employee.User.LastName}}"
+                  autocomplete="family-name"
+                  maxlength="100"
+                  required>
+              </label>
 
-          <label>
-            <input
-              type="checkbox"
-              name="show_personal_email"
-              {{if .Employee.Employee.ShowPersonalEmail}}checked{{end}}>
-            Показывать личный email коллегам
-          </label>
+              <label>Имя
+                <input
+                  type="text"
+                  name="first_name"
+                  value="{{.Employee.User.FirstName}}"
+                  autocomplete="given-name"
+                  maxlength="100"
+                  required>
+              </label>
 
-          <label>Telegram
-            <input
-              type="text"
-              name="telegram_username"
-              value="{{.Employee.User.TelegramUsername}}"
-              placeholder="ivanpetrov">
-          </label>
+              <label>Отчество
+                <input
+                  type="text"
+                  name="middle_name"
+                  value="{{.Employee.User.MiddleName}}"
+                  autocomplete="additional-name"
+                  maxlength="100">
+              </label>
 
-                    <label>День рождения
-            <input
-              type="text"
-              name="birthday"
-              value="{{.User.BirthdayText}}"
-              placeholder="05.12.1990"
-              inputmode="numeric"
-              maxlength="10"
-              pattern="[0-3][0-9]\.[0-1][0-9]\.[0-9]{4}">
-          </label>
+              <label>День рождения
+                <input
+                  type="text"
+                  name="birthday"
+                  value="{{.User.BirthdayText}}"
+                  placeholder="05.12.1990"
+                  inputmode="numeric"
+                  maxlength="10"
+                  pattern="[0-3][0-9]\.[0-1][0-9]\.[0-9]{4}">
+              </label>
 
-          <label>
-            <input
-              type="checkbox"
-              name="show_birthday"
-              {{if .User.ShowBirthday}}checked{{end}}>
-            Показывать коллегам, что у меня сегодня день рождения
-          </label>
-          
-          {{if .MattermostEnabled}}
-          <label>Mattermost
-            <input
-              type="text"
-              name="mattermost_username"
-              value="{{.Employee.Employee.MattermostUsername}}"
-              placeholder="ivanpetrov">
-          </label>
-          {{end}}
+              <label class="checkbox-label">
+                <input
+                  type="checkbox"
+                  name="show_birthday"
+                  {{if .User.ShowBirthday}}checked{{end}}>
+                Показывать коллегам, когда у меня день рождения
+              </label>
+            </div>
+
+            <div class="profile-form-column">
+              <h2>Контакты <small class="hint">не обязательно</small></h2>
+
+              <label>Мобильный телефон
+                <input
+                  type="tel"
+                  name="mobile_phone"
+                  value="{{.Employee.User.MobilePhone}}"
+                  autocomplete="tel">
+              </label>
+
+              <label>Личный email
+                <input
+                  type="email"
+                  name="personal_email"
+                  value="{{.Employee.User.PersonalEmail}}"
+                  autocomplete="email">
+              </label>
+
+              <label class="checkbox-label">
+                <input
+                  type="checkbox"
+                  name="show_personal_email"
+                  {{if .Employee.Employee.ShowPersonalEmail}}checked{{end}}>
+                Показывать личный email в справочнике
+              </label>
+
+              <label>Telegram
+                <input
+                  type="text"
+                  name="telegram_username"
+                  value="{{.Employee.User.TelegramUsername}}"
+                  placeholder="ivanpetrov">
+              </label>
+            </div>
+          </div>
 
           <div class="management-actions">
             <button class="button" type="submit">Сохранить</button>
@@ -93,4 +122,4 @@
   {{template "footer.html" .}}
   </div>
 </body>
-</html> 
+</html>

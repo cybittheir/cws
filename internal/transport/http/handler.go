@@ -119,6 +119,8 @@ type Page struct {
 	CSRFToken                       string
 	CompanyLogoURL                  string
 	CanManageAccounts               bool
+	CanViewDirectoryTags            bool
+	CanEditLoginEmail               bool
 	IsSystemAdmin                   bool
 	CompanyAdmins                   []domain.User
 	RoleOptions                     []RoleOption
@@ -758,23 +760,35 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tags, err := h.store.Tags(r.Context(), session.ActiveCompanyID)
-	if err != nil {
-		h.logger.Printf("load directory tags: %v", err)
-		http.Error(w, "directory error", http.StatusInternalServerError)
-		return
-	}
-	if _, ok := findTag(tags, selectedTag); !ok {
-		selectedTag = 0
-	}
+	canViewTags := session.IsSystemAdmin ||
+		(session.Membership != nil && session.Membership.Active &&
+			access.CanViewDirectoryTags(session.Membership.Role))
 
-	employeeTags, err := h.store.EmployeeTagsByCompany(
-		r.Context(), session.ActiveCompanyID,
-	)
-	if err != nil {
-		h.logger.Printf("load directory employee tags: %v", err)
-		http.Error(w, "directory error", http.StatusInternalServerError)
-		return
+	var tags []domain.Tag
+	var employeeTags map[int][]domain.Tag
+	if canViewTags {
+		tags, err = h.store.Tags(r.Context(), session.ActiveCompanyID)
+		if err != nil {
+			h.logger.Printf("load directory tags: %v", err)
+			http.Error(w, "directory error", http.StatusInternalServerError)
+			return
+		}
+		if _, ok := findTag(tags, selectedTag); !ok {
+			selectedTag = 0
+		}
+
+		employeeTags, err = h.store.EmployeeTagsByCompany(
+			r.Context(), session.ActiveCompanyID,
+		)
+		if err != nil {
+			h.logger.Printf("load directory employee tags: %v", err)
+			http.Error(w, "directory error", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		// Tags are hidden from ordinary users and department managers: ignore
+		// a manually supplied tag filter instead of filtering by hidden data.
+		selectedTag = 0
 	}
 
 	// Search happens in the repository, the department filter comes next, and
@@ -841,6 +855,7 @@ func (h *Handler) directory(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:               h.csrfToken(r),
 		CanManage:               h.canManage(session),
 		CanManageAccounts:       h.canManageAccounts(session),
+		CanViewDirectoryTags:    canViewTags,
 		Found:                   found,
 		Notice:                  notice,
 		Error:                   message,
@@ -1094,6 +1109,11 @@ func (h *Handler) profileTemplate(
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	session := h.currentUser(r)
 
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+
 	version, err := strconv.Atoi(r.FormValue("version"))
 	if err != nil || version < 1 {
 		h.profileTemplate(
@@ -1116,7 +1136,28 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	lastName := session.User.LastName
+	firstName := session.User.FirstName
+	middleName := session.User.MiddleName
+	updateName := false
+	if r.PostForm.Has("last_name") {
+		updateName = true
+		lastName = strings.TrimSpace(r.PostForm.Get("last_name"))
+	}
+	if r.PostForm.Has("first_name") {
+		updateName = true
+		firstName = strings.TrimSpace(r.PostForm.Get("first_name"))
+	}
+	if r.PostForm.Has("middle_name") {
+		updateName = true
+		middleName = strings.TrimSpace(r.PostForm.Get("middle_name"))
+	}
+
 	update := repository.ContactUpdate{
+		FirstName:          firstName,
+		LastName:           lastName,
+		MiddleName:         middleName,
+		UpdateName:         updateName,
 		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
 		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
 		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
@@ -1342,6 +1383,7 @@ func (h *Handler) accountNew(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
+		CanEditLoginEmail: h.canEditLoginEmail(session),
 	})
 }
 
@@ -1505,6 +1547,7 @@ func (h *Handler) accountEdit(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
+		CanEditLoginEmail: h.canEditLoginEmail(session),
 	})
 }
 
@@ -1575,6 +1618,12 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	current, err := h.accounts.Get(r.Context(), session, targetUserID)
+	if err != nil {
+		h.accountError(w, err)
+		return
+	}
+
 	input, err := accountInputFromForm(r)
 	if err != nil {
 		h.accountFormError(
@@ -1586,7 +1635,8 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && input.MattermostUsername != "" {
+	mattermostEnabled := h.mattermostEnabled(r.Context(), session.ActiveCompanyID)
+	if !mattermostEnabled && input.MattermostUsername != "" {
 		h.accountFormError(
 			w, r, session, &targetUserID,
 			msgMattermostDisabled,
@@ -1594,6 +1644,14 @@ func (h *Handler) accountUpdate(w http.ResponseWriter, r *http.Request) {
 			msgAccountUpdateSubmit,
 		)
 		return
+	}
+
+	// Profile-only contacts (mobile phone, personal email, Telegram and the
+	// personal email visibility flag) are intentionally not updated by the
+	// account card or repository. When Mattermost is disabled the hidden
+	// field must not wipe a previously saved nickname.
+	if !mattermostEnabled {
+		input.MattermostUsername = current.MattermostUsername
 	}
 
 	updated, err := h.accounts.Update(
@@ -1781,16 +1839,23 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 		City:               strings.TrimSpace(r.FormValue("city")),
 		WorkEmail:          strings.TrimSpace(r.FormValue("work_email")),
 		InternalPhone:      strings.TrimSpace(r.FormValue("internal_phone")),
-		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
-		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
-		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
 		ShowInDirectory:    r.FormValue("show_in_directory") != "",
-		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
 		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
 		DepartmentID:       departmentID,
 		Role:               domain.Role(r.FormValue("role")),
 		Active:             r.FormValue("active") != "",
 	}, nil
+}
+
+// canEditLoginEmail reports whether the actor may change an employee's login
+// email. Company and system administrators can do it; HR keeps it read-only.
+func (h *Handler) canEditLoginEmail(session domain.SessionContext) bool {
+	if session.IsSystemAdmin {
+		return true
+	}
+
+	return session.Membership != nil && session.Membership.Active &&
+		session.Membership.Role == domain.RoleCompanyAdmin
 }
 
 func (h *Handler) accountFormError(
@@ -1863,6 +1928,7 @@ func (h *Handler) accountFormError(
 		CSRFToken:         h.csrfToken(r),
 		CanManageAccounts: h.canManageAccounts(session),
 		CanManage:         h.canManage(session),
+		CanEditLoginEmail: h.canEditLoginEmail(session),
 	})
 }
 
@@ -1949,8 +2015,8 @@ func (h *Handler) fillChrome(r *http.Request, p *Page) {
 	// Mattermost is configured per organization: the nickname field and links
 	// appear only when the current organization has its own server URL.
 	mattermost := h.companyMattermostSettings(r.Context(), p.ActiveCompanyID)
-	p.MattermostEnabled = mattermost.MattermostEnabled()
-	p.MattermostBaseURL = strings.TrimRight(strings.TrimSpace(mattermost.MattermostURL), "/")
+	p.MattermostBaseURL = mattermostDeepLinkBase(mattermost.MattermostURL)
+	p.MattermostEnabled = mattermost.MattermostEnabled() && p.MattermostBaseURL != ""
 
 	// The service catalog is the only entry point to service accounts for a
 	// responsible employee, who usually has no access to management pages.
@@ -1988,6 +2054,20 @@ func (h *Handler) log(next http.Handler) http.Handler {
 }
 
 func validateContactUpdate(update repository.ContactUpdate) string {
+	if update.UpdateName {
+		lastName := strings.TrimSpace(update.LastName)
+		firstName := strings.TrimSpace(update.FirstName)
+		middleName := strings.TrimSpace(update.MiddleName)
+		if lastName == "" || firstName == "" {
+			return msgInvalidProfileName
+		}
+		for _, value := range []string{lastName, firstName, middleName} {
+			if len([]rune(value)) > 100 || strings.ContainsAny(value, "\r\n\t") {
+				return msgInvalidProfileNameTooLong
+			}
+		}
+	}
+
 	if update.PersonalEmail != "" {
 		if _, err := mail.ParseAddress(update.PersonalEmail); err != nil {
 			return msgInvalidPersonalEmail

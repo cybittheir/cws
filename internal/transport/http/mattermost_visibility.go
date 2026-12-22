@@ -2,6 +2,8 @@ package http
 
 import (
 	"context"
+	"net/url"
+	"strings"
 
 	"corporate-workspace/internal/domain"
 )
@@ -47,4 +49,23 @@ func (h *Handler) companyMattermostSettings(
 // organization manages its own integration.
 func (h *Handler) mattermostEnabled(ctx context.Context, companyID int) bool {
 	return h.companyMattermostSettings(ctx, companyID).MattermostEnabled()
+}
+
+// mattermostDeepLinkBase converts the configured HTTPS server URL of an
+// organization into the host and path part of the Mattermost app deep link
+// for employee direct messages. Templates prepend the literal "mattermost://"
+// scheme (allowed by html/template without URL sanitization) and append
+// "/@username", producing mattermost://<host>/dc/messages/@username.
+func mattermostDeepLinkBase(rawURL string) string {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return ""
+	}
+
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+
+	return parsed.Host + "/dc/messages"
 }

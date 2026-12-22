@@ -362,7 +362,7 @@ func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
 	}
 }
 
-func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
+func TestProfileEditHasNoMattermostFieldEvenWhenConfigured(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
 		c.Integrations.MattermostBaseURL = ""
 	}))
@@ -381,8 +381,20 @@ func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
 		)
 	}
 
-	if !strings.Contains(rec.Body.String(), `name="mattermost_username"`) {
-		t.Fatalf("Mattermost field must be visible:\n%s", rec.Body.String())
+	body := rec.Body.String()
+	if strings.Contains(body, `name="mattermost_username"`) {
+		t.Fatalf("Mattermost is managed in the account card, not the profile:\n%s", body)
+	}
+	for _, fragment := range []string{
+		"Личные данные",
+		"Контакты",
+		"не обязательно",
+		`name="show_birthday"`,
+		`name="show_personal_email"`,
+	} {
+		if !strings.Contains(body, fragment) {
+			t.Errorf("profile edit page does not contain %q", fragment)
+		}
 	}
 }
 

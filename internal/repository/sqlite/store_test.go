@@ -245,6 +245,52 @@ func TestUpdateAccountChangesMembershipAndEmployee(t *testing.T) {
 	}
 }
 
+func TestUpdateAccountPreservesProfileOnlyFields(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	created, err := store.CreateAccount(ctx, 1, 1, validStoreInput(t, store), "bcrypt-hash")
+	if err != nil {
+		t.Fatalf("CreateAccount() = %v, want nil", err)
+	}
+
+	input := validStoreInput(t, store)
+	input.Email = "renamed.user@example.com"
+	input.WorkEmail = "renamed.work@example.com"
+	input.MobilePhone = "must-not-overwrite"
+	input.PersonalEmail = "must-not-overwrite@example.com"
+	input.TelegramUsername = "must-not-overwrite"
+	input.MattermostUsername = "newmattermost"
+	input.ShowPersonalEmail = false
+
+	updated, err := store.UpdateAccount(ctx, 1, 1, created.UserID, input)
+	if err != nil {
+		t.Fatalf("UpdateAccount() = %v, want nil", err)
+	}
+
+	if updated.Email != input.Email {
+		t.Errorf("Email = %q, want %q", updated.Email, input.Email)
+	}
+	if updated.FullName != "Петров Иван Алексеевич" {
+		t.Errorf("FullName = %q, want synced full name", updated.FullName)
+	}
+	if updated.MobilePhone != "+7 900 000-00-10" {
+		t.Errorf("MobilePhone = %q, want preserved profile value", updated.MobilePhone)
+	}
+	if updated.PersonalEmail != "ivan.personal@example.com" {
+		t.Errorf("PersonalEmail = %q, want preserved profile value", updated.PersonalEmail)
+	}
+	if updated.TelegramUsername != "ivanpetrov" {
+		t.Errorf("TelegramUsername = %q, want preserved profile value", updated.TelegramUsername)
+	}
+	if !updated.ShowPersonalEmail {
+		t.Error("ShowPersonalEmail = false, want preserved true")
+	}
+	if updated.MattermostUsername != "newmattermost" {
+		t.Errorf("MattermostUsername = %q, want %q", updated.MattermostUsername, "newmattermost")
+	}
+}
+
 func TestResetAccountPasswordRevokesSessions(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()

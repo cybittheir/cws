@@ -70,7 +70,7 @@ func TestDirectoryMattermostLinkUsesOfficialLogo(t *testing.T) {
 		t.Fatalf("UpdateOwnContacts() = %v", err)
 	}
 
-	configureCompanyMattermost(t, h, "https://mattermost.example.com")
+	configureCompanyMattermost(t, h, "https://mm.primorsky.online")
 	session := tagTestSession(t, h, 2)
 
 	req := httptest.NewRequest(http.MethodGet, "/directory", nil)
@@ -84,7 +84,7 @@ func TestDirectoryMattermostLinkUsesOfficialLogo(t *testing.T) {
 
 	body := rec.Body.String()
 	for _, fragment := range []string{
-		`href="https://mattermost.example.com/@ivan_mm"`,
+		`href="mattermost://mm.primorsky.online/dc/messages/@ivan_mm"`,
 		`class="chat chat-mattermost"`,
 		`viewBox="0 0 24 24"`,
 		`M12.081 0C7.048`,
@@ -97,5 +97,20 @@ func TestDirectoryMattermostLinkUsesOfficialLogo(t *testing.T) {
 	}
 	if strings.Contains(body, ">MM</a>") {
 		t.Error("directory still shows the MM text label instead of the Mattermost logo")
+	}
+}
+
+func TestMattermostDeepLinkBase(t *testing.T) {
+	cases := map[string]string{
+		"https://mm.primorsky.online":         "mm.primorsky.online/dc/messages",
+		"https://mm.primorsky.online/":        "mm.primorsky.online/dc/messages",
+		"https://mattermost.example.com:8443": "mattermost.example.com:8443/dc/messages",
+		"":                                    "",
+		"not a url":                           "",
+	}
+	for raw, want := range cases {
+		if got := mattermostDeepLinkBase(raw); got != want {
+			t.Errorf("mattermostDeepLinkBase(%q) = %q, want %q", raw, got, want)
+		}
 	}
 }

@@ -130,6 +130,13 @@ type BirthdayRecord struct {
 }
 
 type ContactUpdate struct {
+	// UpdateName enables saving the personal name fields below. Older callers
+	// that only update contacts leave it false and keep the stored name.
+	FirstName  string
+	LastName   string
+	MiddleName string
+	UpdateName bool
+
 	MobilePhone, PersonalEmail, TelegramUsername, MattermostUsername string
 	Birthday                                                         string // YYYY-MM-DD, пустая строка стирает дату
 	ShowPersonalEmail                                                bool

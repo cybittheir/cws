@@ -116,7 +116,7 @@
           <div class="profile-field">
             <small>MATTERMOST</small>
             {{if .EmployeeCard.Employee.MattermostUsername}}
-            <a href="{{.MattermostBaseURL}}/@{{.EmployeeCard.Employee.MattermostUsername}}" rel="noopener noreferrer">{{.EmployeeCard.Employee.MattermostUsername}}</a>
+            <a href="mattermost://{{.MattermostBaseURL}}/@{{.EmployeeCard.Employee.MattermostUsername}}" rel="noopener noreferrer">{{.EmployeeCard.Employee.MattermostUsername}}</a>
             {{else}}
             <span class="muted">Не указан</span>
             {{end}}

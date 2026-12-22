@@ -55,7 +55,7 @@ accounts:
 - URL сервера и токен бота хранятся для каждой организации в
   `company_settings` (`mattermost_url`, `mattermost_token_enc`) и задаются в
   карточке организации
-- Вывод: `{mattermost_url}/@{mattermost_username}`
+- Вывод: deep-link приложения Mattermost `mattermost://{host}/dc/messages/@{mattermost_username}`, где `{host}` берётся из настроенного для организации URL сервера Mattermost
 
 ### Правила
 - Никнейм нормализуется: убираются пробелы и ведущий `@`.
