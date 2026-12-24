@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/theme.js"></script>
+  <script src="/static/app.js" defer></script>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <title>{{.Title}}</title>
 </head>
@@ -79,17 +80,22 @@
             {{range .Accounts}}
             <tr>
               <td>
-                <b>{{.FullName}}</b>
+                <div class="person-cell">
+                  {{template "avatar" .}}
+                  <div class="person-details">
+                    <b>{{.FullName}}</b>
 
-                {{if eq .EmployeeID 0}}
-                <div>
-                  <span class="badge badge-warning">Нет рабочей карточки</span>
+                    {{if eq .EmployeeID 0}}
+                    <div>
+                      <span class="badge badge-warning">Нет рабочей карточки</span>
+                    </div>
+                    {{else if not .ShowInDirectory}}
+                    <div>
+                      <span class="badge badge-muted">Скрыт в справочнике</span>
+                    </div>
+                    {{end}}
+                  </div>
                 </div>
-                {{else if not .ShowInDirectory}}
-                <div>
-                  <span class="badge badge-muted">Скрыт в справочнике</span>
-                </div>
-                {{end}}
               </td>
 
               <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>

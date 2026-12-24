@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestNotificationTemplateInfosCoverFiveKinds(t *testing.T) {
+func TestNotificationTemplateInfosCoverAllKinds(t *testing.T) {
 	infos := NotificationTemplateInfos()
 
 	want := []string{
@@ -14,6 +14,12 @@ func TestNotificationTemplateInfosCoverFiveKinds(t *testing.T) {
 		NotificationTemplateInvitation,
 		NotificationTemplateBooking,
 		NotificationTemplateEvent,
+		NotificationTemplateOnboardingManager,
+		NotificationTemplateOnboardingExecutor,
+		NotificationTemplateOnboardingSysadmin,
+		NotificationTemplateOnboardingReminder,
+		NotificationTemplateOnboardingDeletion,
+		NotificationTemplateOnboardingInvitation,
 	}
 	if len(infos) != len(want) {
 		t.Fatalf("infos = %d, want %d", len(infos), len(want))

@@ -126,9 +126,14 @@
                   aria-label="Выбрать {{.User.LastName}} {{.User.FirstName}}">
               </td>
               <td>
-                <b><a href="/directory/employees/{{.Employee.ID}}">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</a></b>
-                {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
-                {{if $.CanViewDirectoryTags}}{{range index $.EmployeeTags .Employee.ID}} <span class="tag-badge">#{{.Name}}</span>{{end}}{{end}}
+                <div class="person-cell">
+                  {{template "avatar" .User}}
+                  <div class="person-details">
+                    <b><a href="/directory/employees/{{.Employee.ID}}">{{.User.LastName}} {{.User.FirstName}}{{if .User.MiddleName}} {{.User.MiddleName}}{{end}}</a></b>
+                    {{if and $group.Department (eq .Employee.ID $group.Department.HeadEmployeeID)}}<span class="hint">· Руководитель</span>{{end}}
+                    {{if $.CanViewDirectoryTags}}{{range index $.EmployeeTags .Employee.ID}} <span class="tag-badge">#{{.Name}}</span>{{end}}{{end}}
+                  </div>
+                </div>
               </td>
               <td>{{.Employee.Position}}</td>
               <td>
@@ -221,6 +226,5 @@
   {{template "footer.html" .}}
 </div>
 
-<script src="/static/app.js"></script>
 </body>
 </html>

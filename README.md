@@ -72,7 +72,7 @@ It does not alter a database that already contains users.
 .\scripts\build.ps1 -Bump
 
 # явно задать версию и номер сборки
-.\scripts\build.ps1 -Version 0.10.2 -Build 287
+.\scripts\build.ps1 -Version 0.11.1 -Build 291
 ```
 
 ## Favicon

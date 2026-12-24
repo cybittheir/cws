@@ -812,3 +812,194 @@ func TestVacationManagementDepartmentManagerSeesOwnDepartmentsOnly(t *testing.T)
 		t.Error("manager page lists a department they do not manage")
 	}
 }
+
+func TestVacationManagementAdminDeleteConfirmedCurrentYear(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	admin, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID(admin) = %v", err)
+	}
+	adminSession := sessionForUser(admin)
+
+	period, err := h.store.CreateVacationPeriod(
+		ctx, 1, 1, 2,
+		domain.VacationPeriodInput{
+			PlannedStart: "2026-12-01",
+			PlannedEnd:   "2026-12-10",
+			Comment:      "ошибочный импорт",
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreateVacationPeriod() = %v", err)
+	}
+	if _, err = h.store.FixVacationPeriods(ctx, 1, 1, []int{period.ID}); err != nil {
+		t.Fatalf("FixVacationPeriods() = %v", err)
+	}
+	if err = h.store.ConfirmVacationPeriod(ctx, 2, 1, 2, period.ID); err != nil {
+		t.Fatalf("ConfirmVacationPeriod() = %v", err)
+	}
+
+	deleteAction := `formaction="/management/vacations/` + strconv.Itoa(period.ID) + `/delete"`
+
+	req := httptest.NewRequest(http.MethodGet, "/management/vacations?year=2026", nil)
+	req = addTestUser(req, adminSession, "csrf-token")
+	rec := httptest.NewRecorder()
+	h.vacationManagementPage(rec, req)
+
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("management page status = %d, want 200; body: %s", rec.Code, body)
+	}
+	for _, want := range []string{deleteAction, "Удалить", "исправить ошибки импорта"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("administrator management page does not contain %q", want)
+		}
+	}
+
+	// HR and department managers do not receive the admin delete tool.
+	for name, role := range map[string]domain.Role{
+		"HR":                 domain.RoleHR,
+		"department manager": domain.RoleDepartmentManager,
+	} {
+		otherSession := adminSession
+		otherSession.Membership = &domain.Membership{
+			CompanyID: 1, Role: role, Active: true,
+		}
+
+		req = httptest.NewRequest(http.MethodGet, "/management/vacations?year=2026", nil)
+		req = addTestUser(req, otherSession, "csrf-token")
+		rec = httptest.NewRecorder()
+		h.vacationManagementPage(rec, req)
+
+		body = rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s management page status = %d, want 200", name, rec.Code)
+		}
+		if strings.Contains(body, deleteAction) {
+			t.Errorf("%s management page must not contain the administrator delete action", name)
+		}
+	}
+
+	form := url.Values{"year": {"2026"}}
+	req = httptest.NewRequest(
+		http.MethodPost,
+		"/management/vacations/"+strconv.Itoa(period.ID)+"/delete",
+		strings.NewReader(form.Encode()),
+	)
+	req.SetPathValue("id", strconv.Itoa(period.ID))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, adminSession, "csrf-token")
+	rec = httptest.NewRecorder()
+	h.vacationAdminDelete(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("admin delete status = %d, want 303; body: %s", rec.Code, rec.Body.String())
+	}
+	if location := rec.Header().Get("Location"); location !=
+		"/management/vacations?year=2026&status=deleted_by_admin" {
+		t.Errorf("admin delete Location = %q", location)
+	}
+
+	deleted, err := h.store.VacationPeriod(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationPeriod() = %v", err)
+	}
+	if deleted.Status != domain.VacationStatusCancelled || deleted.Published() {
+		t.Errorf("deleted period = %+v, want cancelled and unpublished", deleted)
+	}
+	history, err := h.store.VacationHistory(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationHistory() = %v", err)
+	}
+	last := history[len(history)-1]
+	if last.Action != domain.VacationActionDeleted || last.ActorUserID != 1 {
+		t.Errorf("last history entry = %+v, want admin deletion", last)
+	}
+
+	// Repeating the action after the period is cancelled reports a failure
+	// notice instead of changing anything else.
+	req = httptest.NewRequest(
+		http.MethodPost,
+		"/management/vacations/"+strconv.Itoa(period.ID)+"/delete",
+		strings.NewReader(form.Encode()),
+	)
+	req.SetPathValue("id", strconv.Itoa(period.ID))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, adminSession, "csrf-token")
+	rec = httptest.NewRecorder()
+	h.vacationAdminDelete(rec, req)
+	if rec.Code != http.StatusSeeOther ||
+		!strings.Contains(rec.Header().Get("Location"), "status=delete_failed") {
+		t.Errorf("repeated admin delete response = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestVacationAdminDeleteForbiddenForNonAdmins(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+
+	admin, err := h.store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID(admin) = %v", err)
+	}
+	employee, err := h.store.UserByID(ctx, 2)
+	if err != nil {
+		t.Fatalf("UserByID(employee) = %v", err)
+	}
+
+	period, err := h.store.CreateVacationPeriod(
+		ctx, 1, 1, 2,
+		domain.VacationPeriodInput{
+			PlannedStart: "2027-06-01",
+			PlannedEnd:   "2027-06-14",
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreateVacationPeriod() = %v", err)
+	}
+
+	adminSession := sessionForUser(admin)
+	sessions := map[string]domain.SessionContext{
+		"HR":                 adminSession,
+		"department manager": adminSession,
+		"employee":           sessionForUser(employee),
+	}
+	for name, role := range map[string]domain.Role{
+		"HR":                 domain.RoleHR,
+		"department manager": domain.RoleDepartmentManager,
+	} {
+		session := adminSession
+		session.Membership = &domain.Membership{
+			CompanyID: 1, Role: role, Active: true,
+		}
+		sessions[name] = session
+	}
+
+	for name, session := range sessions {
+		form := url.Values{"year": {"2027"}}
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/management/vacations/"+strconv.Itoa(period.ID)+"/delete",
+			strings.NewReader(form.Encode()),
+		)
+		req.SetPathValue("id", strconv.Itoa(period.ID))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req = addTestUser(req, session, "csrf-token")
+		rec := httptest.NewRecorder()
+		h.vacationAdminDelete(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s admin delete status = %d, want 403", name, rec.Code)
+		}
+	}
+
+	current, err := h.store.VacationPeriod(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationPeriod() = %v", err)
+	}
+	if current.Status != domain.VacationStatusPlanning {
+		t.Errorf("period status after forbidden requests = %q, want planning", current.Status)
+	}
+}

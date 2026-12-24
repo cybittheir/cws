@@ -21,13 +21,16 @@
 
       <section class="card profile-card">
         <div class="profile-head">
-          <div>
-            <span class="profile-role">{{.EmployeeCard.Employee.Position}}</span>
-            <h2>
-              {{.EmployeeCard.User.LastName}}
-              {{.EmployeeCard.User.FirstName}}
-              {{if .EmployeeCard.User.MiddleName}}{{.EmployeeCard.User.MiddleName}}{{end}}
-            </h2>
+          <div class="profile-identity">
+            {{template "avatar" .EmployeeCard.User}}
+            <div>
+              <span class="profile-role">{{.EmployeeCard.Employee.Position}}</span>
+              <h2>
+                {{.EmployeeCard.User.LastName}}
+                {{.EmployeeCard.User.FirstName}}
+                {{if .EmployeeCard.User.MiddleName}}{{.EmployeeCard.User.MiddleName}}{{end}}
+              </h2>
+            </div>
           </div>
 
           <div class="form-actions">

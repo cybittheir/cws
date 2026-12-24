@@ -44,7 +44,12 @@
   <tbody>
     {{range .CompanyAdmins}}
     <tr>
-      <td>{{.LastName}} {{.FirstName}} {{.MiddleName}}</td>
+      <td>
+        <div class="person-cell">
+          {{template "avatar" .}}
+          <span>{{.LastName}} {{.FirstName}} {{.MiddleName}}</span>
+        </div>
+      </td>
       <td>{{.Email}}</td>
       <td>
         <form method="post" action="/management/organizations/{{$.Company.ID}}/admins/{{.ID}}/reset-password">

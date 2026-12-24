@@ -132,12 +132,18 @@ func (h *Handler) serviceCreate(w http.ResponseWriter, r *http.Request) {
 	name, description, kind, _ := serviceFromForm(r)
 	service := &domain.Service{
 		Name: name, Description: description, Kind: kind, Active: true,
+		IsEmailService: r.FormValue("is_email_service") != "",
 	}
 
-	_, err := h.store.CreateService(
+	serviceID, err := h.store.CreateService(
 		r.Context(), session.User.ID, session.ActiveCompanyID,
 		name, description, kind,
 	)
+	if err == nil && service.IsEmailService {
+		err = h.store.SetServiceEmailFlag(
+			r.Context(), session.User.ID, session.ActiveCompanyID, serviceID, true,
+		)
+	}
 	if err != nil {
 		message, known := serviceUserMessage(err)
 		status := http.StatusBadRequest
@@ -220,11 +226,18 @@ func (h *Handler) serviceUpdate(w http.ResponseWriter, r *http.Request) {
 	name, description, kind, active := serviceFromForm(r)
 	service.Name, service.Description = name, description
 	service.Kind, service.Active = kind, active
+	service.IsEmailService = r.FormValue("is_email_service") != ""
 
 	err = h.store.UpdateService(
 		r.Context(), session.User.ID, session.ActiveCompanyID, id,
 		name, description, kind, active,
 	)
+	if err == nil {
+		err = h.store.SetServiceEmailFlag(
+			r.Context(), session.User.ID, session.ActiveCompanyID, id,
+			service.IsEmailService,
+		)
+	}
 	if err != nil {
 		message, known := serviceUserMessage(err)
 		status := http.StatusBadRequest

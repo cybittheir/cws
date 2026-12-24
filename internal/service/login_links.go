@@ -140,6 +140,80 @@ func (s *LoginLinkService) Request(ctx context.Context, companyID int, email str
 	return s.mail.Send(ctx, companyID, message)
 }
 
+// SendLoginInvitation sends the onboarding welcome/login link using the
+// editable onboarding invitation template after the account is activated.
+func (s *LoginLinkService) SendLoginInvitation(
+	ctx context.Context,
+	companyID int,
+	email string,
+) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if !strings.Contains(email, "@") {
+		return nil
+	}
+
+	target, err := s.store.LoginTarget(ctx, email, companyID)
+	if errors.Is(err, repository.ErrLoginTargetNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if target.UserStatus != "active" || !target.MembershipActive {
+		return nil
+	}
+
+	token, hash, err := newInvitationToken()
+	if err != nil {
+		return err
+	}
+
+	now := s.now().UTC()
+	expires := now.Add(loginLinkTTL)
+	if err := s.store.CreateLoginLink(ctx, target.UserID, companyID, hash, now, expires, loginLinkCooldown); err != nil {
+		if errors.Is(err, repository.ErrLinkTooSoon) {
+			return nil
+		}
+		return err
+	}
+
+	company, err := s.store.GetCompany(ctx, companyID)
+	if err != nil {
+		return fmt.Errorf("load company for onboarding link: %w", err)
+	}
+	baseURL, err := s.urls.AppBaseURL(ctx, companyID)
+	if err != nil {
+		return fmt.Errorf("resolve company address: %w", err)
+	}
+	link := strings.TrimRight(baseURL, "/") + "/login/link/" + token
+
+	template, _ := domain.DefaultNotificationTemplate(domain.NotificationTemplateOnboardingInvitation)
+	if provider, ok := s.mail.(notificationTemplateProvider); ok {
+		if loaded, err := provider.NotificationTemplate(
+			ctx, companyID, domain.NotificationTemplateOnboardingInvitation,
+		); err == nil {
+			template = loaded
+		}
+	}
+
+	textVars := map[string]string{"LINK": link}
+	htmlVars := map[string]string{
+		"LINK": fmt.Sprintf(`<a href="%s">%s</a>`, link, link),
+	}
+	subject, text, htmlBody := renderNotificationTemplate(
+		template, company.Name,
+		notificationPerson{
+			FirstName: target.FirstName, LastName: target.LastName,
+			MiddleName: target.MiddleName, FullName: target.FullName,
+		},
+		textVars, htmlVars,
+	)
+
+	return s.mail.Send(ctx, companyID, mailer.Message{
+		To: target.Email, Subject: subject, Text: text, HTML: htmlBody,
+	})
+}
+
 // Check reports whether the link can still be used, without spending it.
 func (s *LoginLinkService) Check(ctx context.Context, token string) error {
 	return s.store.LoginLinkValid(ctx, HashInvitationToken(token), s.now().UTC())

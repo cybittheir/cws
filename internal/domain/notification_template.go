@@ -7,6 +7,13 @@ const (
 	NotificationTemplateBooking    = "booking"
 	NotificationTemplateEvent      = "event"
 
+	NotificationTemplateOnboardingManager    = "onboarding_manager"
+	NotificationTemplateOnboardingExecutor   = "onboarding_executor"
+	NotificationTemplateOnboardingSysadmin   = "onboarding_sysadmin"
+	NotificationTemplateOnboardingReminder   = "onboarding_reminder"
+	NotificationTemplateOnboardingDeletion   = "onboarding_deletion"
+	NotificationTemplateOnboardingInvitation = "onboarding_invitation"
+
 	NotificationTemplateSubjectMaxLen = 200
 	NotificationTemplateBodyMaxLen    = 10000
 )
@@ -58,6 +65,43 @@ const (
 	notificationTemplateEventSubject = "Напоминание о событии — %COMPANY%"
 	notificationTemplateEventBody    = "Добрый день, %NAME%!\n\n" +
 		"%EVENT%\n\nОткрыть в календаре: %EVENT_URL%"
+
+	notificationTemplateOnboardingManagerSubject = "Заявка на рабочее место: %CANDIDATE% — %COMPANY%"
+	notificationTemplateOnboardingManagerBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Вам назначена заявка на рабочее место для %CANDIDATE%.\n" +
+		"Дата выхода: %START_DATE%.\n" +
+		"Открыть карточку кандидата: %LINK%\n\n" +
+		"Ссылка действует 2 часа и открывает вход без пароля."
+
+	notificationTemplateOnboardingExecutorSubject = "Заявка на доступ для %CANDIDATE% — %COMPANY%"
+	notificationTemplateOnboardingExecutorBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Для кандидата %CANDIDATE% (выход %START_DATE%) необходимы сервисы:\n%SERVICES%\n\n" +
+		"Email кандидата: %EMAIL%\n" +
+		"Открыть заявку: %LINK%"
+
+	notificationTemplateOnboardingSysadminSubject = "Заявка на оборудование рабочего места: %CANDIDATE% — %COMPANY%"
+	notificationTemplateOnboardingSysadminBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Требуется оборудовать рабочее место для %CANDIDATE%.\n" +
+		"Дата выхода: %START_DATE%.\n" +
+		"Открыть заявку: %LINK%"
+
+	notificationTemplateOnboardingReminderSubject = "Напоминание о заявке на рабочее место: %CANDIDATE% — %COMPANY%"
+	notificationTemplateOnboardingReminderBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Напоминаем о заявке на рабочее место для %CANDIDATE%.\n" +
+		"Дата выхода: %START_DATE%.\n" +
+		"Остались невыполненные задачи:\n%SERVICES%\n\n" +
+		"Открыть заявку: %LINK%"
+
+	notificationTemplateOnboardingDeletionSubject = "Удаление учётных записей кандидата: %CANDIDATE% — %COMPANY%"
+	notificationTemplateOnboardingDeletionBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Кандидат %CANDIDATE% не вышел на работу. Заявка отменена.\n" +
+		"Удалите или верните ресурсы по сервисам:\n%SERVICES%\n\n" +
+		"Открыть заявку: %LINK%"
+
+	notificationTemplateOnboardingInvitationSubject = "Доступ в «%COMPANY%» открыт"
+	notificationTemplateOnboardingInvitationBody    = "Здравствуйте, %FULLNAME%!\n\n" +
+		"Ваш доступ в корпоративное пространство «%COMPANY%» активирован.\n" +
+		"Войти можно по ссылке: %LINK%"
 )
 
 func notificationTemplateCommonVariables(extra ...NotificationTemplateVariable) []NotificationTemplateVariable {
@@ -126,6 +170,77 @@ var notificationTemplateInfos = []NotificationTemplateInfo{
 		DefaultSubject: notificationTemplateEventSubject,
 		DefaultBody:    notificationTemplateEventBody,
 	},
+	{
+		Kind:        NotificationTemplateOnboardingManager,
+		Label:       "Заявка: руководителю",
+		Description: "Письмо руководителю со ссылкой на карточку кандидата.",
+		Variables: notificationTemplateOnboardingVariables(
+			NotificationTemplateVariable{Token: "%LINK%", Description: "одноразовая ссылка-вход на карточку кандидата"},
+		),
+		DefaultSubject: notificationTemplateOnboardingManagerSubject,
+		DefaultBody:    notificationTemplateOnboardingManagerBody,
+	},
+	{
+		Kind:        NotificationTemplateOnboardingExecutor,
+		Label:       "Заявка: исполнителю",
+		Description: "Письмо ответственному за сервисы кандидата.",
+		Variables: notificationTemplateOnboardingVariables(
+			NotificationTemplateVariable{Token: "%SERVICES%", Description: "список необходимых сервисов"},
+			NotificationTemplateVariable{Token: "%LINK%", Description: "ссылка на карточку кандидата"},
+		),
+		DefaultSubject: notificationTemplateOnboardingExecutorSubject,
+		DefaultBody:    notificationTemplateOnboardingExecutorBody,
+	},
+	{
+		Kind:        NotificationTemplateOnboardingSysadmin,
+		Label:       "Заявка: сисадмину",
+		Description: "Письмо ответственному за оборудование рабочего места.",
+		Variables: notificationTemplateOnboardingVariables(
+			NotificationTemplateVariable{Token: "%LINK%", Description: "ссылка на карточку кандидата"},
+		),
+		DefaultSubject: notificationTemplateOnboardingSysadminSubject,
+		DefaultBody:    notificationTemplateOnboardingSysadminBody,
+	},
+	{
+		Kind:        NotificationTemplateOnboardingReminder,
+		Label:       "Заявка: напоминание",
+		Description: "Напоминание исполнителям и HR/Администраторам за день до выхода.",
+		Variables: notificationTemplateOnboardingVariables(
+			NotificationTemplateVariable{Token: "%SERVICES%", Description: "список невыполненных задач"},
+			NotificationTemplateVariable{Token: "%LINK%", Description: "ссылка на карточку кандидата"},
+		),
+		DefaultSubject: notificationTemplateOnboardingReminderSubject,
+		DefaultBody:    notificationTemplateOnboardingReminderBody,
+	},
+	{
+		Kind:        NotificationTemplateOnboardingDeletion,
+		Label:       "Заявка: удаление",
+		Description: "Письмо исполнителям при отмене заявки или удалении сервиса.",
+		Variables: notificationTemplateOnboardingVariables(
+			NotificationTemplateVariable{Token: "%SERVICES%", Description: "список сервисов для удаления"},
+			NotificationTemplateVariable{Token: "%LINK%", Description: "ссылка на карточку кандидата"},
+		),
+		DefaultSubject: notificationTemplateOnboardingDeletionSubject,
+		DefaultBody:    notificationTemplateOnboardingDeletionBody,
+	},
+	{
+		Kind:        NotificationTemplateOnboardingInvitation,
+		Label:       "Заявка: приглашение",
+		Description: "Письмо кандидату после активации с доступом на сайт.",
+		Variables: notificationTemplateCommonVariables(
+			NotificationTemplateVariable{Token: "%LINK%", Description: "ссылка для входа на сайт"},
+		),
+		DefaultSubject: notificationTemplateOnboardingInvitationSubject,
+		DefaultBody:    notificationTemplateOnboardingInvitationBody,
+	},
+}
+
+func notificationTemplateOnboardingVariables(extra ...NotificationTemplateVariable) []NotificationTemplateVariable {
+	return notificationTemplateCommonVariables(append([]NotificationTemplateVariable{
+		{Token: "%CANDIDATE%", Description: "ФИО кандидата"},
+		{Token: "%START_DATE%", Description: "дата выхода кандидата"},
+		{Token: "%EMAIL%", Description: "email кандидата"},
+	}, extra...)...)
 }
 
 // NotificationTemplateInfos returns all editable notification kinds in the

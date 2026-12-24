@@ -606,6 +606,138 @@ th{background:var(--surface-alt);color:var(--muted);font-size:11px;text-transfor
   }
 }
 
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin: -6px 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--accent-soft);
+  color: var(--link);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.person-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.person-details {
+  min-width: 0;
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.profile-identity .avatar {
+  flex-basis: 48px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.profile-avatar-card {
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+
+.profile-avatar-editor {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.profile-avatar-preview .avatar {
+  flex-basis: 72px;
+  width: 72px;
+  height: 72px;
+  margin: 0;
+  font-size: 24px;
+}
+
+.profile-avatar-actions h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.profile-avatar-actions .hint {
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+
+.avatar-upload-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.avatar-upload-form input[type="file"] {
+  max-width: 240px;
+  font: inherit;
+}
+
+.avatar-delete-form {
+  margin: 8px 0 0;
+}
+
+.channel-test {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.channel-test .hint {
+  margin: 0;
+}
+
+.account-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.account-avatar-row .avatar {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.account-avatar-row .hint {
+  margin: 0;
+}
+
 .app {
   display: flex;
   flex-direction: column;
@@ -1289,6 +1421,7 @@ button.danger {
 .vacation-table{width:100%;border-collapse:collapse}
 .vacation-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .vacation-table tr.status-cancelled{opacity:.6}
+.vacation-row-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .vacation-resolve{display:flex;gap:10px;flex-wrap:wrap}
 .vacation-resolve form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
 .vacation-resolve input[type=text]{padding:8px;border:1px solid var(--border);border-radius:5px;min-width:200px}

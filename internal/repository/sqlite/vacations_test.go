@@ -312,3 +312,63 @@ func TestVacationCancelRequestRejectedRestoresApproved(t *testing.T) {
 		t.Errorf("period = %+v, want approved and published", current)
 	}
 }
+
+func TestVacationAdminDeleteConfirmedCurrentYearAnyEmployee(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	period := createVacationForTest(t, store, "2026-12-01", "2026-12-10")
+	if _, err := store.FixVacationPeriods(ctx, 1, 1, []int{period.ID}); err != nil {
+		t.Fatalf("FixVacationPeriods() = %v, want nil", err)
+	}
+	if err := store.ConfirmVacationPeriod(ctx, 2, 1, 2, period.ID); err != nil {
+		t.Fatalf("ConfirmVacationPeriod() = %v, want nil", err)
+	}
+
+	if err := store.DeleteVacationPeriodByAdmin(ctx, 1, 1, period.ID); err != nil {
+		t.Fatalf("DeleteVacationPeriodByAdmin() = %v, want nil", err)
+	}
+
+	cancelled, err := store.VacationPeriod(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationPeriod() = %v, want nil", err)
+	}
+	if cancelled.Status != domain.VacationStatusCancelled || cancelled.Published() {
+		t.Errorf("admin-deleted period = %+v, want cancelled and unpublished", cancelled)
+	}
+
+	history, err := store.VacationHistory(ctx, 1, period.ID)
+	if err != nil {
+		t.Fatalf("VacationHistory() = %v, want nil", err)
+	}
+	last := history[len(history)-1]
+	if last.Action != domain.VacationActionDeleted ||
+		last.FromStatus != domain.VacationStatusApproved ||
+		last.ToStatus != domain.VacationStatusCancelled ||
+		last.ActorUserID != 1 ||
+		last.Details != "deleted by administrator" {
+		t.Errorf("last history entry = %+v, want administrator deletion", last)
+	}
+
+	var auditCount int
+	if err = store.db.QueryRowContext(ctx, `
+SELECT count(*) FROM audit_logs
+WHERE company_id = 1 AND action = 'vacation.deleted_by_admin' AND entity_id = ?
+`, period.ID).Scan(&auditCount); err != nil {
+		t.Fatalf("query admin delete audit: %v", err)
+	}
+	if auditCount != 1 {
+		t.Errorf("admin delete audit rows = %d, want 1", auditCount)
+	}
+
+	if err = store.DeleteVacationPeriodByAdmin(ctx, 1, 1, period.ID); !errors.Is(
+		err, repository.ErrVacationTransition,
+	) {
+		t.Errorf("repeated admin delete = %v, want ErrVacationTransition", err)
+	}
+	if err = store.DeleteVacationPeriodByAdmin(ctx, 1, 2, period.ID); !errors.Is(
+		err, repository.ErrVacationNotFound,
+	) {
+		t.Errorf("cross-company admin delete = %v, want ErrVacationNotFound", err)
+	}
+}

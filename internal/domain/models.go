@@ -28,7 +28,9 @@ type Service struct {
 	Description string
 	Kind        string
 	Active      bool
-	Signers     []ServiceSigner
+	// ServiceSigners order responsible positions and their priority.
+	Signers        []ServiceSigner
+	IsEmailService bool
 }
 
 // ServiceSigner links a service to a position; the lower Priority wins.
@@ -77,6 +79,7 @@ type User struct {
 	Email            string
 	PasswordHash     string
 	Name             string
+	AvatarImage      string
 	FirstName        string
 	LastName         string
 	MiddleName       string
@@ -200,6 +203,8 @@ type Account struct {
 	LastName           string
 	MiddleName         string
 	FullName           string
+	AvatarImage        string
+	IsSysadmin         bool
 	Position           string
 	PositionID         int
 	City               string
@@ -233,6 +238,7 @@ type AccountInput struct {
 	PersonalEmail      string
 	ShowPersonalEmail  bool
 	ShowInDirectory    bool
+	IsSysadmin         bool
 	TelegramUsername   string
 	MattermostUsername string
 	DepartmentID       int

@@ -362,7 +362,7 @@ func TestProfileEditHidesMattermostWhenDisabled(t *testing.T) {
 	}
 }
 
-func TestProfileEditHasNoMattermostFieldEvenWhenConfigured(t *testing.T) {
+func TestProfileEditShowsMattermostWhenEnabled(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, func(c *config.Config) {
 		c.Integrations.MattermostBaseURL = ""
 	}))
@@ -382,8 +382,8 @@ func TestProfileEditHasNoMattermostFieldEvenWhenConfigured(t *testing.T) {
 	}
 
 	body := rec.Body.String()
-	if strings.Contains(body, `name="mattermost_username"`) {
-		t.Fatalf("Mattermost is managed in the account card, not the profile:\n%s", body)
+	if !strings.Contains(body, `name="mattermost_username"`) {
+		t.Fatalf("Mattermost field must be shown in the profile when configured:\n%s", body)
 	}
 	for _, fragment := range []string{
 		"Личные данные",

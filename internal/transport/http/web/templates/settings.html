@@ -80,6 +80,12 @@
                 {{if .User.CalendarDigestEmail}}checked{{end}}>
               Почта
             </label>
+            <div class="channel-test">
+              <button class="secondary compact" type="submit" formaction="/settings/test/email" formmethod="post" {{if not (and .Channels .Channels.EmailAvailable)}}disabled{{end}}>Тест</button>
+              {{if not (and .Channels .Channels.EmailAvailable)}}
+              <span class="hint">{{if .Channels}}{{.Channels.EmailHint}}{{else}}Почта не настроена в управлении уведомлениями.{{end}}</span>
+              {{end}}
+            </div>
 
             {{if and .Channels .Channels.TelegramAvailable}}
             <label class="checkbox">
@@ -87,6 +93,9 @@
                 {{if .User.CalendarDigestTelegram}}checked{{end}}>
               Telegram
             </label>
+            <div class="channel-test">
+              <button class="secondary compact" type="submit" formaction="/settings/test/telegram" formmethod="post">Тест</button>
+            </div>
             {{else}}
             <label class="checkbox disabled">
               <input type="checkbox" disabled
@@ -96,6 +105,9 @@
             <p class="hint">
               {{if .Channels}}{{.Channels.TelegramHint}}{{else}}Telegram недоступен.{{end}}
             </p>
+            <div class="channel-test">
+              <button class="secondary compact" type="submit" formaction="/settings/test/telegram" formmethod="post" disabled>Тест</button>
+            </div>
             {{end}}
 
             {{if and .Channels .Channels.MattermostAvailable}}
@@ -104,6 +116,9 @@
                 {{if .User.CalendarDigestMattermost}}checked{{end}}>
               Mattermost
             </label>
+            <div class="channel-test">
+              <button class="secondary compact" type="submit" formaction="/settings/test/mattermost" formmethod="post">Тест</button>
+            </div>
             {{else}}
             <label class="checkbox disabled">
               <input type="checkbox" disabled
@@ -113,6 +128,9 @@
             <p class="hint">
               {{if .Channels}}{{.Channels.MattermostHint}}{{else}}Mattermost недоступен.{{end}}
             </p>
+            <div class="channel-test">
+              <button class="secondary compact" type="submit" formaction="/settings/test/mattermost" formmethod="post" disabled>Тест</button>
+            </div>
             {{end}}
           </fieldset>
 

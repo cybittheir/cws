@@ -36,6 +36,36 @@ func (s *Store) UserByID(ctx context.Context, userID int) (domain.User, error) {
 	return s.user(ctx, userID)
 }
 
+func (s *Store) UserAvatar(ctx context.Context, userID int) (string, error) {
+	var image string
+	err := s.db.QueryRowContext(ctx, `
+SELECT coalesce(avatar_image, '')
+FROM users
+WHERE id = ?
+`, userID).Scan(&image)
+
+	return image, err
+}
+
+func (s *Store) UpdateUserAvatar(ctx context.Context, userID int, avatarImage string) error {
+	result, err := s.db.ExecContext(ctx, `
+UPDATE users SET avatar_image = ? WHERE id = ?
+`, strings.TrimSpace(avatarImage), userID)
+	if err != nil {
+		return err
+	}
+
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("user not found")
+	}
+
+	return nil
+}
+
 func (s *Store) user(ctx context.Context, userID int) (domain.User, error) {
 	var user domain.User
 
@@ -46,6 +76,7 @@ SELECT
 	password_hash,
 	full_name,
 	theme,
+	avatar_image,
 	first_name,
 	last_name,
 	middle_name,
@@ -72,6 +103,7 @@ WHERE id = ? AND status = 'active'
 		&user.PasswordHash,
 		&user.Name,
 		&user.Theme,
+		&user.AvatarImage,
 		&user.FirstName,
 		&user.LastName,
 		&user.MiddleName,

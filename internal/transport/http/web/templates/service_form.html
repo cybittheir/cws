@@ -30,11 +30,16 @@
         </label>
 
         {{if .Service.ID}}
-        <label>
+        <label class="checkbox-label">
           <input type="checkbox" name="active" value="1" {{if .Service.Active}}checked{{end}}>
-          Активен
+          Сервис активен
         </label>
         {{end}}
+
+        <label class="checkbox-label">
+          <input type="checkbox" name="is_email_service" value="1" {{if .Service.IsEmailService}}checked{{end}}>
+          Сервис корпоративной почты (может быть только один)
+        </label>
 
         <div class="form-actions">
           <button class="primary" type="submit">{{.SubmitLabel}}</button>

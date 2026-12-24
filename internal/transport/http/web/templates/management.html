@@ -64,6 +64,17 @@
         </section>
         {{end}}
 
+        {{if .CanManageAccounts}}
+        <section class="management-card">
+          <h2>Заявки на рабочие места</h2>
+          <p>Кандидаты до выхода на работу: выбор сервисов руководителем, оборудование рабочего места, согласование и активация.</p>
+          <div class="management-actions">
+            <a class="button" href="/management/onboarding">Заявки на рабочие места</a>
+            <a class="button secondary" href="/management/onboarding/new">Новая заявка</a>
+          </div>
+        </section>
+        {{end}}
+
         {{if .CanManageServices}}
         <section class="management-card">
           <h2>Сервисы</h2>

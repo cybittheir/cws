@@ -74,6 +74,7 @@ func New(c config.Config, l *log.Logger) (*App, error) {
 	// and share the same store.
 	box, _ := service.NewSecretBox(c.Security.SecretKey)
 	scheduler := service.NewDigestScheduler(s, service.NewSettingsService(s, box), l)
+	scheduler.SetHosts(service.NewHostService(s, c.PublicBaseURL, c.IsAdminHost))
 	scheduler.Start()
 
 	primaryAddr, extraAddrs := c.ListenAddresses()

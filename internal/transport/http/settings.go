@@ -1,10 +1,12 @@
 package http
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/service"
 )
 
 const themeCookie = "theme"
@@ -35,13 +37,121 @@ func (h *Handler) syncThemeCookie(w http.ResponseWriter, r *http.Request, theme 
 
 func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 	notice := ""
-	if r.URL.Query().Get("saved") == "1" {
+	switch r.URL.Query().Get("saved") {
+	case "1":
 		notice = msgSettingsSaved
+	}
+	switch r.URL.Query().Get("test") {
+	case "email":
+		notice = "Тестовое письмо отправлено."
+	case "telegram":
+		notice = "Тестовое сообщение в Telegram отправлено."
+	case "mattermost":
+		notice = "Тестовое сообщение в Mattermost отправлено."
 	}
 
 	telegram := h.telegramConnectView(r.Context(), h.currentUser(r))
 	channels := h.notificationChannelsView(r.Context(), h.currentUser(r))
 	h.settingsTemplate(w, r, http.StatusOK, notice, "", telegram, channels)
+}
+
+func (h *Handler) settingsTestError(
+	w http.ResponseWriter,
+	r *http.Request,
+	session domain.SessionContext,
+	status int,
+	message string,
+) {
+	telegram := h.telegramConnectView(r.Context(), session)
+	channels := h.notificationChannelsView(r.Context(), session)
+	h.settingsTemplate(w, r, status, "", message, telegram, channels)
+}
+
+func (h *Handler) settingsTestEmail(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+	channels := h.notificationChannelsView(r.Context(), session)
+	if !channels.EmailAvailable {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"Почта не настроена: включите и сохраните SMTP в управлении уведомлениями.")
+		return
+	}
+	user, err := h.store.UserByID(r.Context(), session.User.ID)
+	if err != nil || strings.TrimSpace(user.Email) == "" {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"У вашей учётной записи не указан email для получения тестового письма.")
+		return
+	}
+	if err := h.settings.SendTest(r.Context(), session.ActiveCompanyID, user.Email); err != nil {
+		message := "Не удалось отправить тестовое письмо: " + err.Error()
+		if runes := []rune(message); len(runes) > 300 {
+			message = string(runes[:300]) + "…"
+		}
+		h.settingsTestError(w, r, session, http.StatusBadRequest, message)
+		return
+	}
+	http.Redirect(w, r, "/settings?test=email", http.StatusSeeOther)
+}
+
+func (h *Handler) settingsTestTelegram(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+	channels := h.notificationChannelsView(r.Context(), session)
+	if !channels.TelegramAvailable {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"Telegram не подключён: подключите бота уведомлений и сохраните chat ID.")
+		return
+	}
+	user, err := h.store.UserByID(r.Context(), session.User.ID)
+	if err != nil || !user.TelegramBotConnected() {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"Telegram не подключён: подключите бота уведомлений и сохраните chat ID.")
+		return
+	}
+	if err := h.settings.SendTelegram(
+		r.Context(), session.ActiveCompanyID, user.TelegramChatID,
+		"Тестовое сообщение Corporate Workspace. Если вы видите его, настройки Telegram работают.",
+	); err != nil {
+		message := "Не удалось отправить сообщение в Telegram: " + err.Error()
+		if errors.Is(err, service.ErrTelegramNotConfigured) {
+			message = "Отправка в Telegram не настроена: укажите и сохраните токен бота (и URL прокси, если используется)."
+		}
+		if runes := []rune(message); len(runes) > 300 {
+			message = string(runes[:300]) + "…"
+		}
+		h.settingsTestError(w, r, session, http.StatusBadRequest, message)
+		return
+	}
+	http.Redirect(w, r, "/settings?test=telegram", http.StatusSeeOther)
+}
+
+func (h *Handler) settingsTestMattermost(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+	channels := h.notificationChannelsView(r.Context(), session)
+	if !channels.MattermostAvailable {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"Mattermost не настроен: укажите сервер и токен в управлении уведомлениями, а также никнейм в профиле.")
+		return
+	}
+	entry, err := h.store.EmployeeByUser(r.Context(), session.ActiveCompanyID, session.User.ID)
+	if err != nil || strings.TrimSpace(entry.Employee.MattermostUsername) == "" {
+		h.settingsTestError(w, r, session, http.StatusBadRequest,
+			"Mattermost не настроен: укажите никнейм Mattermost в профиле.")
+		return
+	}
+	if err := h.settings.SendMattermost(
+		r.Context(), session.ActiveCompanyID, entry.Employee.MattermostUsername,
+		"Тестовое сообщение Corporate Workspace. Если вы видите его, настройки Mattermost работают.",
+	); err != nil {
+		message := "Не удалось отправить сообщение в Mattermost: " + err.Error()
+		if errors.Is(err, service.ErrMattermostNotConfigured) {
+			message = "Отправка в Mattermost не настроена: укажите и сохраните URL сервера и токен бота."
+		}
+		if runes := []rune(message); len(runes) > 300 {
+			message = string(runes[:300]) + "…"
+		}
+		h.settingsTestError(w, r, session, http.StatusBadRequest, message)
+		return
+	}
+	http.Redirect(w, r, "/settings?test=mattermost", http.StatusSeeOther)
 }
 
 func (h *Handler) settingsTemplate(

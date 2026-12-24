@@ -54,6 +54,13 @@ var (
 	ErrVacationTransition      = errors.New("vacation transition is not allowed")
 	ErrVacationOverlap         = errors.New("vacation period overlaps another period")
 	ErrVacationEmployee        = errors.New("vacation employee not found")
+	ErrOnboardingNotFound      = errors.New("onboarding request not found")
+	ErrOnboardingInvalid       = errors.New("invalid onboarding request")
+	ErrOnboardingEmailTaken    = errors.New("onboarding email is already used")
+	ErrOnboardingNoSysadmin    = errors.New("no active office system administrator")
+	ErrOnboardingTokenInvalid  = errors.New("onboarding token is invalid or expired")
+	ErrOnboardingTransition    = errors.New("onboarding action is not allowed in this state")
+	ErrOnboardingForbidden     = errors.New("onboarding action is forbidden")
 	ErrCompanyLinkNotFound     = errors.New("company link not found")
 	ErrTelegramCodeInvalid     = errors.New("telegram registration code is invalid or expired")
 )
@@ -147,6 +154,11 @@ type ContactUpdate struct {
 type Store interface {
 	Authenticate(context.Context, string, string) (domain.User, error)
 	UserByID(context.Context, int) (domain.User, error)
+	// UserAvatar returns the relative uploaded avatar path of a user, or ""
+	// when no avatar was uploaded.
+	UserAvatar(context.Context, int) (string, error)
+	// UpdateUserAvatar stores the relative uploaded avatar path for the user.
+	UpdateUserAvatar(ctx context.Context, userID int, avatarImage string) error
 
 	// SearchUsers finds users by email, full name or employee work email.
 	// It is intended for administrators selecting an existing user.
@@ -201,6 +213,30 @@ type Store interface {
 	ServiceAccounts(ctx context.Context, companyID, serviceID int) ([]domain.ServiceAccount, error)
 	ServiceAccountsByEmployee(ctx context.Context, companyID, employeeID int) ([]domain.ServiceAccount, error)
 	ServiceSummaries(ctx context.Context, companyID int) (map[int]domain.ServiceSummary, error)
+	// SetServiceEmailFlag marks one active service as the corporate email provider.
+	SetServiceEmailFlag(ctx context.Context, actorUserID, companyID, serviceID int, isEmail bool) error
+
+	// Onboarding requests
+	CreateOnboardingRequest(ctx context.Context, actorUserID, companyID int, input domain.OnboardingInput) (domain.OnboardingRequest, error)
+	OnboardingRequests(ctx context.Context, companyID int, archive bool) ([]domain.OnboardingRequest, error)
+	OnboardingRequest(ctx context.Context, companyID, requestID int) (domain.OnboardingRequest, error)
+	UpdateOnboardingSelection(ctx context.Context, actorUserID, companyID, requestID int, input domain.OnboardingSelectionInput) (domain.OnboardingRequest, error)
+	AddOnboardingComment(ctx context.Context, actorUserID, companyID, requestID int, stage, body string) error
+	SetOnboardingEmail(ctx context.Context, actorUserID, companyID, requestID int, email string) (domain.OnboardingRequest, error)
+	OnboardingManagerRecipients(ctx context.Context, companyID, requestID int) ([]domain.OnboardingRecipient, error)
+	OnboardingHRRecipients(ctx context.Context, companyID int) ([]domain.OnboardingRecipient, error)
+	OnboardingHasSysadmin(ctx context.Context, companyID int) (bool, error)
+	ReplaceOnboardingTokens(ctx context.Context, actorUserID, companyID, requestID int, tokens []domain.OnboardingTokenInput) error
+	ConsumeOnboardingToken(ctx context.Context, tokenHash string, now time.Time) (domain.OnboardingTokenResult, error)
+	OnboardingIsParticipant(ctx context.Context, companyID, requestID, userID int) (bool, error)
+	OnboardingIsManagerRecipient(ctx context.Context, companyID, requestID, userID int) (bool, error)
+	CompleteOnboardingService(ctx context.Context, actorUserID, companyID, requestServiceID int, action, login, note string) error
+	UpdateOnboardingEquipment(ctx context.Context, actorUserID, companyID, requestID int, status, comment string) error
+	ActivateOnboardingRequest(ctx context.Context, actorUserID, companyID, requestID int) (domain.OnboardingRequest, error)
+	CancelOnboardingRequest(ctx context.Context, actorUserID, companyID, requestID int) (domain.OnboardingRequest, error)
+	OnboardingNotificationPlan(ctx context.Context, companyID, requestID int) (domain.OnboardingNotificationPlan, error)
+	MarkOnboardingNotificationsSent(ctx context.Context, companyID, requestID int, serviceIDs, deletionIDs []int, equipment bool) error
+	MarkOnboardingInvitationSent(ctx context.Context, companyID, requestID int) error
 
 	// Accounts returns user, employee and membership data scoped to one company.
 	Accounts(context.Context, int) ([]domain.Account, error)
@@ -590,6 +626,10 @@ type Store interface {
 		input domain.VacationPeriodInput,
 	) (domain.VacationPeriod, error)
 	DeleteVacationPeriod(ctx context.Context, actorUserID, companyID, employeeID, periodID int) error
+	// DeleteVacationPeriodByAdmin cancels any non-cancelled period of a company
+	// regardless of employee, year or workflow status. It is reserved for
+	// administrators fixing import mistakes and preserves history and audit.
+	DeleteVacationPeriodByAdmin(ctx context.Context, actorUserID, companyID, periodID int) error
 	// FixVacationPeriods approves planned periods in one operation and returns
 	// the number of fixed periods.
 	FixVacationPeriods(ctx context.Context, actorUserID, companyID int, periodIDs []int) (int, error)

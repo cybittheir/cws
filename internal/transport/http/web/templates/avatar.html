@@ -1,0 +1,1 @@
+{{define "avatar"}}{{$url := .AvatarURL}}<span class="avatar{{if $url}} avatar-image{{end}}" aria-hidden="true">{{if $url}}<img src="{{$url}}" alt="">{{else}}{{.Initials}}{{end}}</span>{{end}}

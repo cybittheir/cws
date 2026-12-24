@@ -134,6 +134,19 @@ func (s *VacationService) DeletePlanned(
 	)
 }
 
+// DeleteByAdmin cancels any non-cancelled period of any employee, regardless
+// of the planning window, year or status (including approved and confirmed).
+// Administrator permissions are enforced by the transport layer; this tool is
+// intended for correcting errors made during vacation import.
+func (s *VacationService) DeleteByAdmin(
+	ctx context.Context,
+	actorUserID, companyID, periodID int,
+) error {
+	return s.store.DeleteVacationPeriodByAdmin(
+		ctx, actorUserID, companyID, periodID,
+	)
+}
+
 // RequestChange asks a manager to accept new actual dates.
 func (s *VacationService) RequestChange(
 	ctx context.Context,

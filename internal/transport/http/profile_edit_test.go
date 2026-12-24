@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"corporate-workspace/internal/domain"
+	"corporate-workspace/internal/service"
 )
 
 func profileEditPost(
@@ -204,5 +205,69 @@ func TestProfileEditFallsBackToStoredNameForPartialOldForms(t *testing.T) {
 	}
 	if user.FirstName != "Пётр" || user.LastName != "Петров" || user.MiddleName != "Алексеевич" {
 		t.Fatalf("partial name update user = %+v", user)
+	}
+}
+
+func TestProfileSavePreservesMattermostAndShowsFieldInProfile(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+	if err := h.settings.UpdateMattermost(ctx, 1, "admin", service.MattermostInput{
+		URL:   "https://mattermost.example.com",
+		Token: "bot-token",
+	}); err != nil {
+		t.Fatalf("UpdateMattermost() = %v", err)
+	}
+	setTestMattermostUsername(t, h, 2, "ivan_mm")
+
+	// The profile now offers the Mattermost nickname when configured.
+	getReq := httptest.NewRequest(http.MethodGet, "/profile/edit", nil)
+	getReq = addTestUser(getReq, tagTestSession(t, h, 2), "valid-csrf")
+	getRec := httptest.NewRecorder()
+	h.edit(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("profile edit status = %d", getRec.Code)
+	}
+	body := getRec.Body.String()
+	if !strings.Contains(body, `name="mattermost_username"`) ||
+		!strings.Contains(body, `value="ivan_mm"`) {
+		t.Fatal("profile edit page does not show the configured Mattermost nickname")
+	}
+
+	entry, err := h.store.EmployeeByUser(ctx, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Saving the profile without Mattermost/Telegram fields (for example from
+	// an older cached page) must not erase the stored messenger settings.
+	rec := profileEditPost(t, h, tagTestSession(t, h, 2), url.Values{
+		"version":        {strconv.Itoa(entry.Employee.Version)},
+		"mobile_phone":   {"+7 900 111-22-33"},
+		"personal_email": {"personal@example.com"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("profile save status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+	after, err := h.store.EmployeeByUser(ctx, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Employee.MattermostUsername != "ivan_mm" {
+		t.Fatalf("Mattermost nickname after profile save = %q, want ivan_mm", after.Employee.MattermostUsername)
+	}
+	if after.User.TelegramUsername != entry.User.TelegramUsername {
+		t.Fatalf("Telegram nickname after profile save = %q, want %q",
+			after.User.TelegramUsername, entry.User.TelegramUsername)
+	}
+
+	// Mattermost digest channel becomes available in settings after restoring
+	// the nickname.
+	request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	request = addTestUser(request, tagTestSession(t, h, 2), "valid-csrf")
+	settingsRec := httptest.NewRecorder()
+	h.settingsPage(settingsRec, request)
+	if settingsRec.Code != http.StatusOK ||
+		!strings.Contains(settingsRec.Body.String(), `name="calendar_digest_mattermost"`) {
+		t.Fatal("Mattermost digest channel must be available after nickname is set")
 	}
 }

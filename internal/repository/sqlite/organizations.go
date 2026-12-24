@@ -656,7 +656,8 @@ VALUES (?, ?, 'company_admin.assigned', 'user', ?, ?)
 
 func (s *Store) CompanyAdmins(ctx context.Context, companyID int) ([]domain.User, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT u.id, u.email, u.first_name, u.last_name, u.middle_name
+SELECT u.id, u.email, u.first_name, u.last_name, u.middle_name,
+       coalesce(u.avatar_image, '')
 FROM company_memberships AS m
 JOIN users AS u ON u.id = m.user_id
 WHERE m.company_id = ?
@@ -681,6 +682,7 @@ ORDER BY u.last_name, u.first_name, u.email
 			&user.FirstName,
 			&user.LastName,
 			&user.MiddleName,
+			&user.AvatarImage,
 		); err != nil {
 			return nil, err
 		}

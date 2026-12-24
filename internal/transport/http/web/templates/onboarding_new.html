@@ -1,0 +1,69 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Новая заявка на рабочее место</h1>
+        </div>
+        <div class="page-actions">
+          <a class="secondary" href="/management/onboarding">← К заявкам</a>
+        </div>
+      </header>
+
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card form-panel">
+        <form method="post" action="/management/onboarding/new">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <div class="form-grid">
+            <div class="form-column">
+              <label>Фамилия
+                <input type="text" name="last_name" value="{{.OnboardingForm.LastName}}" maxlength="100" required>
+              </label>
+              <label>Имя
+                <input type="text" name="first_name" value="{{.OnboardingForm.FirstName}}" maxlength="100" required>
+              </label>
+              <label>Отчество
+                <input type="text" name="middle_name" value="{{.OnboardingForm.MiddleName}}" maxlength="100">
+              </label>
+              <label>Дата выхода на работу
+                <input type="date" name="start_date" value="{{.OnboardingForm.StartDate}}" required>
+              </label>
+            </div>
+            <div class="form-column">
+              <label>Подразделение
+                <select name="department_id" required>
+                  <option value="">Выберите подразделение</option>
+                  {{range .Departments}}
+                  <option value="{{.ID}}" {{if eq .ID $.OnboardingForm.DepartmentID}}selected{{end}}>{{.Path}}</option>
+                  {{end}}
+                </select>
+              </label>
+              <label>Должность
+                <select name="position_id" required>
+                  <option value="">Выберите должность</option>
+                  {{range .Positions}}
+                  <option value="{{.ID}}" {{if eq .ID $.OnboardingForm.PositionID}}selected{{end}}>{{.Name}}</option>
+                  {{end}}
+                </select>
+              </label>
+              <label>Комментарий
+                <textarea name="comment" rows="4" maxlength="4000" placeholder="Необязательно">{{.OnboardingForm.Comment}}</textarea>
+              </label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="primary" type="submit">Создать заявку</button>
+            <a class="secondary" href="/management/onboarding">Отмена</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

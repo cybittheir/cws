@@ -153,12 +153,21 @@
       <section class="card">
         <h2>Все периоды {{.VacationYear}} года</h2>
 
+        {{if .VacationCanAdminDelete}}
+        <p class="muted">
+          Администратор может удалить любой отпуск сотрудника, включая подтверждённый
+          и отпуск текущего года, чтобы исправить ошибки импорта. Запись будет
+          отменена, исключена из календаря и останется в истории.
+        </p>
+        {{end}}
+
         {{if not .VacationManagement.Periods}}
         <p class="muted">Периодов пока нет.</p>
         {{else}}
         <form method="post" action="/management/vacations/fix">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="year" value="{{.VacationYear}}">
+          {{if .VacationDepartmentFilter}}<input type="hidden" name="department" value="{{.VacationDepartmentFilter}}">{{end}}
 
           <div class="table-wrap">
             <table class="vacation-table">
@@ -194,7 +203,20 @@
                     {{else}}—{{end}}
                   </td>
                   <td><span class="badge vacation-status">{{.StatusLabel}}</span>{{if .Confirmed}}<small>подтверждён</small>{{end}}</td>
-                  <td><a class="button secondary compact" href="/calendar?view=team&date={{$.VacationYear}}-01-01&employee={{.EmployeeID}}">Диаграмма</a></td>
+                  <td>
+                    <div class="vacation-row-actions">
+                      <a class="button secondary compact" href="/calendar?view=team&date={{$.VacationYear}}-01-01&employee={{.EmployeeID}}">Диаграмма</a>
+                      {{if $.VacationCanAdminDelete}}
+                      {{if ne .Status "cancelled"}}
+                      <button
+                        class="secondary danger compact"
+                        type="submit"
+                        formaction="/management/vacations/{{.ID}}/delete"
+                        onclick="return confirm('Удалить отпуск сотрудника? Запись будет отменена и исключена из календаря.');">Удалить</button>
+                      {{end}}
+                      {{end}}
+                    </div>
+                  </td>
                 </tr>
                 {{end}}
               </tbody>

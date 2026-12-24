@@ -205,10 +205,22 @@ type Page struct {
 	VacationDepartmentFilter        int
 	VacationImportReport            *service.VacationImportReport
 	VacationCanManage               bool
+	VacationCanAdminDelete          bool
 	VacationPlanningOpen            bool
 	VacationDeadlinePast            bool
 	VacationConfirmWindowOpen       bool
 	VacationPeriodView              VacationPeriodView
+	OnboardingRequests              []domain.OnboardingRequest
+	OnboardingRequest               *domain.OnboardingRequest
+	OnboardingForm                  domain.OnboardingInput
+	OnboardingArchive               bool
+	OnboardingCanEditSelection      bool
+	OnboardingCanEditEmail          bool
+	OnboardingCanManage             bool
+	OnboardingCanActivate           bool
+	OnboardingCanCancel             bool
+	OnboardingCanCompleteEquipment  bool
+	OnboardingUserID                int
 	DutyAssignments                 []domain.DutyAssignment
 	DutyHistory                     []domain.DutyHistoryEntry
 	DutyEmployees                   []domain.VacationEmployee
@@ -313,6 +325,9 @@ func NewHandler(
 	mux.HandleFunc("POST /invite/{token}", h.inviteSubmit)
 	mux.HandleFunc("GET /profile/password", h.auth(h.ownPasswordPage))
 	mux.HandleFunc("POST /profile/password", h.auth(h.csrf(h.ownPasswordSave)))
+	mux.HandleFunc("POST /profile/avatar", h.auth(limitBody(maxAvatarBytes+(2<<20), h.csrf(h.avatarUpload))))
+	mux.HandleFunc("POST /profile/avatar/delete", h.auth(h.csrf(h.avatarDelete)))
+	mux.HandleFunc("GET /avatars/{id}", h.auth(h.avatarImage))
 	mux.HandleFunc("POST /logout", h.logout)
 	mux.HandleFunc("GET /phonebook/yealink.xml", h.phonebookFile("yealink"))
 	mux.HandleFunc("GET /phonebook/fanvil.xml", h.phonebookFile("fanvil"))
@@ -462,8 +477,23 @@ func NewHandler(
 	mux.HandleFunc("POST /vacations/{id}/change", h.auth(h.csrf(h.vacationChangeRequest)))
 	mux.HandleFunc("POST /vacations/{id}/cancel", h.auth(h.csrf(h.vacationCancelRequest)))
 	mux.HandleFunc("POST /vacations/{id}/confirm", h.auth(h.csrf(h.vacationConfirm)))
+	mux.HandleFunc("GET /management/onboarding", h.auth(h.onboardingList))
+	mux.HandleFunc("GET /management/onboarding/new", h.auth(h.onboardingNewPage))
+	mux.HandleFunc("POST /management/onboarding/new", h.auth(h.csrf(h.onboardingCreate)))
+	mux.HandleFunc("GET /management/onboarding/{id}", h.auth(h.onboardingCard))
+	mux.HandleFunc("POST /management/onboarding/{id}/selection", h.auth(h.csrf(h.onboardingSelectionUpdate)))
+	mux.HandleFunc("POST /management/onboarding/{id}/email", h.auth(h.csrf(h.onboardingEmailUpdate)))
+	mux.HandleFunc("POST /management/onboarding/{id}/comment", h.auth(h.csrf(h.onboardingCommentAdd)))
+	mux.HandleFunc("POST /management/onboarding/{id}/activate", h.auth(h.csrf(h.onboardingActivate)))
+	mux.HandleFunc("POST /management/onboarding/{id}/cancel", h.auth(h.csrf(h.onboardingCancel)))
+	mux.HandleFunc("POST /management/onboarding/{id}/links", h.auth(h.csrf(h.onboardingLinksReissue)))
+	mux.HandleFunc("POST /management/onboarding/{id}/equipment", h.auth(h.csrf(h.onboardingEquipmentUpdate)))
+	mux.HandleFunc("POST /management/onboarding/{id}/services/{serviceID}", h.auth(h.csrf(h.onboardingServiceComplete)))
+	mux.HandleFunc("GET /onboarding/link/{token}", h.onboardingMagicLink)
+
 	mux.HandleFunc("GET /management/vacations", h.auth(h.vacationManagementPage))
 	mux.HandleFunc("POST /management/vacations/fix", h.auth(h.csrf(h.vacationFix)))
+	mux.HandleFunc("POST /management/vacations/{id}/delete", h.auth(h.csrf(h.vacationAdminDelete)))
 	mux.HandleFunc("POST /management/vacations/{id}/resolve", h.auth(h.csrf(h.vacationResolve)))
 	mux.HandleFunc("POST /management/vacations/settings", h.auth(h.csrf(h.vacationSettingsSave)))
 	mux.HandleFunc("GET /management/vacations/import", h.auth(h.vacationImportPage))
@@ -475,6 +505,9 @@ func NewHandler(
 	mux.HandleFunc("POST /profile/edit", h.auth(h.csrf(h.update)))
 	mux.HandleFunc("GET /settings", h.auth(h.settingsPage))
 	mux.HandleFunc("POST /settings", h.auth(h.csrf(h.settingsSave)))
+	mux.HandleFunc("POST /settings/test/email", h.auth(h.csrf(h.settingsTestEmail)))
+	mux.HandleFunc("POST /settings/test/telegram", h.auth(h.csrf(h.settingsTestTelegram)))
+	mux.HandleFunc("POST /settings/test/mattermost", h.auth(h.csrf(h.settingsTestMattermost)))
 
 	mux.HandleFunc("GET /accounts", h.auth(h.accountsList))
 	mux.HandleFunc("GET /accounts/new", h.auth(h.accountNew))
@@ -701,6 +734,20 @@ func (h *Handler) csrf(next http.HandlerFunc) http.HandlerFunc {
 		if !ok || expected == "" {
 			http.Error(w, msgCSRFTokenMissing, http.StatusForbidden)
 			return
+		}
+
+		// Parse multipart bodies explicitly so an oversized upload is reported
+		// as a file-size error instead of an empty CSRF token.
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			if err := r.ParseMultipartForm(32 << 20); err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					http.Error(w, "Файл слишком большой.", http.StatusRequestEntityTooLarge)
+					return
+				}
+				http.Error(w, msgCSRFTokenInvalid, http.StatusForbidden)
+				return
+			}
 		}
 
 		submitted := r.FormValue("csrf_token")
@@ -1093,12 +1140,21 @@ func (h *Handler) profileTemplate(
 		return
 	}
 
+	notice := ""
+	switch r.URL.Query().Get("avatar") {
+	case "saved":
+		notice = msgAvatarSaved
+	case "deleted":
+		notice = msgAvatarDeleted
+	}
+
 	h.render(w, r, http.StatusOK, name, Page{
 		Title:             title,
 		ActivePage:        "profile",
 		User:              session.User,
 		ActiveCompanyID:   session.ActiveCompanyID,
 		Employee:          &entry,
+		Notice:            notice,
 		Error:             message,
 		CSRFToken:         h.csrfToken(r),
 		CanManage:         h.canManage(session),
@@ -1153,6 +1209,42 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		middleName = strings.TrimSpace(r.PostForm.Get("middle_name"))
 	}
 
+	mattermostFromForm := r.PostForm.Has("mattermost_username")
+	telegramFromForm := r.PostForm.Has("telegram_username")
+
+	var entry domain.DirectoryEntry
+	if !mattermostFromForm || !telegramFromForm {
+		loaded, err := h.store.EmployeeByUser(r.Context(), session.ActiveCompanyID, session.User.ID)
+		if err != nil {
+			h.logger.Printf("load current profile contacts: user=%d: %v", session.User.ID, err)
+			h.profileTemplate(
+				w, r, "profile_edit.html", msgProfileEditTitle, msgContactsSaveFailed,
+			)
+			return
+		}
+		entry = loaded
+	}
+
+	mattermostUsername := strings.TrimSpace(entry.Employee.MattermostUsername)
+	if mattermostFromForm {
+		mattermostUsername = strings.TrimSpace(r.PostForm.Get("mattermost_username"))
+		if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) &&
+			mattermostUsername != "" {
+			h.profileTemplate(
+				w, r,
+				"profile_edit.html",
+				msgProfileEditTitle,
+				msgMattermostDisabled,
+			)
+			return
+		}
+	}
+
+	telegramUsername := strings.TrimSpace(entry.User.TelegramUsername)
+	if telegramFromForm {
+		telegramUsername = strings.TrimSpace(r.PostForm.Get("telegram_username"))
+	}
+
 	update := repository.ContactUpdate{
 		FirstName:          firstName,
 		LastName:           lastName,
@@ -1161,21 +1253,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		MobilePhone:        strings.TrimSpace(r.FormValue("mobile_phone")),
 		PersonalEmail:      strings.TrimSpace(r.FormValue("personal_email")),
 		ShowPersonalEmail:  r.FormValue("show_personal_email") != "",
-		TelegramUsername:   strings.TrimSpace(r.FormValue("telegram_username")),
-		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
+		TelegramUsername:   telegramUsername,
+		MattermostUsername: mattermostUsername,
 		Birthday:           birthday,
 		ShowBirthday:       r.FormValue("show_birthday") != "",
 		Version:            version,
-	}
-
-	if !h.mattermostEnabled(r.Context(), session.ActiveCompanyID) && update.MattermostUsername != "" {
-		h.profileTemplate(
-			w, r,
-			"profile_edit.html",
-			msgProfileEditTitle,
-			msgMattermostDisabled,
-		)
-		return
 	}
 
 	if message := validateContactUpdate(update); message != "" {
@@ -1840,6 +1922,7 @@ func accountInputFromForm(r *http.Request) (domain.AccountInput, error) {
 		WorkEmail:          strings.TrimSpace(r.FormValue("work_email")),
 		InternalPhone:      strings.TrimSpace(r.FormValue("internal_phone")),
 		ShowInDirectory:    r.FormValue("show_in_directory") != "",
+		IsSysadmin:         r.FormValue("is_sysadmin") != "",
 		MattermostUsername: strings.TrimSpace(r.FormValue("mattermost_username")),
 		DepartmentID:       departmentID,
 		Role:               domain.Role(r.FormValue("role")),

@@ -526,6 +526,57 @@ WHERE id = ? AND company_id = ?
 	return tx.Commit()
 }
 
+// DeleteVacationPeriodByAdmin cancels any non-cancelled period of the company.
+// Unlike DeleteVacationPeriod it ignores the employee, planning window and
+// current status so an administrator can remove erroneous imported periods,
+// including approved and confirmed ones from the current year. The row remains
+// in history as cancelled and the action is written to audit_logs.
+func (s *Store) DeleteVacationPeriodByAdmin(
+	ctx context.Context,
+	actorUserID, companyID, periodID int,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	current, err := s.vacationPeriodTx(ctx, tx, companyID, periodID)
+	if err != nil {
+		return err
+	}
+	if current.Status == domain.VacationStatusCancelled {
+		return repository.ErrVacationTransition
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+UPDATE vacation_periods
+SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP,
+    updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ? AND company_id = ?
+`, actorUserID, periodID, companyID,
+	); err != nil {
+		return err
+	}
+
+	if err = insertVacationHistory(
+		ctx, tx, periodID, companyID, actorUserID,
+		domain.VacationActionDeleted, current.Status,
+		domain.VacationStatusCancelled, "deleted by administrator",
+	); err != nil {
+		return err
+	}
+
+	if err = insertAudit(ctx, tx, actorUserID, companyID,
+		"vacation.deleted_by_admin", "vacation_period", periodID,
+		current.PlannedStart,
+	); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
 func (s *Store) FixVacationPeriods(
 	ctx context.Context,
 	actorUserID, companyID int,

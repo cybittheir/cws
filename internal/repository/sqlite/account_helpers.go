@@ -22,6 +22,7 @@ func scanAccount(scanner accountScanner) (domain.Account, error) {
 		&account.EmployeeID,
 		&account.CompanyID,
 		&account.Email,
+		&account.AvatarImage,
 		&account.FirstName,
 		&account.LastName,
 		&account.MiddleName,
@@ -35,6 +36,7 @@ func scanAccount(scanner accountScanner) (domain.Account, error) {
 		&account.PersonalEmail,
 		&account.ShowPersonalEmail,
 		&account.ShowInDirectory,
+		&account.IsSysadmin,
 		&account.TelegramUsername,
 		&account.MattermostUsername,
 		&account.DepartmentID,
@@ -92,4 +94,11 @@ func joinName(lastName, firstName, middleName string) string {
 	}
 
 	return strings.Join(parts, " ")
+}
+
+func boolToInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }

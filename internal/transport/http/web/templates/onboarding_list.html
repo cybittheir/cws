@@ -1,0 +1,67 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>{{.Title}}</h1>
+        </div>
+        <div class="page-actions">
+          {{if .OnboardingArchive}}
+          <a class="secondary" href="/management/onboarding">← Текущие заявки</a>
+          {{else}}
+          <a class="secondary" href="/management/onboarding?archive=1">Архив</a>
+          <a class="primary" href="/management/onboarding/new">+ Новая заявка</a>
+          {{end}}
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card">
+        {{if not .OnboardingRequests}}
+        <p class="muted" style="padding:16px">Заявок пока нет.</p>
+        {{else}}
+        <table>
+          <thead>
+            <tr>
+              <th>Кандидат</th>
+              <th>Подразделение</th>
+              <th>Должность</th>
+              <th>Выход</th>
+              <th>Статус</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .OnboardingRequests}}
+            <tr>
+              <td>
+                <div class="person-cell">
+                  {{template "avatar" .}}
+                  <div class="person-details">
+                    <b>{{.FullName}}</b>
+                    {{if .Email}}<div class="hint">{{.Email}}</div>{{end}}
+                  </div>
+                </div>
+              </td>
+              <td>{{.DepartmentName}}</td>
+              <td>{{.PositionName}}</td>
+              <td>{{.StartDate}}</td>
+              <td><span class="badge">{{.StatusLabel}}</span></td>
+              <td><a class="secondary compact" href="/management/onboarding/{{.ID}}">Открыть</a></td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+        {{end}}
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

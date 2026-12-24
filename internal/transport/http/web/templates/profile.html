@@ -20,9 +20,12 @@
 
       <section class="card profile-card">
         <div class="profile-head">
-          <div>
-            <span class="profile-role">{{.Employee.Employee.Position}}</span>
-            <h2>{{.Employee.User.LastName}} {{.Employee.User.FirstName}}{{if .Employee.User.MiddleName}} {{.Employee.User.MiddleName}}{{end}}</h2>
+          <div class="profile-identity">
+            {{template "avatar" .Employee.User}}
+            <div>
+              <span class="profile-role">{{.Employee.Employee.Position}}</span>
+              <h2>{{.Employee.User.LastName}} {{.Employee.User.FirstName}}{{if .Employee.User.MiddleName}} {{.Employee.User.MiddleName}}{{end}}</h2>
+            </div>
           </div>
 
           <a class="button" href="/profile/edit">Изменить профиль</a>

@@ -9,6 +9,7 @@ const (
 	msgVacationSaved          = "Плановый отпуск сохранён."
 	msgVacationUpdated        = "Плановый отпуск изменён."
 	msgVacationDeleted        = "Плановый отпуск отменён."
+	msgVacationAdminDeleted   = "Отпуск удалён администратором."
 	msgVacationChangeSent     = "Запрос на перенос отпуска отправлен руководителю."
 	msgVacationCancelSent     = "Запрос на отмену отпуска отправлен руководителю."
 	msgVacationConfirmed      = "Отпуск подтверждён."

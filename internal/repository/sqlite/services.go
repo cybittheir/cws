@@ -17,7 +17,7 @@ const (
 
 func (s *Store) Services(ctx context.Context, companyID int) ([]domain.Service, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, company_id, name, description, kind, is_active
+SELECT id, company_id, name, description, kind, is_active, is_email_service
 FROM services
 WHERE company_id = ?
 ORDER BY name
@@ -32,8 +32,9 @@ ORDER BY name
 
 	for rows.Next() {
 		var (
-			service domain.Service
-			active  int
+			service   domain.Service
+			active    int
+			emailFlag int
 		)
 
 		if err := rows.Scan(
@@ -43,11 +44,13 @@ ORDER BY name
 			&service.Description,
 			&service.Kind,
 			&active,
+			&emailFlag,
 		); err != nil {
 			return nil, err
 		}
 
 		service.Active = active == 1
+		service.IsEmailService = emailFlag == 1
 		index[service.ID] = len(services)
 		services = append(services, service)
 	}
@@ -186,6 +189,51 @@ WHERE id = ? AND company_id = ?
 	}
 
 	if err = serviceAuditTx(ctx, tx, actorUserID, companyID, "service.updated", "service", serviceID); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// SetServiceEmailFlag sets the single corporate-email service of a company.
+// Marking another service clears the flag from the previous one.
+func (s *Store) SetServiceEmailFlag(
+	ctx context.Context,
+	actorUserID, companyID, serviceID int,
+	isEmail bool,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	ok, err := serviceInCompanyTx(ctx, tx, companyID, serviceID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return repository.ErrServiceNotFound
+	}
+
+	if isEmail {
+		if _, err = tx.ExecContext(ctx, `
+UPDATE services
+SET is_email_service = CASE WHEN id = ? THEN 1 ELSE 0 END
+WHERE company_id = ?
+`, serviceID, companyID); err != nil {
+			return err
+		}
+	} else {
+		if _, err = tx.ExecContext(ctx, `
+UPDATE services SET is_email_service = 0
+WHERE id = ? AND company_id = ?
+`, serviceID, companyID); err != nil {
+			return err
+		}
+	}
+
+	if err = serviceAuditTx(ctx, tx, actorUserID, companyID, "service.email_flag_set", "service", serviceID); err != nil {
 		return err
 	}
 
@@ -545,6 +593,7 @@ LEFT JOIN users AS u ON u.id = e.user_id
 LEFT JOIN departments AS d ON d.id = e.primary_department_id
 LEFT JOIN users AS cu ON cu.id = a.created_by_user_id
 WHERE a.company_id = ? AND a.service_id = ?
+  AND e.status <> 'prehire'
 ORDER BY (a.status = 'active') DESC, u.last_name, a.id
 `, companyID, serviceID)
 	if err != nil {
@@ -592,7 +641,9 @@ func (s *Store) ServiceSummaries(
 	rows, err := s.db.QueryContext(ctx, `
 SELECT sv.id,
        (SELECT count(*) FROM service_accounts AS a
-        WHERE a.service_id = sv.id AND a.status = 'active'),
+        JOIN employees AS ae ON ae.id = a.employee_id
+        WHERE a.service_id = sv.id AND a.status = 'active'
+          AND ae.status = 'active'),
        coalesce((
            SELECT p.name
            FROM service_signers AS ss

@@ -1,4 +1,62 @@
 (() => {
+  const collator = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+  const naturalOrderNames = new Set([
+    "year",
+    "start_time",
+    "end_time",
+    "recurrence_month",
+    "recurrence_weekday",
+    "recurrence_nth",
+    "remind_days_before",
+    "week_start",
+  ]);
+
+  function sortSelectOptions(select) {
+    if (!select || select.multiple || select.options.length < 2) return;
+    if (select.dataset.naturalOrder !== undefined) return;
+    const name = select.getAttribute("name") || "";
+    if (naturalOrderNames.has(name)) return;
+
+    const selectedValue = select.value;
+    const options = [...select.options];
+    const fixed = [];
+    const sortable = [];
+
+    options.forEach((option, index) => {
+      const placeholder =
+        option.hasAttribute("data-sort-keep") ||
+        option.value === "" ||
+        (index === 0 && (option.value === "0" || option.disabled));
+      if (placeholder) fixed.push(option);
+      else sortable.push(option);
+    });
+
+    sortable.sort((left, right) => {
+      const byText = collator.compare(
+        left.textContent.trim(),
+        right.textContent.trim(),
+      );
+      return byText || collator.compare(left.value, right.value);
+    });
+
+    for (const option of [...fixed, ...sortable]) {
+      select.appendChild(option);
+    }
+    select.value = selectedValue;
+  }
+
+  function sortAllSelects() {
+    document.querySelectorAll("select").forEach(sortSelectOptions);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", sortAllSelects);
+  } else {
+    sortAllSelects();
+  }
+})();
+
+(() => {
   const selection = document.querySelector(".selection");
   const people = [...document.querySelectorAll(".person")];
   const count = document.getElementById("count");

@@ -1,0 +1,242 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+    <main>
+      <header class="page-header">
+        <div>
+          <p>УПРАВЛЕНИЕ · ЗАЯВКА НА РАБОЧЕЕ МЕСТО</p>
+          <h1>{{.OnboardingRequest.FullName}}</h1>
+        </div>
+        <div class="page-actions">
+          {{if .OnboardingCanManage}}<a class="secondary" href="/management/onboarding">← К заявкам</a>{{end}}
+        </div>
+      </header>
+
+      {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card form-panel">
+        <div class="profile-head">
+          <div>
+            <span class="badge">{{.OnboardingRequest.StatusLabel}}</span>
+            <h2>{{.OnboardingRequest.FullName}}</h2>
+            <p class="hint">
+              {{.OnboardingRequest.DepartmentName}} · {{.OnboardingRequest.PositionName}} ·
+              выход {{.OnboardingRequest.StartDate}}
+            </p>
+          </div>
+          <div class="form-actions">
+            {{if .OnboardingCanActivate}}
+            <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/activate" onsubmit="return confirm('Отметить, что сотрудник вышел на работу?');">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <button class="primary" type="submit">Вышел на работу</button>
+            </form>
+            {{end}}
+            {{if .OnboardingCanCancel}}
+            <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/cancel" onsubmit="return confirm('Отменить заявку и создать заявки на удаление?');">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <button class="secondary danger" type="submit">Не вышел / отменить</button>
+            </form>
+            {{end}}
+            {{if and .OnboardingCanManage (ne .OnboardingRequest.Status "cancelled")}}
+            <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/links" onsubmit="return confirm('Перевыпустить ссылки руководителям? Старые ссылки перестанут работать.');">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <button class="secondary compact" type="submit">Перевыпустить ссылки</button>
+            </form>
+            {{end}}
+          </div>
+        </div>
+
+        <dl class="vacation-dates">
+          <div><dt>Email кандидата</dt><dd>{{if .OnboardingRequest.Email}}{{.OnboardingRequest.Email}}{{else}}<span class="muted">не указан</span>{{end}}</dd></div>
+          <div><dt>Активация</dt><dd>{{if .OnboardingRequest.ActivatedAt}}{{.OnboardingRequest.ActivatedAt}}{{else}}—{{end}}</dd></div>
+          <div><dt>Отмена</dt><dd>{{if .OnboardingRequest.CancelledAt}}{{.OnboardingRequest.CancelledAt}}{{else}}—{{end}}</dd></div>
+        </dl>
+      </section>
+
+      {{if .OnboardingCanEditEmail}}
+      <section class="card form-panel">
+        <h2>Email кандидата</h2>
+        <p class="hint">После появления email отложенные заявки исполнителям уходят с указанием этого адреса.</p>
+        <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/email" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <label class="wide">Email
+            <input type="email" name="email" value="{{.OnboardingRequest.Email}}" placeholder="name@example.com">
+          </label>
+          <button class="primary" type="submit">Сохранить email</button>
+        </form>
+      </section>
+      {{end}}
+
+      {{if .OnboardingCanEditSelection}}
+      <section class="card form-panel">
+        <h2>Этап 2 — сервисы и рабочее место</h2>
+        <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/selection">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+          <label class="checkbox-label">
+            <input type="checkbox" name="services_not_required" value="1" {{if .OnboardingRequest.ServicesNotRequired}}checked{{end}}>
+            Сервисы не требуются
+          </label>
+
+          <div class="onboarding-services">
+            {{range .Services}}
+            {{if .Active}}
+            <label class="checkbox-label">
+              <input type="checkbox" name="service_ids" value="{{.ID}}" data-email-service="{{if .IsEmailService}}1{{else}}0{{end}}" {{if $.OnboardingRequest.HasActiveService .ID}}checked{{end}}>
+              {{.Name}}{{if .IsEmailService}} <span class="hint">— сервис корпоративной почты</span>{{end}}
+            </label>
+            {{end}}
+            {{end}}
+          </div>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="wait-for-email" name="wait_for_email" value="1" {{if .OnboardingRequest.WaitForEmail}}checked{{end}}>
+            Разослать заявки ответственным только после регистрации почтового ящика
+          </label>
+          <p class="hint" id="wait-for-email-hint">Доступно только если выбран сервис корпоративной почты.</p>
+
+          <label class="checkbox-label">
+            <input type="checkbox" name="equipment_required" value="1" {{if .OnboardingRequest.EquipmentRequired}}checked{{end}} {{if not .OnboardingRequest.HasSysadmin}}disabled{{end}}>
+            Требуется оборудовать рабочее место
+          </label>
+          {{if not .OnboardingRequest.HasSysadmin}}<p class="hint">В компании не назначен системный администратор офиса — оборудование выбрать нельзя.</p>{{end}}
+
+          <label>Дополнить комментарий
+            <textarea name="additional_comment" rows="3" maxlength="4000" placeholder="Комментарий будет добавлен в журнал; предыдущие записи не изменяются"></textarea>
+          </label>
+
+          {{if ne .OnboardingRequest.Status "awaiting_services"}}
+          <label class="checkbox-label">
+            <input type="checkbox" name="confirm_change" value="1" required>
+            Подтверждаю изменение выбора сервисов
+          </label>
+          {{end}}
+
+          <div class="form-actions">
+            <button class="primary" type="submit">Сохранить выбор</button>
+          </div>
+        </form>
+        <script>
+          (function () {
+            var wait = document.getElementById('wait-for-email');
+            if (!wait) return;
+            function updateWait() {
+              var boxes = document.querySelectorAll('input[name="service_ids"][data-email-service="1"]');
+              var any = false;
+              for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) any = true;
+              wait.disabled = !any;
+              if (!any) wait.checked = false;
+            }
+            var inputs = document.querySelectorAll('input[name="service_ids"]');
+            for (var i = 0; i < inputs.length; i++) inputs[i].addEventListener('change', updateWait);
+            updateWait();
+          })();
+        </script>
+      </section>
+      {{end}}
+
+      <section class="card form-panel">
+        <h2>Сервисы и исполнители</h2>
+        {{if not .OnboardingRequest.Services}}
+        <p class="muted">Сервисы пока не выбраны.</p>
+        {{else}}
+        <div class="vacation-list">
+          {{range .OnboardingRequest.Services}}
+          <article class="vacation-item">
+            <header>
+              <div>
+                <strong>{{.ServiceName}}</strong>
+                <span class="badge">{{.StatusLabel}}</span>
+                {{if .IsEmailService}}<span class="badge">Корпоративная почта</span>{{end}}
+              </div>
+              <small>{{if .ExecutorName}}{{.ExecutorName}}{{else}}HR / Администратор{{end}}</small>
+            </header>
+            {{if .Login}}<p>Логин: <strong>{{.Login}}</strong>{{if .Note}} · {{.Note}}{{end}}</p>{{end}}
+            {{if or $.OnboardingCanManage (eq .ExecutorUserID $.OnboardingUserID)}}
+              {{if eq .Status "pending"}}
+              <form method="post" action="/management/onboarding/{{$.OnboardingRequest.ID}}/services/{{.ID}}" class="vacation-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="action" value="done">
+                <label>Логин <input type="text" name="login" maxlength="200" required></label>
+                <label>Примечание <input type="text" name="note" maxlength="500"></label>
+                <button class="primary" type="submit">Учётная запись создана</button>
+              </form>
+              {{else if eq .Status "deletion_pending"}}
+              <form method="post" action="/management/onboarding/{{$.OnboardingRequest.ID}}/services/{{.ID}}" class="vacation-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <label>Результат
+                  <select name="action">
+                    <option value="deletion_done">Удалено</option>
+                    <option value="not_connected">Не был подключён к сервису</option>
+                  </select>
+                </label>
+                <label>Логин (необязательно) <input type="text" name="login" maxlength="200"></label>
+                <label>Примечание <input type="text" name="note" maxlength="500"></label>
+                <button class="secondary danger" type="submit">Сохранить результат</button>
+              </form>
+              {{end}}
+            {{end}}
+          </article>
+          {{end}}
+        </div>
+        {{end}}
+      </section>
+
+      {{if .OnboardingRequest.EquipmentRequired}}
+      <section class="card form-panel">
+        <h2>Оборудование рабочего места</h2>
+        <p>Статус: <strong>{{.OnboardingRequest.EquipmentStatusLabel}}</strong>
+          {{if .OnboardingRequest.EquipmentExecutorName}} · исполнитель: {{.OnboardingRequest.EquipmentExecutorName}}{{else}} · HR / Администратор{{end}}
+        </p>
+        {{if .OnboardingRequest.EquipmentComment}}<p>Комментарий: {{.OnboardingRequest.EquipmentComment}}</p>{{end}}
+        {{if .OnboardingCanCompleteEquipment}}
+        <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/equipment" class="vacation-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <label>Действие
+            <select name="status">
+              {{if eq .OnboardingRequest.EquipmentStatus "pending"}}
+              <option value="done">Выполнено</option>
+              <option value="not_required">Не требуется</option>
+              {{else}}
+              <option value="deletion_done">Удалено</option>
+              <option value="not_installed">Не устанавливалось</option>
+              {{end}}
+            </select>
+          </label>
+          <label>Комментарий <input type="text" name="comment" maxlength="1000"></label>
+          <button class="primary" type="submit">Сохранить</button>
+        </form>
+        {{end}}
+      </section>
+      {{end}}
+
+      <section class="card form-panel">
+        <h2>Комментарии</h2>
+        {{if not .OnboardingRequest.Comments}}
+        <p class="muted">Комментариев пока нет.</p>
+        {{else}}
+        <div class="vacation-history">
+          {{range .OnboardingRequest.Comments}}
+          <article>
+            <small><strong>{{if .AuthorName}}{{.AuthorName}}{{else}}Система{{end}}</strong> · {{.StageLabel}} · {{.CreatedAt}}</small>
+            <p>{{.Body}}</p>
+          </article>
+          {{end}}
+        </div>
+        {{end}}
+        <form method="post" action="/management/onboarding/{{.OnboardingRequest.ID}}/comment" class="vacation-form" style="margin-top:12px">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <label class="wide">Добавить комментарий
+            <textarea name="comment" rows="2" maxlength="4000" required></textarea>
+          </label>
+          <button class="secondary" type="submit">Добавить</button>
+        </form>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

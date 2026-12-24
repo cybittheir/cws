@@ -20,11 +20,17 @@ import (
 type DigestScheduler struct {
 	store    repository.Store
 	settings *SettingsService
+	hosts    *HostService
 	logger   *log.Logger
 	now      func() time.Time
 	interval time.Duration
 	cancel   context.CancelFunc
 	done     chan struct{}
+}
+
+// SetHosts lets the scheduler build absolute links in onboarding reminders.
+func (s *DigestScheduler) SetHosts(hosts *HostService) {
+	s.hosts = hosts
 }
 
 func NewDigestScheduler(
@@ -105,6 +111,12 @@ func (s *DigestScheduler) sendCompanyDigest(
 	settings, err := s.settings.Get(ctx, company.ID)
 	if err != nil {
 		return err
+	}
+
+	if settings.SMTPEnabled {
+		if err := s.sendOnboardingReminders(ctx, company, now.In(companyLocation(company))); err != nil {
+			s.logger.Printf("onboarding reminder scheduler for %q: %v", company.Name, err)
+		}
 	}
 
 	if !settings.SMTPEnabled && !settings.MattermostDeliveryConfigured() &&

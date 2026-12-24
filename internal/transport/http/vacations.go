@@ -42,6 +42,15 @@ func (h *Handler) canManageVacations(session domain.SessionContext) bool {
 	}
 }
 
+func (h *Handler) canAdminDeleteVacation(session domain.SessionContext) bool {
+	if session.IsSystemAdmin {
+		return true
+	}
+
+	return session.Membership != nil && session.Membership.Active &&
+		session.Membership.Role == domain.RoleCompanyAdmin
+}
+
 func (h *Handler) canManageVacationEmployee(
 	r *http.Request,
 	session domain.SessionContext,
@@ -723,6 +732,7 @@ func (h *Handler) renderVacationManagement(
 		VacationDepartments:      departments,
 		VacationDepartmentFilter: departmentID,
 		VacationCanManage:        true,
+		VacationCanAdminDelete:   h.canAdminDeleteVacation(session),
 		VacationPlanningOpen:     settings.PlanningOpen(year, today),
 		VacationDeadlinePast:     settings.PlanningDeadlinePassed(year, today),
 		Notice:                   notice,
@@ -789,6 +799,50 @@ func (h *Handler) vacationFix(w http.ResponseWriter, r *http.Request) {
 		"/management/vacations?year="+strconv.Itoa(year)+"&status=fixed",
 		http.StatusSeeOther,
 	)
+}
+
+func (h *Handler) vacationAdminDelete(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if !h.canAdminDeleteVacation(session) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	periodID, err := vacationIDFromPath(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	period, err := h.store.VacationPeriod(
+		r.Context(), session.ActiveCompanyID, periodID,
+	)
+	if errors.Is(err, repository.ErrVacationNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		h.logger.Printf("load vacation period for admin delete: %v", err)
+		http.Error(w, "vacation error", http.StatusInternalServerError)
+		return
+	}
+
+	status := "deleted_by_admin"
+	if err = h.vacations.DeleteByAdmin(
+		r.Context(), session.User.ID, session.ActiveCompanyID, periodID,
+	); err != nil {
+		h.logger.Printf("admin delete vacation period: %v", err)
+		status = "delete_failed"
+	}
+
+	target := "/management/vacations?year=" + strconv.Itoa(period.Year)
+	if departmentID, _ := strconv.Atoi(r.FormValue("department")); departmentID > 0 {
+		target += "&department=" + strconv.Itoa(departmentID)
+	}
+	target += "&status=" + status
+
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (h *Handler) vacationResolve(w http.ResponseWriter, r *http.Request) {
@@ -1116,6 +1170,10 @@ func vacationManagementNotice(status string) string {
 	switch status {
 	case "fixed":
 		return msgVacationFixed
+	case "deleted_by_admin":
+		return msgVacationAdminDeleted
+	case "delete_failed":
+		return msgVacationSaveFailed
 	case "fix_failed":
 		return msgVacationFixFailed
 	case "resolved":

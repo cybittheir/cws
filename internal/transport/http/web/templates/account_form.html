@@ -23,6 +23,10 @@
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
           {{if .Account.UserID}}
+          <div class="account-avatar-row">
+            {{template "avatar" .Account}}
+            <span class="hint">Фото профиля сотрудник меняет самостоятельно в своём профиле.</span>
+          </div>
           <label>Email для входа
             {{if .CanEditLoginEmail}}
             <input
@@ -126,6 +130,11 @@
             <label class="checkbox-label">
               <input type="checkbox" name="show_in_directory" {{if .Account.ShowInDirectory}}checked{{end}}>
               Показывать в справочнике
+            </label>
+
+            <label class="checkbox-label">
+              <input type="checkbox" name="is_sysadmin" {{if .Account.IsSysadmin}}checked{{end}}>
+              Системный администратор офиса (ответственный за оборудование рабочих мест)
             </label>
 
             {{if .Account.UserID}}
