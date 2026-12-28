@@ -178,6 +178,7 @@ type Store interface {
 		digestBirthdays, digestHolidays, digestVacations bool,
 		digestEmail, digestTelegram, digestMattermost bool,
 		sidebarWidgetsEnabled bool,
+		dutyNotifyDayBefore, dutyNotifyHourBefore, dutyNotifyDepartmentDaily bool,
 	) error
 	// UpdateUserCalendarLayers saves the comma-separated list of hidden
 	// calendar layers selected by the user.
@@ -185,6 +186,11 @@ type Store interface {
 	// UpdateUserDutyDepartments stores the user's explicit choice of
 	// departments whose duty shifts are shown in the calendar.
 	UpdateUserDutyDepartments(ctx context.Context, userID int, departmentIDs []int) error
+	// DutyNotificationSent reports whether a duty notification was already
+	// processed for the user and reference.
+	DutyNotificationSent(ctx context.Context, companyID, userID int, kind, reference string) (bool, error)
+	// MarkDutyNotificationSent records a processed duty notification.
+	MarkDutyNotificationSent(ctx context.Context, companyID, userID int, kind, reference string) error
 
 	Directory(
 		context.Context,

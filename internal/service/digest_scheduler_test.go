@@ -27,6 +27,13 @@ type digestTestStore struct {
 	telegram           map[string][]repository.TelegramRecipient
 	markedVacation     string
 	templates          map[string]domain.NotificationTemplate
+
+	duties      []domain.DutyAssignment
+	employees   []domain.VacationEmployee
+	departments []domain.Department
+	users       map[int]domain.User
+	directory   map[int]domain.DirectoryEntry
+	dutySent    map[string]bool
 }
 
 func (s *digestTestStore) ListCompanies(context.Context) ([]domain.Company, error) {

@@ -200,6 +200,9 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 	digestBirthdays := r.FormValue("calendar_digest_birthdays") != ""
 	digestHolidays := r.FormValue("calendar_digest_holidays") != ""
 	digestVacations := r.FormValue("calendar_digest_vacations") != ""
+	dutyNotifyDayBefore := r.FormValue("duty_notify_day_before") != ""
+	dutyNotifyHourBefore := r.FormValue("duty_notify_hour_before") != ""
+	dutyNotifyDepartmentDaily := r.FormValue("duty_notify_department_daily") != ""
 	sidebarWidgets := session.User.SidebarWidgetsEnabled
 	if r.FormValue("sidebar_widgets_present") != "" {
 		sidebarWidgets = r.FormValue("sidebar_widgets_enabled") != ""
@@ -245,6 +248,9 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		digestTelegram,
 		digestMattermost,
 		sidebarWidgets,
+		dutyNotifyDayBefore,
+		dutyNotifyHourBefore,
+		dutyNotifyDepartmentDaily,
 	); err != nil {
 		h.logger.Printf("save settings: user=%d: %v", session.User.ID, err)
 		h.settingsTemplate(w, r, http.StatusInternalServerError, "", msgSettingsSaveFailed, nil, nil)

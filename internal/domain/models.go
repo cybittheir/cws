@@ -117,7 +117,11 @@ type User struct {
 	// DutyDepartmentIDs are the selected department IDs of the duty calendar
 	// filter when DutyDepartmentFilterSet is true.
 	DutyDepartmentIDs []int
-	Memberships       []Membership
+	// Duty notification subscriptions. All are off by default.
+	DutyNotifyDayBefore       bool
+	DutyNotifyHourBefore      bool
+	DutyNotifyDepartmentDaily bool
+	Memberships               []Membership
 }
 
 // TelegramBotConnected reports whether the employee completed the Telegram

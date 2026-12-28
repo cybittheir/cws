@@ -98,7 +98,10 @@ SELECT
 	calendar_hidden_layers,
 	sidebar_widgets_enabled,
 	duty_department_filter_set,
-	duty_department_ids
+	duty_department_ids,
+	duty_notify_day_before,
+	duty_notify_hour_before,
+	duty_notify_department_daily
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -129,6 +132,9 @@ WHERE id = ? AND status = 'active'
 		&user.SidebarWidgetsEnabled,
 		&user.DutyDepartmentFilterSet,
 		&dutyDepartmentIDs,
+		&user.DutyNotifyDayBefore,
+		&user.DutyNotifyHourBefore,
+		&user.DutyNotifyDepartmentDaily,
 	)
 	if err != nil {
 		return domain.User{}, err
@@ -356,6 +362,7 @@ func (s *Store) UpdateUserSettings(
 	digestBirthdays, digestHolidays, digestVacations bool,
 	digestEmail, digestTelegram, digestMattermost bool,
 	sidebarWidgetsEnabled bool,
+	dutyNotifyDayBefore, dutyNotifyHourBefore, dutyNotifyDepartmentDaily bool,
 ) error {
 	_, err := s.db.ExecContext(ctx, `
 UPDATE users SET theme = ?,
@@ -365,10 +372,14 @@ UPDATE users SET theme = ?,
 	calendar_digest_email = ?,
 	calendar_digest_telegram = ?,
 	calendar_digest_mattermost = ?,
-	sidebar_widgets_enabled = ?
+	sidebar_widgets_enabled = ?,
+	duty_notify_day_before = ?,
+	duty_notify_hour_before = ?,
+	duty_notify_department_daily = ?
 WHERE id = ?
 `, theme, digestBirthdays, digestHolidays, digestVacations,
-		digestEmail, digestTelegram, digestMattermost, sidebarWidgetsEnabled, userID)
+		digestEmail, digestTelegram, digestMattermost, sidebarWidgetsEnabled,
+		dutyNotifyDayBefore, dutyNotifyHourBefore, dutyNotifyDepartmentDaily, userID)
 
 	return err
 }

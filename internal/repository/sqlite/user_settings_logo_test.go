@@ -25,11 +25,16 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 	if !user.SidebarWidgetsEnabled {
 		t.Fatal("sidebar widgets must be enabled by default")
 	}
+	if user.DutyNotifyDayBefore || user.DutyNotifyHourBefore || user.DutyNotifyDepartmentDaily {
+		t.Fatalf("duty notifications must be off by default: %+v", user)
+	}
 	if user.TelegramRegisteredAt != "" || user.TelegramBotConnected() {
 		t.Fatalf("new user unexpectedly has Telegram bot connected: %+v", user)
 	}
 
-	if err := store.UpdateUserSettings(ctx, 1, "sage", true, false, true, false, true, false, false); err != nil {
+	if err := store.UpdateUserSettings(
+		ctx, 1, "sage", true, false, true, false, true, false, false, true, false, true,
+	); err != nil {
 		t.Fatalf("UpdateUserSettings() = %v", err)
 	}
 
@@ -48,6 +53,9 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 	}
 	if user.SidebarWidgetsEnabled {
 		t.Fatal("sidebar widgets setting was not saved")
+	}
+	if !user.DutyNotifyDayBefore || user.DutyNotifyHourBefore || !user.DutyNotifyDepartmentDaily {
+		t.Fatalf("duty notification settings were not saved: %+v", user)
 	}
 	if user.DutyDepartmentFilterSet || len(user.DutyDepartmentIDs) != 0 {
 		t.Fatalf("duty department filter must be unset by default: %+v", user)
@@ -74,6 +82,21 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 	}
 	if !user.DutyDepartmentFilterSet || len(user.DutyDepartmentIDs) != 0 {
 		t.Fatalf("explicit empty duty department filter was not saved: %+v", user)
+	}
+
+	sent, err := store.DutyNotificationSent(ctx, 1, 1, "day_before", "42")
+	if err != nil || sent {
+		t.Fatalf("DutyNotificationSent(before) = %v, %v", sent, err)
+	}
+	if err := store.MarkDutyNotificationSent(ctx, 1, 1, "day_before", "42"); err != nil {
+		t.Fatalf("MarkDutyNotificationSent() = %v", err)
+	}
+	if err := store.MarkDutyNotificationSent(ctx, 1, 1, "day_before", "42"); err != nil {
+		t.Fatalf("MarkDutyNotificationSent(repeat) = %v", err)
+	}
+	sent, err = store.DutyNotificationSent(ctx, 1, 1, "day_before", "42")
+	if err != nil || !sent {
+		t.Fatalf("DutyNotificationSent(after) = %v, %v", sent, err)
 	}
 
 	company, err := store.GetCompany(ctx, 1)

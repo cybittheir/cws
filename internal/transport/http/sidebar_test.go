@@ -135,6 +135,7 @@ func TestSidebarBirthdayWidgetUsesCompanyTimeZoneAndLayers(t *testing.T) {
 	}
 	if err := h.store.UpdateUserSettings(
 		context.Background(), 2, "", false, false, false, false, false, false, false,
+		false, false, false,
 	); err != nil {
 		t.Fatal(err)
 	}

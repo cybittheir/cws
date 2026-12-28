@@ -56,6 +56,8 @@
             </label>
           </fieldset>
 
+          <div class="settings-two-columns">
+            <div class="settings-column">
           <fieldset class="digest-layers">
             <legend>Получать рассылку календаря</legend>
             <p class="hint">
@@ -149,6 +151,44 @@
             </div>
             {{end}}
           </fieldset>
+            </div>
+
+            <div class="settings-column">
+              <fieldset class="digest-layers duty-notify-settings">
+                <legend>Уведомления о дежурствах</legend>
+                <p class="hint">
+                  По умолчанию все уведомления о дежурствах выключены. Доставка
+                  идёт по отмеченным способам в блоке «Куда отправлять рассылку».
+                </p>
+
+                <p class="hint">Дежурному о своём дежурстве:</p>
+                <label class="checkbox">
+                  <input type="checkbox" name="duty_notify_day_before"
+                    {{if .User.DutyNotifyDayBefore}}checked{{end}}>
+                  За сутки до дежурства
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" name="duty_notify_hour_before"
+                    {{if .User.DutyNotifyHourBefore}}checked{{end}}>
+                  За час до дежурства
+                </label>
+
+                <p class="hint">
+                  Дежурным о дежурствах подразделения и руководителям:
+                </p>
+                <label class="checkbox">
+                  <input type="checkbox" name="duty_notify_department_daily"
+                    {{if .User.DutyNotifyDepartmentDaily}}checked{{end}}>
+                  Каждый день о дежурствах на следующий день
+                </label>
+                <p class="hint">
+                  Ежедневная сводка формируется в день рассылки календаря, если на
+                  следующий день назначены дежурства. Для каждого получателя
+                  собирается одно сообщение.
+                </p>
+              </fieldset>
+            </div>
+          </div>
 
           {{if .Telegram}}
           <fieldset class="digest-layers telegram-connect">

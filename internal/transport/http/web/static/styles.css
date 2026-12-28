@@ -8,6 +8,11 @@ aside{position:fixed;width:235px;height:100vh;background:var(--sb-bg);color:var(
 .logo-preview img{display:block;max-width:100%;max-height:120px;object-fit:contain}
 .digest-layers{margin:18px 0;padding:14px;border:1px solid var(--border);border-radius:8px}
 .digest-layers legend{padding:0 6px;font-weight:bold}
+.settings-two-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.settings-two-columns .settings-column{display:grid;gap:0;align-content:start}
+.settings-two-columns .digest-layers{margin:0 0 16px}
+.settings-two-columns .settings-column:last-child .digest-layers{margin-bottom:0}
+@media(max-width:900px){.settings-two-columns{grid-template-columns:1fr}}
 .notice.info{background:var(--accent-soft);color:var(--text)}
 .notice.info p{margin:6px 0}
 .company,.company-name{padding:0 10px 18px;font-weight:bold}

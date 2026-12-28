@@ -21,6 +21,8 @@ type settingsCaptureStore struct {
 	birthdays, holidays, vacations bool
 	email, telegram, mattermost    bool
 	widgets                        bool
+	dutyDayBefore, dutyHourBefore  bool
+	dutyDepartmentDaily            bool
 }
 
 func (s *settingsCaptureStore) UpdateUserSettings(
@@ -30,6 +32,7 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	digestBirthdays, digestHolidays, digestVacations bool,
 	digestEmail, digestTelegram, digestMattermost bool,
 	sidebarWidgetsEnabled bool,
+	dutyNotifyDayBefore, dutyNotifyHourBefore, dutyNotifyDepartmentDaily bool,
 ) error {
 	s.called = true
 	s.userID = userID
@@ -41,6 +44,9 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	s.telegram = digestTelegram
 	s.mattermost = digestMattermost
 	s.widgets = sidebarWidgetsEnabled
+	s.dutyDayBefore = dutyNotifyDayBefore
+	s.dutyHourBefore = dutyNotifyHourBefore
+	s.dutyDepartmentDaily = dutyNotifyDepartmentDaily
 
 	return nil
 }
@@ -116,6 +122,54 @@ func TestSettingsSaveStoresSidebarWidgetsToggle(t *testing.T) {
 	h.settingsSave(rec, req)
 	if !store.called || !store.widgets {
 		t.Fatalf("sidebar widgets stored value was not preserved: %+v", store)
+	}
+}
+
+func TestSettingsDutyNotificationCheckboxesAndSave(t *testing.T) {
+	h := newFormTestHandler(t, testConfig(t, nil))
+	ctx := context.Background()
+	session := tagTestSession(t, h, 2)
+
+	page := renderUserSettingsPage(t, h, session)
+	if page.Code != http.StatusOK {
+		t.Fatalf("settings page status = %d", page.Code)
+	}
+	body := page.Body.String()
+	for _, fragment := range []string{
+		"settings-two-columns",
+		"Уведомления о дежурствах",
+		`name="duty_notify_day_before"`,
+		`name="duty_notify_hour_before"`,
+		`name="duty_notify_department_daily"`,
+	} {
+		if !strings.Contains(body, fragment) {
+			t.Errorf("settings page does not contain %q", fragment)
+		}
+	}
+	for _, name := range []string{
+		"duty_notify_day_before", "duty_notify_hour_before", "duty_notify_department_daily",
+	} {
+		if markup := checkboxMarkup(body, name); markup == "" || strings.Contains(markup, "checked") {
+			t.Errorf("duty notification %s must be unchecked by default, got %q", name, markup)
+		}
+	}
+
+	rec := postUserSettingsForm(t, h, tagTestSession(t, h, 2), url.Values{
+		"theme":                        {"light"},
+		"duty_notify_day_before":       {"on"},
+		"duty_notify_department_daily": {"on"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save duty notifications status = %d; body:\n%s", rec.Code, rec.Body.String())
+	}
+
+	user, err := h.store.UserByID(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !user.DutyNotifyDayBefore || user.DutyNotifyHourBefore || !user.DutyNotifyDepartmentDaily {
+		t.Fatalf("saved duty notifications = day:%v hour:%v daily:%v, want true/false/true",
+			user.DutyNotifyDayBefore, user.DutyNotifyHourBefore, user.DutyNotifyDepartmentDaily)
 	}
 }
 

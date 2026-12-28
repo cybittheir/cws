@@ -127,6 +127,12 @@ func (s *DigestScheduler) sendCompanyDigest(
 	local := now.In(companyLocation(company))
 	today := local.Format("2006-01-02")
 
+	if settings.DutiesEnabled {
+		if err := s.sendDutyNotifications(ctx, company, settings, local); err != nil {
+			s.logger.Printf("duty notification scheduler for %q: %v", company.Name, err)
+		}
+	}
+
 	weekend := local.Weekday() == time.Saturday || local.Weekday() == time.Sunday
 	if weekend && !settings.BirthdayDigestWeekends {
 		return nil
