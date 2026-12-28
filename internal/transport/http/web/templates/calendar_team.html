@@ -23,9 +23,9 @@
 
       <div class="calendar-toolbar">
         <div class="calendar-nav">
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.PrevDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}" aria-label="Предыдущий год">←</a>
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.TodayDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}">Текущий год</a>
-          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.NextDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}" aria-label="Следующий год">→</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.PrevDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}{{if .Calendar.EmployeeFilter}}&employee={{.Calendar.EmployeeFilter}}{{end}}" aria-label="Предыдущий год">←</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.TodayDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}{{if .Calendar.EmployeeFilter}}&employee={{.Calendar.EmployeeFilter}}{{end}}">Текущий год</a>
+          <a class="button secondary compact" href="/calendar?view=team&date={{.Calendar.NextDate}}{{if .Calendar.DepartmentFilter}}&department={{.Calendar.DepartmentFilter}}{{end}}{{if .VacationTagFilter}}&tag={{.VacationTagFilter}}{{end}}{{if .Calendar.EmployeeFilter}}&employee={{.Calendar.EmployeeFilter}}{{end}}" aria-label="Следующий год">→</a>
         </div>
 
         <nav class="calendar-views" aria-label="Режим просмотра">
@@ -68,6 +68,7 @@
           <form method="get" action="/calendar" class="vacation-filter">
             <input type="hidden" name="view" value="team">
             <input type="hidden" name="date" value="{{.Calendar.Anchor}}">
+            {{if .Calendar.EmployeeFilter}}<input type="hidden" name="employee" value="{{.Calendar.EmployeeFilter}}">{{end}}
             <label>
               <span class="sr-only">Подразделение</span>
               <select name="department" onchange="this.form.requestSubmit()">
@@ -88,6 +89,13 @@
             </label>
           </form>
         </div>
+
+        {{if .Calendar.EmployeeFilter}}
+        <p class="hint">
+          Показана диаграмма только выбранного сотрудника.
+          <a href="/calendar?view=team&date={{.Calendar.Anchor}}">Показать всех сотрудников</a>
+        </p>
+        {{end}}
 
         {{if not .VacationTimeline.Rows}}
         <p class="muted">

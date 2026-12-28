@@ -401,6 +401,10 @@ func (h *Handler) calendarTeamPage(
 	if tagID < 0 {
 		tagID = 0
 	}
+	employeeID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("employee")))
+	if employeeID < 0 {
+		employeeID = 0
+	}
 
 	departments, err := h.departments(r.Context(), session.ActiveCompanyID)
 	if err != nil {
@@ -459,11 +463,29 @@ func (h *Handler) calendarTeamPage(
 		return
 	}
 
-	if departmentID > 0 || tagID > 0 {
+	employeeName := ""
+	if employeeID > 0 {
+		found := false
+		for _, employee := range employees {
+			if employee.EmployeeID == employeeID {
+				employeeName = employee.FullName()
+				found = true
+				break
+			}
+		}
+		if !found {
+			employeeID = 0
+		}
+	}
+
+	if employeeID > 0 || departmentID > 0 || tagID > 0 {
 		filteredEmployees := make([]domain.VacationEmployee, 0, len(employees))
 		allowed := make(map[int]bool)
 
 		for _, employee := range employees {
+			if employeeID > 0 && employee.EmployeeID != employeeID {
+				continue
+			}
 			if departmentID > 0 && employee.DepartmentID != departmentID {
 				continue
 			}
@@ -503,6 +525,8 @@ func (h *Handler) calendarTeamPage(
 
 	title := "Отпуска компании · " + strconv.Itoa(year)
 	switch {
+	case employeeName != "":
+		title = "Отпуска: " + employeeName + " · " + strconv.Itoa(year)
 	case departmentName != "" && tagName != "":
 		title = "Отпуска: " + departmentName + " · тег «" + tagName + "» · " + strconv.Itoa(year)
 	case departmentName != "":
@@ -521,6 +545,7 @@ func (h *Handler) calendarTeamPage(
 		Timeline:         &timeline,
 		Departments:      departments,
 		DepartmentFilter: departmentID,
+		EmployeeFilter:   employeeID,
 	}
 
 	layers := make([]CalendarLayerOption, 0, len(domain.CalendarLayerList()))
@@ -549,6 +574,9 @@ func (h *Handler) calendarTeamPage(
 	}
 	if tagID > 0 {
 		returnPath += "&tag=" + strconv.Itoa(tagID)
+	}
+	if employeeID > 0 {
+		returnPath += "&employee=" + strconv.Itoa(employeeID)
 	}
 
 	h.render(w, r, http.StatusOK, "calendar_team.html", Page{

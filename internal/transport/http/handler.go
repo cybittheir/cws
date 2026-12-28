@@ -205,6 +205,13 @@ type Page struct {
 	VacationDepartments             []domain.Department
 	VacationDepartmentFilter        int
 	VacationImportReport            *service.VacationImportReport
+	VacationPrintYear               int
+	VacationPrintDepartment         string
+	VacationPrintSlice              string
+	VacationPrintStatusParam        string
+	VacationPrintGroups             []VacationPrintGroup
+	VacationPrintCompany            string
+	VacationPrintDate               string
 	VacationCanManage               bool
 	VacationCanAdminDelete          bool
 	VacationPlanningOpen            bool
@@ -501,6 +508,7 @@ func NewHandler(
 	mux.HandleFunc("GET /management/vacations/import", h.auth(h.vacationImportPage))
 	mux.HandleFunc("POST /management/vacations/import", h.auth(limitBody(importUploadLimit, h.csrf(h.vacationImportUpload))))
 	mux.HandleFunc("GET /management/vacations/export.csv", h.auth(h.vacationExportCSV))
+	mux.HandleFunc("GET /management/vacations/print", h.auth(h.vacationPrintPage))
 
 	mux.HandleFunc("GET /profile", h.auth(h.profile))
 	mux.HandleFunc("GET /profile/edit", h.auth(h.edit))

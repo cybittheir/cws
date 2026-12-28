@@ -190,6 +190,7 @@ type CalendarView struct {
 	Timeline         *domain.VacationTimeline
 	Departments      []domain.Department
 	DepartmentFilter int
+	EmployeeFilter   int
 }
 
 // CalendarInput contains everything the pure calendar builder needs.

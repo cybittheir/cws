@@ -12,7 +12,8 @@
 
         <div class="header-actions">
           <a class="button secondary" href="/calendar?view=team&date={{.VacationYear}}-01-01{{if .VacationDepartmentFilter}}&department={{.VacationDepartmentFilter}}{{end}}">Диаграмма отпусков</a>
-          <a class="button secondary" href="/management/vacations/export.csv?year={{.VacationYear}}">Экспорт CSV</a>
+          <a class="button secondary" href="/management/vacations/export.csv?year={{.VacationYear}}{{if .VacationDepartmentFilter}}&department={{.VacationDepartmentFilter}}{{end}}">Экспорт CSV</a>
+          <a class="button secondary" href="/management/vacations/print?year={{.VacationYear}}{{if .VacationDepartmentFilter}}&department={{.VacationDepartmentFilter}}{{end}}">Печать</a>
           <a class="button secondary" href="/management/vacations/import?year={{.VacationYear}}">Импорт</a>
           <form method="get" action="/management/vacations" class="inline-form">
             <label class="sr-only" for="vacation-year">Год</label>
@@ -28,6 +29,37 @@
 
       {{if .Notice}}<div class="notice" role="status">{{.Notice}}</div>{{end}}
       {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <section class="card vacation-export-panel no-print">
+        <h2>Экспорт и печать отпусков</h2>
+        <form method="get" class="vacation-export-form">
+          <input type="hidden" name="year" value="{{.VacationYear}}">
+          <label>
+            <span>Сотрудники</span>
+            <select name="department">
+              <option value="">Все подразделения</option>
+              {{range .VacationDepartments}}
+              <option value="{{.ID}}" {{if eq .ID $.VacationDepartmentFilter}}selected{{end}}>{{.Path}}</option>
+              {{end}}
+            </select>
+          </label>
+          <label>
+            <span>Срез отпусков</span>
+            <select name="status">
+              <option value="all">Все отпуска</option>
+              <option value="planning">Запланированные</option>
+              <option value="approved">Утверждённые</option>
+            </select>
+          </label>
+          <button class="primary" type="submit" formaction="/management/vacations/export.csv">Экспорт CSV</button>
+          <button class="secondary" type="submit" formaction="/management/vacations/print">Печать</button>
+        </form>
+        <p class="hint">
+          Выберите всех сотрудников или подразделение и срез: все отпуска, только
+          запланированные или только утверждённые. В экспорте и печатной форме
+          сотрудники группируются по подразделениям, как в Справочнике.
+        </p>
+      </section>
 
       <section class="vacation-kpis">
         <article class="card"><small>Активных сотрудников</small><strong>{{len .VacationManagement.Employees}}</strong></article>

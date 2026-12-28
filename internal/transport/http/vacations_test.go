@@ -191,7 +191,7 @@ func TestVacationFixMarksPeriodsApproved(t *testing.T) {
 	}
 }
 
-func TestVacationExportContainsApprovedOnly(t *testing.T) {
+func TestVacationExportIncludesPlanningAndApprovedPeriods(t *testing.T) {
 	h := newFormTestHandler(t, testConfig(t, nil))
 
 	user, err := h.store.UserByID(context.Background(), 1)
@@ -240,8 +240,11 @@ func TestVacationExportContainsApprovedOnly(t *testing.T) {
 	if !strings.Contains(body, "2027-06-01") {
 		t.Error("export does not contain the approved period")
 	}
-	if strings.Contains(body, "2027-08-01") {
-		t.Error("export contains a non-approved planning period")
+	if !strings.Contains(body, "2027-08-01") {
+		t.Error("export does not contain the planning period")
+	}
+	if !strings.Contains(body, "Утверждён") || !strings.Contains(body, "Планируется") {
+		t.Errorf("export does not contain period statuses:\n%s", body)
 	}
 }
 

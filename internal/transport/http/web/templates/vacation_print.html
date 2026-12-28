@@ -1,0 +1,77 @@
+{{template "layout_head.html" .}}
+<div class="app">
+  <div class="app-body">
+    {{template "sidebar.html" .}}
+
+    <main>
+      <header class="page-header no-print">
+        <div>
+          <p>УПРАВЛЕНИЕ</p>
+          <h1>Печать отпусков {{.VacationPrintYear}}</h1>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="primary" onclick="window.print()">Печать</button>
+          <a class="button secondary" href="/management/vacations?year={{.VacationPrintYear}}">Назад к управлению</a>
+        </div>
+      </header>
+
+      <section class="card vacation-print">
+        <div class="vacation-print-toolbar no-print">
+          <p>
+            Год: <strong>{{.VacationPrintYear}}</strong>
+            {{if .VacationPrintDepartment}} · Подразделение: <strong>{{.VacationPrintDepartment}}</strong>{{else}} · Все подразделения{{end}}
+            · Срез: <strong>{{.VacationPrintSlice}}</strong>
+          </p>
+          <p class="hint">Сотрудники сгруппированы по подразделениям; отменённые периоды не печатаются.</p>
+        </div>
+
+        <div class="vacation-print-document">
+          <div class="vacation-print-heading">
+            <h2>{{if .VacationPrintCompany}}{{.VacationPrintCompany}}{{else}}Организация{{end}}</h2>
+            <p>График отпусков на {{.VacationPrintYear}} год{{if ne .VacationPrintSlice "Все отпуска"}} — {{.VacationPrintSlice}}{{end}}</p>
+            <small>Дата формирования: {{.VacationPrintDate}}</small>
+          </div>
+
+          {{if not .VacationPrintGroups}}
+          <p class="muted">Нет сотрудников для печати.</p>
+          {{else}}
+          {{range .VacationPrintGroups}}
+          <section class="vacation-print-group">
+            <h3>{{.Department}}</h3>
+            <table class="vacation-print-table">
+              <thead>
+                <tr>
+                  <th scope="col">№</th>
+                  <th scope="col">Сотрудник</th>
+                  <th scope="col">Должность</th>
+                  <th scope="col">Период отпуска</th>
+                  <th scope="col">Фактические даты</th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">Примечание</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{range .Rows}}
+                <tr>
+                  <td>{{.Number}}</td>
+                  <td>{{.Employee}}</td>
+                  <td>{{.Position}}</td>
+                  <td>{{.PlannedDates}}</td>
+                  <td>{{.ActualDates}}</td>
+                  <td>{{.Status}}</td>
+                  <td>{{.Comment}}</td>
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </section>
+          {{end}}
+          {{end}}
+        </div>
+      </section>
+    </main>
+  </div>
+  {{template "footer.html" .}}
+</div>
+</body>
+</html>

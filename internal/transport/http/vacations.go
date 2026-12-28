@@ -1,8 +1,6 @@
 package http
 
 import (
-	"bytes"
-	"encoding/csv"
 	"errors"
 	"io"
 	"net/http"
@@ -1071,59 +1069,6 @@ func (h *Handler) vacationImportUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, r, http.StatusOK, "vacation_import_report.html", page)
-}
-
-func (h *Handler) vacationExportCSV(w http.ResponseWriter, r *http.Request) {
-	session := h.currentUser(r)
-
-	if !h.canManageVacations(session) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-
-	year := h.vacationYearFromRequest(r)
-	periods, err := h.store.VacationPeriods(
-		r.Context(), session.ActiveCompanyID, year, 0,
-	)
-	if err != nil {
-		h.logger.Printf("load vacations for export: %v", err)
-		http.Error(w, "vacation error", http.StatusInternalServerError)
-		return
-	}
-
-	rows := service.BuildVacationExport(periods)
-
-	var buffer bytes.Buffer
-	buffer.WriteString("\xEF\xBB\xBF")
-
-	writer := csv.NewWriter(&buffer)
-	writer.Comma = ';'
-	_ = writer.Write([]string{
-		"Сотрудник", "Email", "Подразделение", "Должность",
-		"План с", "План по", "Факт с", "Факт по", "Статус", "Подтверждён",
-	})
-
-	for _, row := range rows {
-		_ = writer.Write([]string{
-			row.Employee, row.Email, row.Department, row.Position,
-			row.PlannedStart, row.PlannedEnd, row.ActualStart, row.ActualEnd,
-			row.Status, row.Confirmed,
-		})
-	}
-	writer.Flush()
-
-	if err = writer.Error(); err != nil {
-		h.logger.Printf("write vacation export: %v", err)
-		http.Error(w, "export error", http.StatusInternalServerError)
-		return
-	}
-
-	filename := "vacations-" + strconv.Itoa(year) + ".csv"
-
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(buffer.Bytes())
 }
 
 func vacationErrorMessage(err error) string {
