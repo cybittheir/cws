@@ -8,9 +8,9 @@ import (
 )
 
 var (
-	Version   = "0.11.1"
-	Build     = "291"
-	BuildDate = "2026-12-24"
+	Version   = "0.11.2"
+	Build     = "292"
+	BuildDate = "2026-12-28"
 	Commit    = "local"
 )
 
