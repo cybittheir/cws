@@ -1382,6 +1382,8 @@ button.danger {
 .calendar-settings-card table{margin-top:12px}
 .calendar-layers-panel{margin-bottom:16px;padding:14px 16px}
 .calendar-layers-panel summary{cursor:pointer;font-weight:600}
+.calendar-duty-departments-form{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.calendar-duty-departments-form h3{margin:0 0 6px;font-size:15px}
 .calendar-layer-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:12px 0}
 .calendar-layer-option{display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-alt)}
 .calendar-layer-option input{margin-top:3px}

@@ -182,6 +182,9 @@ type Store interface {
 	// UpdateUserCalendarLayers saves the comma-separated list of hidden
 	// calendar layers selected by the user.
 	UpdateUserCalendarLayers(ctx context.Context, userID int, hiddenLayers string) error
+	// UpdateUserDutyDepartments stores the user's explicit choice of
+	// departments whose duty shifts are shown in the calendar.
+	UpdateUserDutyDepartments(ctx context.Context, userID int, departmentIDs []int) error
 
 	Directory(
 		context.Context,

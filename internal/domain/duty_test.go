@@ -127,6 +127,32 @@ func TestDutyShiftModesAndValidation(t *testing.T) {
 	}
 }
 
+func TestDutyDepartmentFilterSelection(t *testing.T) {
+	if got := JoinDutyDepartmentIDs([]int{3, 1, 3, 0, -2}); got != "1,3" {
+		t.Fatalf("JoinDutyDepartmentIDs() = %q, want 1,3", got)
+	}
+	if got := ParseDutyDepartmentIDs("3, 1, bad, 3, 0"); len(got) != 2 || got[0] != 1 || got[1] != 3 {
+		t.Fatalf("ParseDutyDepartmentIDs() = %v, want [1 3]", got)
+	}
+
+	// Before an explicit choice only the own department is selected.
+	selected := SelectedDutyDepartmentIDs(false, []int{2, 3}, 1)
+	if !selected[1] || selected[2] || selected[3] {
+		t.Fatalf("default selection = %v, want own department only", selected)
+	}
+
+	// An explicit empty choice means "show none".
+	selected = SelectedDutyDepartmentIDs(true, nil, 1)
+	if len(selected) != 0 {
+		t.Fatalf("explicit empty selection = %v, want none", selected)
+	}
+
+	selected = SelectedDutyDepartmentIDs(true, []int{2, 3}, 1)
+	if selected[1] || !selected[2] || !selected[3] {
+		t.Fatalf("explicit selection = %v, want departments 2 and 3", selected)
+	}
+}
+
 func TestCalendarLayerDutiesAndBookingModules(t *testing.T) {
 	if !ValidCalendarLayer(CalendarLayerDuties) {
 		t.Fatal("duties layer must be a valid calendar layer")

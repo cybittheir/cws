@@ -110,7 +110,14 @@ type User struct {
 	// links). It is a personal setting independent of the calendar layers and
 	// is enabled by default.
 	SidebarWidgetsEnabled bool
-	Memberships           []Membership
+	// DutyDepartmentFilterSet reports whether the user explicitly chose which
+	// departments' duties to show. Until then the user's own department is
+	// selected by default.
+	DutyDepartmentFilterSet bool
+	// DutyDepartmentIDs are the selected department IDs of the duty calendar
+	// filter when DutyDepartmentFilterSet is true.
+	DutyDepartmentIDs []int
+	Memberships       []Membership
 }
 
 // TelegramBotConnected reports whether the employee completed the Telegram

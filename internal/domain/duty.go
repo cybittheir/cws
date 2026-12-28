@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -220,6 +222,71 @@ func (d Department) DutyShift() DutyShift {
 // DutyShiftLabel returns the Russian description of the department duty shift.
 func (d Department) DutyShiftLabel() string {
 	return d.DutyShift().Label()
+}
+
+// ParseDutyDepartmentIDs parses a comma-separated list of department IDs.
+func ParseDutyDepartmentIDs(raw string) []int {
+	seen := make(map[int]bool)
+	var ids []int
+
+	for _, part := range strings.Split(raw, ",") {
+		id, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+
+	return ids
+}
+
+// JoinDutyDepartmentIDs normalizes a list of department IDs for storage.
+func JoinDutyDepartmentIDs(ids []int) string {
+	seen := make(map[int]bool)
+	unique := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	sort.Ints(unique)
+
+	parts := make([]string, 0, len(unique))
+	for _, id := range unique {
+		parts = append(parts, strconv.Itoa(id))
+	}
+
+	return strings.Join(parts, ",")
+}
+
+// SelectedDutyDepartmentIDs returns the IDs selected for the calendar duty
+// filter. Before the user saved a choice the own department is selected.
+func SelectedDutyDepartmentIDs(
+	filterSet bool,
+	ids []int,
+	ownDepartmentID int,
+) map[int]bool {
+	selected := make(map[int]bool)
+
+	if !filterSet {
+		if ownDepartmentID > 0 {
+			selected[ownDepartmentID] = true
+		}
+
+		return selected
+	}
+
+	for _, id := range ids {
+		if id > 0 {
+			selected[id] = true
+		}
+	}
+
+	return selected
 }
 
 // DateRangeLabel returns the duty dates for display in the interface.

@@ -148,6 +148,38 @@
 
           <button class="primary" type="submit">Применить слои</button>
         </form>
+
+        {{if .CalendarDutiesEnabled}}
+        <form class="calendar-duty-departments-form" method="post" action="/calendar/duty-departments">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="return" value="{{.CalendarReturn}}">
+
+          <h3>Показывать дежурства подразделений</h3>
+          <p class="hint">
+            Отметьте подразделения, дежурства которых нужно показывать в календаре.
+            По умолчанию включено ваше подразделение; выбор сохраняется в вашем профиле.
+            В список попадают только подразделения, у которых есть дежурства в выбранном
+            периоде.
+          </p>
+
+          {{if .DutyDepartmentOptions}}
+          <div class="calendar-layer-options">
+            {{range .DutyDepartmentOptions}}
+            <label class="calendar-layer-option">
+              <input type="checkbox" name="duty_departments" value="{{.ID}}" {{if .Selected}}checked{{end}}>
+              <span>
+                <strong>{{.Name}}</strong>
+                {{if .Own}}<small>ваше подразделение</small>{{end}}
+              </span>
+            </label>
+            {{end}}
+          </div>
+          <button class="primary" type="submit">Сохранить подразделения</button>
+          {{else}}
+          <p class="hint">В выбранном периоде нет дежурств подразделений.</p>
+          {{end}}
+        </form>
+        {{end}}
       </details>
 
       {{if .Calendar.Reminders}}

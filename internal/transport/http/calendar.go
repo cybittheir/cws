@@ -1,9 +1,11 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +27,14 @@ type CalendarLayerOption struct {
 	Label       string
 	Description string
 	Visible     bool
+}
+
+// DutyDepartmentOption is one department in the personal duty calendar filter.
+type DutyDepartmentOption struct {
+	ID       int
+	Name     string
+	Selected bool
+	Own      bool
 }
 
 func (h *Handler) canManageCalendar(session domain.SessionContext) bool {
@@ -210,17 +220,37 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var duties []domain.DutyAssignment
-	if companySettings.DutiesEnabled && !hiddenLayers[domain.CalendarLayerDuties] {
+	var dutyDepartmentOptions []DutyDepartmentOption
+	if companySettings.DutiesEnabled {
 		// Also load the day before the visible range so an overnight duty from
 		// the previous day can continue into the first visible day.
 		dutyFromKey := domain.CalendarDateKey(from.AddDate(0, 0, -1))
-		duties, err = h.store.DutyAssignments(
+		allDuties, loadErr := h.store.DutyAssignments(
 			r.Context(), session.ActiveCompanyID, dutyFromKey, toKey,
 		)
-		if err != nil {
-			h.logger.Printf("load calendar duties: %v", err)
+		if loadErr != nil {
+			h.logger.Printf("load calendar duties: %v", loadErr)
 			http.Error(w, "calendar error", http.StatusInternalServerError)
 			return
+		}
+
+		ownDepartmentID := h.employeeDepartmentID(r.Context(), session)
+		selectedDepartments := domain.SelectedDutyDepartmentIDs(
+			session.User.DutyDepartmentFilterSet,
+			session.User.DutyDepartmentIDs,
+			ownDepartmentID,
+		)
+		dutyDepartmentOptions = dutyDepartmentOptionsForCalendar(
+			allDuties, fromKey, toKey, selectedDepartments, ownDepartmentID,
+		)
+
+		if !hiddenLayers[domain.CalendarLayerDuties] {
+			for _, assignment := range allDuties {
+				if assignment.DepartmentID > 0 && !selectedDepartments[assignment.DepartmentID] {
+					continue
+				}
+				duties = append(duties, assignment)
+			}
 		}
 	}
 
@@ -342,6 +372,7 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 		CanManageAccounts:         h.canManageAccounts(session),
 		Calendar:                  &calendar,
 		CalendarLayers:            layers,
+		DutyDepartmentOptions:     dutyDepartmentOptions,
 		CalendarReturn:            returnPath,
 		CalendarBookingsPath:      bookingsPath,
 		CalendarBookingsEnabled:   bookingsPath != "",
@@ -544,6 +575,115 @@ func (h *Handler) calendarTeamPage(
 		EmployeeTags:             employeeTags,
 		VacationCanManage:        h.canManageVacations(session),
 	})
+}
+
+func (h *Handler) employeeDepartmentID(
+	ctx context.Context,
+	session domain.SessionContext,
+) int {
+	if session.User.ID <= 0 || session.ActiveCompanyID <= 0 {
+		return 0
+	}
+
+	employee, err := h.store.VacationEmployeeByUser(
+		ctx, session.ActiveCompanyID, session.User.ID,
+	)
+	if err != nil {
+		if !errors.Is(err, repository.ErrVacationEmployee) {
+			h.logger.Printf("load employee department for duty filter: %v", err)
+		}
+
+		return 0
+	}
+
+	return employee.DepartmentID
+}
+
+func dutyDepartmentOptionsForCalendar(
+	assignments []domain.DutyAssignment,
+	fromKey, toKey string,
+	selected map[int]bool,
+	ownDepartmentID int,
+) []DutyDepartmentOption {
+	type departmentAccumulator struct {
+		id   int
+		name string
+	}
+	byID := make(map[int]departmentAccumulator)
+
+	for _, assignment := range assignments {
+		if assignment.DepartmentID <= 0 {
+			continue
+		}
+		if assignment.DateStart > toKey || assignment.DateEnd < fromKey {
+			continue
+		}
+		if _, ok := byID[assignment.DepartmentID]; ok {
+			continue
+		}
+		name := strings.TrimSpace(assignment.DepartmentName)
+		if name == "" {
+			name = "Подразделение"
+		}
+		byID[assignment.DepartmentID] = departmentAccumulator{
+			id:   assignment.DepartmentID,
+			name: name,
+		}
+	}
+
+	options := make([]DutyDepartmentOption, 0, len(byID))
+	for _, department := range byID {
+		options = append(options, DutyDepartmentOption{
+			ID:       department.id,
+			Name:     department.name,
+			Selected: selected[department.id],
+			Own:      department.id == ownDepartmentID,
+		})
+	}
+	sort.SliceStable(options, func(i, j int) bool {
+		left := strings.ToLower(options[i].Name)
+		right := strings.ToLower(options[j].Name)
+		if left != right {
+			return left < right
+		}
+
+		return options[i].ID < options[j].ID
+	})
+
+	return options
+}
+
+func (h *Handler) calendarDutyDepartmentsSave(w http.ResponseWriter, r *http.Request) {
+	session := h.currentUser(r)
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+
+	var departmentIDs []int
+	for _, raw := range r.Form["duty_departments"] {
+		id, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err == nil && id > 0 {
+			departmentIDs = append(departmentIDs, id)
+		}
+	}
+
+	if err := h.store.UpdateUserDutyDepartments(
+		r.Context(), session.User.ID, departmentIDs,
+	); err != nil {
+		h.logger.Printf("save duty department filter: %v", err)
+		http.Error(w, "calendar error", http.StatusInternalServerError)
+		return
+	}
+
+	target := calendarReturnPath(r.FormValue("return"))
+	separator := "?"
+	if strings.Contains(target, "?") {
+		separator = "&"
+	}
+
+	http.Redirect(w, r, target+separator+"saved=1", http.StatusSeeOther)
 }
 
 func (h *Handler) calendarLayersSave(w http.ResponseWriter, r *http.Request) {

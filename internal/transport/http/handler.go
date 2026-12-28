@@ -165,6 +165,7 @@ type Page struct {
 	CalendarWeekdays                []domain.CalendarOption
 	CalendarMonths                  []domain.CalendarOption
 	CalendarLayers                  []CalendarLayerOption
+	DutyDepartmentOptions           []DutyDepartmentOption
 	CalendarReturn                  string
 	CalendarBookingsPath            string
 	CalendarBookingsEnabled         bool
@@ -443,6 +444,7 @@ func NewHandler(
 	mux.HandleFunc("POST /switch-company", h.auth(h.csrf(h.switchCompany)))
 	mux.HandleFunc("GET /calendar", h.auth(h.calendarPage))
 	mux.HandleFunc("POST /calendar/layers", h.auth(h.csrf(h.calendarLayersSave)))
+	mux.HandleFunc("POST /calendar/duty-departments", h.auth(h.csrf(h.calendarDutyDepartmentsSave)))
 	mux.HandleFunc("GET /calendar/events/new", h.auth(h.calendarEventNew))
 	mux.HandleFunc("POST /calendar/events/new", h.auth(h.csrf(h.calendarEventCreate)))
 	mux.HandleFunc("GET /calendar/events/{id}/edit", h.auth(h.calendarEventEdit))

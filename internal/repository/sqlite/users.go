@@ -68,6 +68,7 @@ UPDATE users SET avatar_image = ? WHERE id = ?
 
 func (s *Store) user(ctx context.Context, userID int) (domain.User, error) {
 	var user domain.User
+	var dutyDepartmentIDs string
 
 	err := s.db.QueryRowContext(ctx, `
 SELECT
@@ -95,7 +96,9 @@ SELECT
 	calendar_digest_mattermost,
 	telegram_registered_at,
 	calendar_hidden_layers,
-	sidebar_widgets_enabled
+	sidebar_widgets_enabled,
+	duty_department_filter_set,
+	duty_department_ids
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -124,10 +127,13 @@ WHERE id = ? AND status = 'active'
 		&user.TelegramRegisteredAt,
 		&user.CalendarHiddenLayers,
 		&user.SidebarWidgetsEnabled,
+		&user.DutyDepartmentFilterSet,
+		&dutyDepartmentIDs,
 	)
 	if err != nil {
 		return domain.User{}, err
 	}
+	user.DutyDepartmentIDs = domain.ParseDutyDepartmentIDs(dutyDepartmentIDs)
 
 	rows, err := s.db.QueryContext(ctx, `
 SELECT m.company_id, c.name, m.role, m.status
@@ -377,6 +383,23 @@ func (s *Store) UpdateUserCalendarLayers(
 UPDATE users SET calendar_hidden_layers = ?
 WHERE id = ?
 `, hiddenLayers, userID)
+
+	return err
+}
+
+// UpdateUserDutyDepartments stores the explicit department choice of the
+// calendar duty filter. An empty list is stored as an explicit "show none"
+// choice and differs from the default own-department selection.
+func (s *Store) UpdateUserDutyDepartments(
+	ctx context.Context,
+	userID int,
+	departmentIDs []int,
+) error {
+	_, err := s.db.ExecContext(ctx, `
+UPDATE users SET duty_department_filter_set = 1,
+    duty_department_ids = ?
+WHERE id = ?
+`, domain.JoinDutyDepartmentIDs(departmentIDs), userID)
 
 	return err
 }

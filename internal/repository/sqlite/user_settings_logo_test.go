@@ -49,6 +49,32 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 	if user.SidebarWidgetsEnabled {
 		t.Fatal("sidebar widgets setting was not saved")
 	}
+	if user.DutyDepartmentFilterSet || len(user.DutyDepartmentIDs) != 0 {
+		t.Fatalf("duty department filter must be unset by default: %+v", user)
+	}
+
+	if err := store.UpdateUserDutyDepartments(ctx, 1, []int{2, 1, 2}); err != nil {
+		t.Fatalf("UpdateUserDutyDepartments() = %v", err)
+	}
+	user, err = store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+	if !user.DutyDepartmentFilterSet || len(user.DutyDepartmentIDs) != 2 ||
+		user.DutyDepartmentIDs[0] != 1 || user.DutyDepartmentIDs[1] != 2 {
+		t.Fatalf("duty department filter was not saved: %+v", user)
+	}
+
+	if err := store.UpdateUserDutyDepartments(ctx, 1, nil); err != nil {
+		t.Fatalf("UpdateUserDutyDepartments(empty) = %v", err)
+	}
+	user, err = store.UserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("UserByID() = %v", err)
+	}
+	if !user.DutyDepartmentFilterSet || len(user.DutyDepartmentIDs) != 0 {
+		t.Fatalf("explicit empty duty department filter was not saved: %+v", user)
+	}
 
 	company, err := store.GetCompany(ctx, 1)
 	if err != nil {
