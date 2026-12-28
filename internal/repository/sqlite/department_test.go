@@ -23,17 +23,17 @@ func TestDepartmentHierarchy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a, err := s.CreateDepartment(ctx, 0, company.ID, 0, "Дирекция", 0)
+	a, err := s.CreateDepartment(ctx, 0, company.ID, 0, "Дирекция", 0, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	b, err := s.CreateDepartment(ctx, 0, company.ID, a, "ИТ-служба", 0)
+	b, err := s.CreateDepartment(ctx, 0, company.ID, a, "ИТ-служба", 0, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	c, err := s.CreateDepartment(ctx, 0, company.ID, b, "Разработка", 0)
+	c, err := s.CreateDepartment(ctx, 0, company.ID, b, "Разработка", 0, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,27 +49,27 @@ func TestDepartmentHierarchy(t *testing.T) {
 		t.Fatalf("unexpected leaf: %+v", list[2])
 	}
 
-	if _, err = s.CreateDepartment(ctx, 0, company.ID, a, "ИТ-служба", 0); !errors.Is(err, repository.ErrDepartmentNameTaken) {
+	if _, err = s.CreateDepartment(ctx, 0, company.ID, a, "ИТ-служба", 0, "", ""); !errors.Is(err, repository.ErrDepartmentNameTaken) {
 		t.Fatalf("duplicate sibling: got %v", err)
 	}
-	if _, err = s.CreateDepartment(ctx, 0, company.ID, 0, "ИТ-служба", 0); err != nil {
+	if _, err = s.CreateDepartment(ctx, 0, company.ID, 0, "ИТ-служба", 0, "", ""); err != nil {
 		t.Fatalf("same name on another level: %v", err)
 	}
-	if _, err = s.CreateDepartment(ctx, 0, other.ID, a, "X", 0); !errors.Is(err, repository.ErrDepartmentInvalidParent) {
+	if _, err = s.CreateDepartment(ctx, 0, other.ID, a, "X", 0, "", ""); !errors.Is(err, repository.ErrDepartmentInvalidParent) {
 		t.Fatalf("foreign parent: got %v", err)
 	}
 
-	if err = s.UpdateDepartment(ctx, 0, company.ID, a, c, "Дирекция", 0); !errors.Is(err, repository.ErrDepartmentCycle) {
+	if err = s.UpdateDepartment(ctx, 0, company.ID, a, c, "Дирекция", 0, "", ""); !errors.Is(err, repository.ErrDepartmentCycle) {
 		t.Fatalf("move into descendant: got %v", err)
 	}
-	if err = s.UpdateDepartment(ctx, 0, company.ID, a, a, "Дирекция", 0); !errors.Is(err, repository.ErrDepartmentCycle) {
+	if err = s.UpdateDepartment(ctx, 0, company.ID, a, a, "Дирекция", 0, "", ""); !errors.Is(err, repository.ErrDepartmentCycle) {
 		t.Fatalf("move into itself: got %v", err)
 	}
-	if err = s.UpdateDepartment(ctx, 0, other.ID, a, 0, "Дирекция", 0); !errors.Is(err, repository.ErrDepartmentNotFound) {
+	if err = s.UpdateDepartment(ctx, 0, other.ID, a, 0, "Дирекция", 0, "", ""); !errors.Is(err, repository.ErrDepartmentNotFound) {
 		t.Fatalf("foreign company update: got %v", err)
 	}
 
-	if err = s.UpdateDepartment(ctx, 0, company.ID, c, 0, "Разработка 2", 5); err != nil {
+	if err = s.UpdateDepartment(ctx, 0, company.ID, c, 0, "Разработка 2", 5, "", ""); err != nil {
 		t.Fatal(err)
 	}
 

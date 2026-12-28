@@ -94,14 +94,28 @@ type CalendarDayView struct {
 	HasItems       bool
 }
 
-// CalendarDutyView is one duty shift shown in a calendar day cell.
+// CalendarDutyView is one duty shift (or a part of an overnight shift) shown
+// in a calendar day cell.
 type CalendarDutyView struct {
-	ID         int
-	EmployeeID int
-	Employee   string
-	DateStart  string
-	DateEnd    string
-	Note       string
+	ID           int
+	DOMID        string
+	EmployeeID   int
+	Employee     string
+	DateStart    string
+	DateEnd      string
+	Note         string
+	StartTime    string
+	EndTime      string
+	TimeLabel    string
+	Mode         string
+	AllDay       bool
+	Continuation bool
+	StartMinutes int
+	EndMinutes   int
+	Top          float64
+	Height       float64
+	Left         float64
+	Width        float64
 }
 
 // CalendarBookingView is one car or meeting-room booking shown in a day cell.
@@ -477,6 +491,7 @@ func (b calendarBuilder) buildDay(date time.Time, inMonth bool) CalendarDayView 
 
 func (b calendarBuilder) dutiesOn(date time.Time) []CalendarDutyView {
 	key := domain.CalendarDateKey(date)
+	previousKey := domain.CalendarDateKey(date.AddDate(0, 0, -1))
 
 	var views []CalendarDutyView
 
@@ -484,7 +499,9 @@ func (b calendarBuilder) dutiesOn(date time.Time) []CalendarDutyView {
 		if assignment.DateStart == "" || assignment.DateEnd == "" {
 			continue
 		}
-		if key < assignment.DateStart || key > assignment.DateEnd {
+		activeToday := key >= assignment.DateStart && key <= assignment.DateEnd
+		activePrevious := previousKey >= assignment.DateStart && previousKey <= assignment.DateEnd
+		if !activeToday && !activePrevious {
 			continue
 		}
 
@@ -493,14 +510,60 @@ func (b calendarBuilder) dutiesOn(date time.Time) []CalendarDutyView {
 			employee = "Сотрудник"
 		}
 
-		views = append(views, CalendarDutyView{
+		shift := assignment.Shift()
+		base := CalendarDutyView{
 			ID:         assignment.ID,
+			DOMID:      fmt.Sprintf("duty-%d", assignment.ID),
 			EmployeeID: assignment.EmployeeID,
 			Employee:   employee,
 			DateStart:  assignment.DateStart,
 			DateEnd:    assignment.DateEnd,
 			Note:       assignment.Note,
-		})
+			Mode:       shift.Mode(),
+			TimeLabel:  shift.Label(),
+		}
+
+		if activeToday {
+			switch shift.Mode() {
+			case domain.DutyShiftModeWorkingDay:
+				base.StartTime = domain.DutyWorkingDayStart
+				base.EndTime = domain.DutyWorkingDayEnd
+				base.StartMinutes = shift.StartMinutes()
+				base.EndMinutes = shift.EndMinutes()
+				views = append(views, base)
+			case domain.DutyShiftModeDaily:
+				base.AllDay = true
+				base.StartTime = shift.Start
+				views = append(views, base)
+			default:
+				start := shift.StartMinutes()
+				end := shift.EndMinutes()
+				base.StartTime = shift.Start
+				base.EndTime = shift.End
+				base.StartMinutes = start
+				if shift.Overnight() {
+					base.EndTime = "24:00"
+					end = 24 * 60
+				}
+				base.EndMinutes = end
+				views = append(views, base)
+			}
+		}
+
+		// An overnight shift started on the previous day continues into today.
+		if activePrevious && shift.Mode() == domain.DutyShiftModeTimed && shift.Overnight() {
+			end := shift.EndMinutes()
+			if end > 0 && end < 24*60 {
+				continuation := base
+				continuation.DOMID = fmt.Sprintf("duty-%d-cont-%s", assignment.ID, key)
+				continuation.Continuation = true
+				continuation.StartTime = "00:00"
+				continuation.EndTime = shift.End
+				continuation.StartMinutes = 0
+				continuation.EndMinutes = end
+				views = append(views, continuation)
+			}
+		}
 	}
 
 	return views
@@ -986,6 +1049,11 @@ func weekGridBounds(week CalendarWeekView) (int, int) {
 				consider(booking.StartMinutes, booking.EndMinutes)
 			}
 		}
+		for _, duty := range day.Duties {
+			if !duty.AllDay && duty.EndMinutes > duty.StartMinutes {
+				consider(duty.StartMinutes, duty.EndMinutes)
+			}
+		}
 	}
 
 	if start < 0 {
@@ -1021,11 +1089,12 @@ func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
 		cluster      int
 		eventIndex   int
 		bookingIndex int
+		dutyIndex    int
 	}
 
 	for dayIndex := range week.Days {
 		day := &week.Days[dayIndex]
-		seeds := make([]gridSeed, 0, len(day.TimedEvents)+len(day.Bookings))
+		seeds := make([]gridSeed, 0, len(day.TimedEvents)+len(day.Bookings)+len(day.Duties))
 
 		for eventIndex := range day.TimedEvents {
 			event := &day.TimedEvents[eventIndex]
@@ -1045,6 +1114,7 @@ func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
 				end:          end,
 				eventIndex:   eventIndex,
 				bookingIndex: -1,
+				dutyIndex:    -1,
 			})
 		}
 
@@ -1066,6 +1136,32 @@ func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
 				end:          end,
 				eventIndex:   -1,
 				bookingIndex: bookingIndex,
+				dutyIndex:    -1,
+			})
+		}
+
+		for dutyIndex := range day.Duties {
+			duty := &day.Duties[dutyIndex]
+			if duty.AllDay {
+				continue
+			}
+			start, end := duty.StartMinutes, duty.EndMinutes
+			if start < startMinutes {
+				start = startMinutes
+			}
+			if end > endMinutes {
+				end = endMinutes
+			}
+			if end <= start {
+				continue
+			}
+
+			seeds = append(seeds, gridSeed{
+				start:        start,
+				end:          end,
+				eventIndex:   -1,
+				bookingIndex: -1,
+				dutyIndex:    dutyIndex,
 			})
 		}
 
@@ -1076,8 +1172,14 @@ func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
 			if seeds[i].end != seeds[j].end {
 				return seeds[i].end > seeds[j].end
 			}
+			if seeds[i].eventIndex != seeds[j].eventIndex {
+				return seeds[i].eventIndex > seeds[j].eventIndex
+			}
+			if seeds[i].bookingIndex != seeds[j].bookingIndex {
+				return seeds[i].bookingIndex > seeds[j].bookingIndex
+			}
 
-			return seeds[i].eventIndex < seeds[j].eventIndex
+			return seeds[i].dutyIndex < seeds[j].dutyIndex
 		})
 
 		cluster := -1
@@ -1144,6 +1246,14 @@ func layoutWeekGrid(week *CalendarWeekView, startMinutes, endMinutes int) {
 				booking.Height = height
 				booking.Left = left
 				booking.Width = width
+				continue
+			}
+			if seed.dutyIndex >= 0 {
+				duty := &day.Duties[seed.dutyIndex]
+				duty.Top = top
+				duty.Height = height
+				duty.Left = left
+				duty.Width = width
 			}
 		}
 	}

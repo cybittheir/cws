@@ -22,6 +22,7 @@ SELECT
 	),
 	coalesce(nullif(u.email, ''), e.work_email, ''),
 	coalesce(e.primary_department_id, 0), coalesce(d.name, ''), coalesce(e.position, ''),
+	coalesce(d.duty_shift_start, ''), coalesce(d.duty_shift_end, ''),
 	da.date_start, da.date_end, da.note,
 	coalesce(da.created_by_user_id, 0), coalesce(da.updated_by_user_id, 0),
 	da.created_at, da.updated_at
@@ -101,6 +102,8 @@ func scanDutyAssignment(scanner bookingScanner) (domain.DutyAssignment, error) {
 		&assignment.DepartmentID,
 		&assignment.DepartmentName,
 		&assignment.Position,
+		&assignment.DutyShiftStart,
+		&assignment.DutyShiftEnd,
 		&assignment.DateStart,
 		&assignment.DateEnd,
 		&assignment.Note,

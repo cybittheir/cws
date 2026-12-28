@@ -137,6 +137,75 @@ WHERE company_id = 1 AND entity_type = 'duty_assignment'
 	}
 }
 
+func TestDepartmentDutyShiftAppliesToAssignments(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	departments, err := store.Departments(ctx, 1)
+	if err != nil || len(departments) == 0 {
+		t.Fatalf("Departments() = %+v, %v", departments, err)
+	}
+	department := departments[0]
+	for _, candidate := range departments {
+		if candidate.ID == 1 {
+			department = candidate
+		}
+	}
+
+	if err := store.UpdateDepartment(
+		ctx, 1, 1, department.ID, 0, department.Name, department.SortOrder, "07:00", "",
+	); err != nil {
+		t.Fatalf("UpdateDepartment(daily shift) = %v", err)
+	}
+
+	departments, err = store.Departments(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updatedDepartment domain.Department
+	for _, candidate := range departments {
+		if candidate.ID == 1 {
+			updatedDepartment = candidate
+		}
+	}
+	if updatedDepartment.DutyShiftStart != "07:00" || updatedDepartment.DutyShiftEnd != "" ||
+		updatedDepartment.DutyShiftLabel() != "круглосуточно, с 07:00" {
+		t.Fatalf("department after update = %+v", updatedDepartment)
+	}
+
+	assignment, err := store.CreateDutyAssignment(ctx, 1, 1, domain.DutyAssignmentInput{
+		EmployeeID: 2,
+		DateStart:  "2026-12-20",
+	})
+	if err != nil {
+		t.Fatalf("CreateDutyAssignment() = %v", err)
+	}
+	if assignment.DutyShiftStart != "07:00" || assignment.DutyShiftEnd != "" ||
+		assignment.DutyShiftLabel() != "круглосуточно, с 07:00" {
+		t.Fatalf("assignment shift = %+v (label %q)", assignment, assignment.DutyShiftLabel())
+	}
+
+	// Equal times normalize to a 24 hour shift; an end without a start is
+	// rejected as an invalid department shift.
+	if err := store.UpdateDepartment(
+		ctx, 1, 1, department.ID, 0, department.Name, department.SortOrder, "08:00", "08:00",
+	); err != nil {
+		t.Fatalf("UpdateDepartment(equal times) = %v", err)
+	}
+	assignments, err := store.DutyAssignmentsManagement(ctx, 1)
+	if err != nil || len(assignments) != 1 {
+		t.Fatalf("DutyAssignmentsManagement() = %+v, %v", assignments, err)
+	}
+	if assignments[0].DutyShiftStart != "08:00" || assignments[0].DutyShiftEnd != "" {
+		t.Fatalf("normalized assignment shift = %+v", assignments[0])
+	}
+	if err := store.UpdateDepartment(
+		ctx, 1, 1, department.ID, 0, department.Name, department.SortOrder, "", "18:00",
+	); !errors.Is(err, repository.ErrDepartmentDutyShift) {
+		t.Fatalf("UpdateDepartment(end without start) = %v, want ErrDepartmentDutyShift", err)
+	}
+}
+
 func TestCompanySettingsCalendarModulesRoundtrip(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()

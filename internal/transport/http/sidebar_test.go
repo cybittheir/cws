@@ -109,27 +109,38 @@ func TestSidebarBirthdayWidgetUsesCompanyTimeZoneAndLayers(t *testing.T) {
 		t.Fatalf("birthday items = %v", birthday.Items)
 	}
 
-	// Hiding the birthday layer removes the widget entirely.
+	// Hiding the birthday calendar layer must not hide the sidebar widget.
 	if err := h.store.UpdateUserCalendarLayers(context.Background(), 2, domain.CalendarLayerBirthdays); err != nil {
 		t.Fatal(err)
 	}
 	session = sidebarTestSession(t, h, 2)
-	if _, ok := sidebarWidgetByTitle(h.sidebarWidgets(context.Background(), session), "Дни рождения"); ok {
-		t.Fatal("hidden birthday layer must hide the widget")
+	if _, ok := sidebarWidgetByTitle(h.sidebarWidgets(context.Background(), session), "Дни рождения"); !ok {
+		t.Fatal("hidden birthday layer must not hide the widget")
 	}
 
-	// The company calendar switch also hides the widget.
-	if err := h.store.UpdateUserCalendarLayers(context.Background(), 2, ""); err != nil {
-		t.Fatal(err)
-	}
+	// The company calendar switch must not hide the widget either.
 	settings := domain.DefaultCalendarSettings(1)
 	settings.ShowBirthdays = false
 	if err := h.store.SaveCalendarSettings(context.Background(), 1, settings); err != nil {
 		t.Fatal(err)
 	}
 	session = sidebarTestSession(t, h, 2)
-	if _, ok := sidebarWidgetByTitle(h.sidebarWidgets(context.Background(), session), "Дни рождения"); ok {
-		t.Fatal("ShowBirthdays=false must hide the widget")
+	if _, ok := sidebarWidgetByTitle(h.sidebarWidgets(context.Background(), session), "Дни рождения"); !ok {
+		t.Fatal("ShowBirthdays=false must not hide the widget")
+	}
+
+	// The separate personal widget toggle hides all sidebar widgets.
+	if err := h.store.UpdateUserCalendarLayers(context.Background(), 2, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.store.UpdateUserSettings(
+		context.Background(), 2, "", false, false, false, false, false, false, false,
+	); err != nil {
+		t.Fatal(err)
+	}
+	session = sidebarTestSession(t, h, 2)
+	if widgets := h.sidebarWidgets(context.Background(), session); len(widgets) != 0 {
+		t.Fatalf("disabled sidebar widgets = %+v, want none", widgets)
 	}
 }
 
@@ -207,38 +218,35 @@ func TestSidebarVacationWidgetRespectsLayersAndHorizon(t *testing.T) {
 		}
 	}
 
-	// Hiding only the vacation layer keeps the employee's own vacation.
+	// Hiding the vacation or personal calendar layers must not affect the
+	// vacation sidebar widget: it always shows all upcoming published periods.
 	if err := h.store.UpdateUserCalendarLayers(ctx, 2, domain.CalendarLayerVacations); err != nil {
 		t.Fatal(err)
 	}
 	session = sidebarTestSession(t, h, 2)
 	vacation, ok = sidebarWidgetByTitle(h.sidebarWidgets(ctx, session), "Отпуска")
-	if !ok {
-		t.Fatal("own vacation must remain visible when only vacations layer is hidden")
-	}
-	if len(vacation.Items) != 1 || vacation.Items[0] != "20 декабря — 27 декабря — Мой отпуск" {
-		t.Fatalf("own vacation only items = %v", vacation.Items)
+	if !ok || len(vacation.Items) != 2 {
+		t.Fatalf("vacation layer hidden items = %v, want both periods", vacation.Items)
 	}
 
-	// Hiding only the personal layer still shows vacations to everyone.
 	if err := h.store.UpdateUserCalendarLayers(ctx, 2, domain.CalendarLayerPersonal); err != nil {
 		t.Fatal(err)
 	}
 	session = sidebarTestSession(t, h, 2)
 	vacation, ok = sidebarWidgetByTitle(h.sidebarWidgets(ctx, session), "Отпуска")
 	if !ok || len(vacation.Items) != 2 {
-		t.Fatalf("vacation layer visible items = %v", vacation.Items)
+		t.Fatalf("personal layer hidden items = %v, want both periods", vacation.Items)
 	}
 
-	// Hidden personal and vacation layers remove the widget.
 	if err := h.store.UpdateUserCalendarLayers(
 		ctx, 2, domain.CalendarLayerPersonal+","+domain.CalendarLayerVacations,
 	); err != nil {
 		t.Fatal(err)
 	}
 	session = sidebarTestSession(t, h, 2)
-	if _, ok := sidebarWidgetByTitle(h.sidebarWidgets(ctx, session), "Отпуска"); ok {
-		t.Fatal("both layers hidden must hide the vacation widget")
+	vacation, ok = sidebarWidgetByTitle(h.sidebarWidgets(ctx, session), "Отпуска")
+	if !ok || len(vacation.Items) != 2 {
+		t.Fatal("both calendar layers hidden must not hide the vacation widget")
 	}
 }
 
@@ -411,7 +419,8 @@ func TestSidebarWidgetsRenderOnDirectoryPage(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, fragment := range []string{
-		`class="widget"`,
+		`class="widget widget-birthdays"`,
+		`class="widget widget-vacations"`,
 		`<small>Дни рождения</small>`,
 		`<li>15 декабря — Петров И.</li>`,
 		`<small>Отпуска</small>`,
@@ -433,7 +442,7 @@ func TestSidebarWidgetsRenderOnDirectoryPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("empty directory status = %d", rec.Code)
 	}
-	if strings.Contains(rec.Body.String(), `class="widget"`) {
+	if strings.Contains(rec.Body.String(), `class="widget `) {
 		t.Error("sidebar with no widgets must not render the widget block")
 	}
 }

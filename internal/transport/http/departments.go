@@ -107,11 +107,13 @@ func (h *Handler) departmentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parentID, name, sortOrder, message := departmentFromForm(r)
+	parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd, message := departmentFromForm(r)
 	department := &domain.Department{
-		ParentID:  parentID,
-		Name:      name,
-		SortOrder: sortOrder,
+		ParentID:       parentID,
+		Name:           name,
+		SortOrder:      sortOrder,
+		DutyShiftStart: dutyShiftStart,
+		DutyShiftEnd:   dutyShiftEnd,
 	}
 
 	renderForm := func(status int, message string) {
@@ -132,7 +134,7 @@ func (h *Handler) departmentCreate(w http.ResponseWriter, r *http.Request) {
 
 	_, err := h.store.CreateDepartment(
 		r.Context(), session.User.ID, session.ActiveCompanyID,
-		parentID, name, sortOrder,
+		parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd,
 	)
 	if err != nil {
 		message, known := departmentUserMessage(err)
@@ -206,9 +208,11 @@ func (h *Handler) departmentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parentID, name, sortOrder, message := departmentFromForm(r)
+	parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd, message := departmentFromForm(r)
 	department.ParentID = parentID
 	department.Name = name
+	department.DutyShiftStart = dutyShiftStart
+	department.DutyShiftEnd = dutyShiftEnd
 	if sortOrder > 0 {
 		department.SortOrder = sortOrder
 	}
@@ -231,7 +235,7 @@ func (h *Handler) departmentUpdate(w http.ResponseWriter, r *http.Request) {
 
 	err = h.store.UpdateDepartment(
 		r.Context(), session.User.ID, session.ActiveCompanyID,
-		id, parentID, name, sortOrder,
+		id, parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd,
 	)
 	if err != nil {
 		message, known := departmentUserMessage(err)
@@ -373,13 +377,17 @@ func departmentParentOptions(
 	return options
 }
 
-func departmentFromForm(r *http.Request) (parentID int, name string, sortOrder int, message string) {
+func departmentFromForm(
+	r *http.Request,
+) (parentID int, name string, sortOrder int, dutyShiftStart, dutyShiftEnd, message string) {
 	name = strings.TrimSpace(r.FormValue("name"))
+	dutyShiftStart = strings.TrimSpace(r.FormValue("duty_shift_start"))
+	dutyShiftEnd = strings.TrimSpace(r.FormValue("duty_shift_end"))
 
 	if raw := strings.TrimSpace(r.FormValue("parent_id")); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 0 {
-			return 0, name, 0, msgDepartmentInvalidParent
+			return 0, name, 0, dutyShiftStart, dutyShiftEnd, msgDepartmentInvalidParent
 		}
 		parentID = value
 	}
@@ -387,16 +395,34 @@ func departmentFromForm(r *http.Request) (parentID int, name string, sortOrder i
 	if raw := strings.TrimSpace(r.FormValue("sort_order")); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 0 {
-			return parentID, name, 0, msgDepartmentInvalidSort
+			return parentID, name, 0, dutyShiftStart, dutyShiftEnd, msgDepartmentInvalidSort
 		}
 		sortOrder = value
 	}
 
 	if name == "" {
-		return parentID, name, sortOrder, msgDepartmentNameInvalid
+		return parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd, msgDepartmentNameInvalid
 	}
 
-	return parentID, name, sortOrder, ""
+	shift, err := domain.ParseDutyShift(dutyShiftStart, dutyShiftEnd)
+	if err != nil {
+		return parentID, name, sortOrder, dutyShiftStart, dutyShiftEnd, dutyShiftMessage(err)
+	}
+
+	return parentID, name, sortOrder, shift.Start, shift.End, ""
+}
+
+func dutyShiftMessage(err error) string {
+	switch {
+	case errors.Is(err, domain.ErrDutyShiftStartInvalid):
+		return msgDepartmentDutyShiftStart
+	case errors.Is(err, domain.ErrDutyShiftEndInvalid):
+		return msgDepartmentDutyShiftEnd
+	case errors.Is(err, domain.ErrDutyShiftEndWithoutStart):
+		return msgDepartmentDutyShiftNoStart
+	default:
+		return msgDepartmentDutyShiftInvalid
+	}
 }
 
 func departmentIDFromPath(r *http.Request) (int, error) {
@@ -445,6 +471,8 @@ func departmentUserMessage(err error) (string, bool) {
 		return msgDepartmentHasEmployees, true
 	case errors.Is(err, repository.ErrDepartmentHeadInvalid):
 		return msgDepartmentHeadInvalid, true
+	case errors.Is(err, repository.ErrDepartmentDutyShift):
+		return msgDepartmentDutyShiftInvalid, true
 	default:
 		return msgDepartmentSaveFailed, false
 	}

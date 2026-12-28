@@ -20,6 +20,7 @@ type settingsCaptureStore struct {
 	theme                          string
 	birthdays, holidays, vacations bool
 	email, telegram, mattermost    bool
+	widgets                        bool
 }
 
 func (s *settingsCaptureStore) UpdateUserSettings(
@@ -28,6 +29,7 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	theme string,
 	digestBirthdays, digestHolidays, digestVacations bool,
 	digestEmail, digestTelegram, digestMattermost bool,
+	sidebarWidgetsEnabled bool,
 ) error {
 	s.called = true
 	s.userID = userID
@@ -38,6 +40,7 @@ func (s *settingsCaptureStore) UpdateUserSettings(
 	s.email = digestEmail
 	s.telegram = digestTelegram
 	s.mattermost = digestMattermost
+	s.widgets = sidebarWidgetsEnabled
 
 	return nil
 }
@@ -74,6 +77,45 @@ func TestSettingsSaveStoresDigestLayers(t *testing.T) {
 	if !store.birthdays || store.holidays || !store.vacations {
 		t.Fatalf("digest layers = %v/%v/%v, want true/false/true",
 			store.birthdays, store.holidays, store.vacations)
+	}
+}
+
+func TestSettingsSaveStoresSidebarWidgetsToggle(t *testing.T) {
+	store := &settingsCaptureStore{}
+	h := newTestHandler(store)
+
+	form := url.Values{
+		"theme":                   {"dark"},
+		"sidebar_widgets_present": {"1"},
+		"sidebar_widgets_enabled": {},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	session := testSession()
+	session.User.SidebarWidgetsEnabled = true
+	req = addTestUser(req, session, "valid-csrf")
+
+	rec := httptest.NewRecorder()
+	h.settingsSave(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+	if !store.called || store.widgets {
+		t.Fatalf("sidebar widgets toggle was not saved: %+v", store)
+	}
+
+	// Without the hidden marker (an older form) the stored value is preserved.
+	store = &settingsCaptureStore{}
+	h = newTestHandler(store)
+	form = url.Values{"theme": {"dark"}, "sidebar_widgets_enabled": {"1"}}
+	req = httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = addTestUser(req, session, "valid-csrf")
+	rec = httptest.NewRecorder()
+	h.settingsSave(rec, req)
+	if !store.called || !store.widgets {
+		t.Fatalf("sidebar widgets stored value was not preserved: %+v", store)
 	}
 }
 

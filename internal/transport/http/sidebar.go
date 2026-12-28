@@ -20,6 +20,7 @@ var monthsGenitive = [...]string{
 // items must not be added: the sidebar shows exactly what sidebarWidgets returns.
 type SidebarWidget struct {
 	Title string
+	Kind  string
 	Items []string
 	Links []SidebarWidgetLink
 }
@@ -32,7 +33,13 @@ type SidebarWidgetLink struct {
 
 // sidebarWidgets collects the widgets that have something to show.
 // Add a new widget as one more block that appends only when it has data.
+// Sidebar widgets are a personal setting independent of the calendar layers
+// and calendar visibility settings.
 func (h *Handler) sidebarWidgets(ctx context.Context, session domain.SessionContext) []SidebarWidget {
+	if !session.User.SidebarWidgetsEnabled {
+		return nil
+	}
+
 	var widgets []SidebarWidget
 
 	if widget, ok := h.birthdayWidget(ctx, session); ok {
@@ -78,25 +85,6 @@ func (h *Handler) sidebarLocation(session domain.SessionContext) *time.Location 
 }
 
 func (h *Handler) birthdayWidget(ctx context.Context, session domain.SessionContext) (SidebarWidget, bool) {
-	hiddenLayers := domain.ParseHiddenCalendarLayers(session.User.CalendarHiddenLayers)
-	if hiddenLayers[domain.CalendarLayerBirthdays] {
-		return SidebarWidget{}, false
-	}
-
-	settings, found, err := h.store.CalendarSettings(ctx, session.ActiveCompanyID)
-	if err != nil {
-		h.logger.Printf("load calendar settings: %v", err)
-
-		return SidebarWidget{}, false
-	}
-	if !found {
-		settings = domain.DefaultCalendarSettings(session.ActiveCompanyID)
-		settings.WeekStart = h.cfg.Calendar.WeekStartValue()
-	}
-	if !settings.ShowBirthdays {
-		return SidebarWidget{}, false
-	}
-
 	records, err := h.store.Birthdays(ctx, session.ActiveCompanyID)
 	if err != nil {
 		h.logger.Printf("load birthdays: %v", err)
@@ -121,7 +109,7 @@ func (h *Handler) birthdayWidget(ctx context.Context, session domain.SessionCont
 		items = append(items, birthdayLabel(birthday))
 	}
 
-	return SidebarWidget{Title: "Дни рождения", Items: items}, true
+	return SidebarWidget{Title: "Дни рождения", Kind: "birthdays", Items: items}, true
 }
 
 func birthdayLabel(birthday service.UpcomingBirthday) string {
@@ -129,13 +117,6 @@ func birthdayLabel(birthday service.UpcomingBirthday) string {
 }
 
 func (h *Handler) vacationWidget(ctx context.Context, session domain.SessionContext) (SidebarWidget, bool) {
-	hiddenLayers := domain.ParseHiddenCalendarLayers(session.User.CalendarHiddenLayers)
-	personalVisible := !hiddenLayers[domain.CalendarLayerPersonal]
-	vacationsVisible := !hiddenLayers[domain.CalendarLayerVacations]
-	if !personalVisible && !vacationsVisible {
-		return SidebarWidget{}, false
-	}
-
 	periods, err := h.store.VacationPeriods(ctx, session.ActiveCompanyID, 0, 0)
 	if err != nil {
 		h.logger.Printf("load sidebar vacations: %v", err)
@@ -152,13 +133,6 @@ func (h *Handler) vacationWidget(ctx context.Context, session domain.SessionCont
 
 	for _, period := range periods {
 		if !period.Published() {
-			continue
-		}
-
-		// Own vacations belong to both the personal and the vacation layer;
-		// colleagues' vacations are shown only when the vacation layer is on.
-		own := period.UserID != 0 && period.UserID == session.User.ID
-		if !vacationsVisible && !own {
 			continue
 		}
 
@@ -202,7 +176,7 @@ func (h *Handler) vacationWidget(ctx context.Context, session domain.SessionCont
 		items = append(items, vacationWidgetLabel(period, session.User.ID))
 	}
 
-	return SidebarWidget{Title: "Отпуска", Items: items}, true
+	return SidebarWidget{Title: "Отпуска", Kind: "vacations", Items: items}, true
 }
 
 func vacationWidgetLabel(period domain.VacationPeriod, userID int) string {
@@ -248,7 +222,7 @@ func (h *Handler) linksWidget(ctx context.Context, session domain.SessionContext
 		items = append(items, SidebarWidgetLink{Title: link.Title, URL: link.URL})
 	}
 
-	return SidebarWidget{Title: "Ссылки", Links: items}, true
+	return SidebarWidget{Title: "Ссылки", Kind: "links", Links: items}, true
 }
 
 func sidebarPersonName(lastName, firstName string) string {

@@ -95,9 +95,8 @@ type User struct {
 	CalendarDigestBirthdays bool
 	CalendarDigestHolidays  bool
 	CalendarDigestVacations bool
-	// Delivery channels of the calendar digests. E-mail and Mattermost are on
-	// by default for existing users; Telegram turns on after the bot is
-	// connected.
+	// Delivery channels of the calendar digests. All channels are off by
+	// default; Telegram may turn on after the bot is connected.
 	CalendarDigestEmail      bool
 	CalendarDigestTelegram   bool
 	CalendarDigestMattermost bool
@@ -107,7 +106,11 @@ type User struct {
 	TelegramRegisteredAt string
 	// CalendarHiddenLayers is a comma-separated list of hidden calendar layers.
 	CalendarHiddenLayers string
-	Memberships          []Membership
+	// SidebarWidgetsEnabled shows the sidebar widgets (birthdays, vacations,
+	// links). It is a personal setting independent of the calendar layers and
+	// is enabled by default.
+	SidebarWidgetsEnabled bool
+	Memberships           []Membership
 }
 
 // TelegramBotConnected reports whether the employee completed the Telegram
@@ -190,6 +193,10 @@ type Department struct {
 	Depth          int
 	SortOrder      int
 	HeadEmployeeID int
+	// DutyShiftStart and DutyShiftEnd configure the duty shift time of the
+	// department. Both are optional, see DutyShift.
+	DutyShiftStart string
+	DutyShiftEnd   string
 }
 
 // Account is the administrative representation of a user in one company.

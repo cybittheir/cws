@@ -94,7 +94,8 @@ SELECT
 	calendar_digest_telegram,
 	calendar_digest_mattermost,
 	telegram_registered_at,
-	calendar_hidden_layers
+	calendar_hidden_layers,
+	sidebar_widgets_enabled
 FROM users
 WHERE id = ? AND status = 'active'
 `, userID).Scan(
@@ -122,6 +123,7 @@ WHERE id = ? AND status = 'active'
 		&user.CalendarDigestMattermost,
 		&user.TelegramRegisteredAt,
 		&user.CalendarHiddenLayers,
+		&user.SidebarWidgetsEnabled,
 	)
 	if err != nil {
 		return domain.User{}, err
@@ -347,6 +349,7 @@ func (s *Store) UpdateUserSettings(
 	theme string,
 	digestBirthdays, digestHolidays, digestVacations bool,
 	digestEmail, digestTelegram, digestMattermost bool,
+	sidebarWidgetsEnabled bool,
 ) error {
 	_, err := s.db.ExecContext(ctx, `
 UPDATE users SET theme = ?,
@@ -355,10 +358,11 @@ UPDATE users SET theme = ?,
 	calendar_digest_vacations = ?,
 	calendar_digest_email = ?,
 	calendar_digest_telegram = ?,
-	calendar_digest_mattermost = ?
+	calendar_digest_mattermost = ?,
+	sidebar_widgets_enabled = ?
 WHERE id = ?
 `, theme, digestBirthdays, digestHolidays, digestVacations,
-		digestEmail, digestTelegram, digestMattermost, userID)
+		digestEmail, digestTelegram, digestMattermost, sidebarWidgetsEnabled, userID)
 
 	return err
 }

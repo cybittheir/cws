@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -47,6 +48,82 @@ func TestDutyAssignmentLabels(t *testing.T) {
 	}
 	if got := (DutyHistoryEntry{Action: "deleted"}).ActionLabel(); got != "Удалено" {
 		t.Errorf("deleted ActionLabel() = %q", got)
+	}
+}
+
+func TestDutyShiftModesAndValidation(t *testing.T) {
+	working, err := ParseDutyShift("", "")
+	if err != nil {
+		t.Fatalf("empty shift = %v", err)
+	}
+	if working.Mode() != DutyShiftModeWorkingDay || working.StartMinutes() != 9*60 ||
+		working.EndMinutes() != 18*60 || working.Label() != "рабочий день, 09:00–18:00" {
+		t.Fatalf("working day shift = %+v (%s, %d-%d)", working, working.Mode(), working.StartMinutes(), working.EndMinutes())
+	}
+
+	daily, err := ParseDutyShift("07:00", "")
+	if err != nil {
+		t.Fatalf("start-only shift = %v", err)
+	}
+	if daily.Mode() != DutyShiftModeDaily || daily.EndMinutes() != 24*60+7*60 ||
+		daily.Label() != "круглосуточно, с 07:00" {
+		t.Fatalf("daily shift = %+v (%s)", daily, daily.Mode())
+	}
+	equal, err := ParseDutyShift("08:00", "08:00")
+	if err != nil || equal.End != "" || equal.Mode() != DutyShiftModeDaily {
+		t.Fatalf("equal start/end must mean 24h: %+v, err=%v", equal, err)
+	}
+
+	timed, err := ParseDutyShift("09:00", "18:00")
+	if err != nil {
+		t.Fatalf("timed shift = %v", err)
+	}
+	if timed.Mode() != DutyShiftModeTimed || timed.Overnight() ||
+		timed.StartMinutes() != 9*60 || timed.EndMinutes() != 18*60 ||
+		timed.Label() != "09:00–18:00" {
+		t.Fatalf("timed shift = %+v", timed)
+	}
+
+	overnight, err := ParseDutyShift("20:00", "08:00")
+	if err != nil {
+		t.Fatalf("overnight shift = %v", err)
+	}
+	if !overnight.Overnight() || overnight.EndMinutes() != 8*60 ||
+		overnight.Label() != "20:00–08:00" {
+		t.Fatalf("overnight shift = %+v", overnight)
+	}
+
+	untilMidnight, err := ParseDutyShift("08:00", "00:00")
+	if err != nil {
+		t.Fatalf("shift until midnight = %v", err)
+	}
+	if untilMidnight.Overnight() || untilMidnight.EndMinutes() != 24*60 {
+		t.Fatalf("shift until midnight = %+v, overnight=%v", untilMidnight, untilMidnight.Overnight())
+	}
+
+	invalid := []struct {
+		start, end string
+		want       error
+	}{
+		{"", "18:00", ErrDutyShiftEndWithoutStart},
+		{"25:00", "", ErrDutyShiftStartInvalid},
+		{"24:00", "08:00", ErrDutyShiftStartInvalid},
+		{"09:00", "25:00", ErrDutyShiftEndInvalid},
+		{"09:00", "abc", ErrDutyShiftEndInvalid},
+	}
+	for _, tc := range invalid {
+		if _, err := ParseDutyShift(tc.start, tc.end); !errors.Is(err, tc.want) {
+			t.Errorf("ParseDutyShift(%q, %q) = %v, want %v", tc.start, tc.end, err, tc.want)
+		}
+	}
+
+	department := Department{DutyShiftStart: "07:00"}
+	if department.DutyShiftLabel() != "круглосуточно, с 07:00" {
+		t.Errorf("department DutyShiftLabel() = %q", department.DutyShiftLabel())
+	}
+	assignment := DutyAssignment{DutyShiftStart: "20:00", DutyShiftEnd: "08:00"}
+	if assignment.DutyShiftLabel() != "20:00–08:00" {
+		t.Errorf("assignment DutyShiftLabel() = %q", assignment.DutyShiftLabel())
 	}
 }
 

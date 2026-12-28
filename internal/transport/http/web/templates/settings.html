@@ -43,9 +43,24 @@
           </fieldset>
 
           <fieldset class="digest-layers">
+            <legend>Виджеты боковой панели</legend>
+            <p class="hint">
+              Дни рождения, отпуска и ссылки в боковой панели. Виджеты включены
+              по умолчанию и не зависят от слоёв и настроек календаря.
+            </p>
+            <input type="hidden" name="sidebar_widgets_present" value="1">
+            <label class="checkbox">
+              <input type="checkbox" name="sidebar_widgets_enabled" value="1"
+                {{if .User.SidebarWidgetsEnabled}}checked{{end}}>
+              Показывать виджеты в боковой панели
+            </label>
+          </fieldset>
+
+          <fieldset class="digest-layers">
             <legend>Получать рассылку календаря</legend>
             <p class="hint">
-              Выберите слои, которые хотите получать. По умолчанию всё выключено.
+              Выберите слои, которые хотите получать. По умолчанию рассылка
+              выключена.
             </p>
 
             <label class="checkbox">
@@ -70,8 +85,9 @@
           <fieldset class="digest-layers">
             <legend>Куда отправлять рассылку</legend>
             <p class="hint">
-              Отметьте способы доставки, которые вам удобны. Недоступные способы
-              можно будет включить после их настройки.
+              Отметьте способы доставки, которые вам удобны. По умолчанию все
+              способы выключены; недоступные можно будет включить после их
+              настройки.
             </p>
             <input type="hidden" name="calendar_digest_channels_present" value="1">
 

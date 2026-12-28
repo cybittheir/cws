@@ -18,15 +18,18 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 		t.Fatalf("digest layers are on by default: %+v", user)
 	}
 
-	if !user.CalendarDigestEmail || user.CalendarDigestTelegram || !user.CalendarDigestMattermost {
-		t.Fatalf("default digest channels = email:%v telegram:%v mattermost:%v, want true/false/true",
+	if user.CalendarDigestEmail || user.CalendarDigestTelegram || user.CalendarDigestMattermost {
+		t.Fatalf("default digest channels = email:%v telegram:%v mattermost:%v, want all off",
 			user.CalendarDigestEmail, user.CalendarDigestTelegram, user.CalendarDigestMattermost)
+	}
+	if !user.SidebarWidgetsEnabled {
+		t.Fatal("sidebar widgets must be enabled by default")
 	}
 	if user.TelegramRegisteredAt != "" || user.TelegramBotConnected() {
 		t.Fatalf("new user unexpectedly has Telegram bot connected: %+v", user)
 	}
 
-	if err := store.UpdateUserSettings(ctx, 1, "sage", true, false, true, false, true, false); err != nil {
+	if err := store.UpdateUserSettings(ctx, 1, "sage", true, false, true, false, true, false, false); err != nil {
 		t.Fatalf("UpdateUserSettings() = %v", err)
 	}
 
@@ -42,6 +45,9 @@ func TestUserDigestLayersAndCompanyLogo(t *testing.T) {
 	if user.CalendarDigestEmail || !user.CalendarDigestTelegram || user.CalendarDigestMattermost {
 		t.Fatalf("digest channels were not saved: email:%v telegram:%v mattermost:%v",
 			user.CalendarDigestEmail, user.CalendarDigestTelegram, user.CalendarDigestMattermost)
+	}
+	if user.SidebarWidgetsEnabled {
+		t.Fatal("sidebar widgets setting was not saved")
 	}
 
 	company, err := store.GetCompany(ctx, 1)

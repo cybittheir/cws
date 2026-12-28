@@ -18,6 +18,7 @@ var (
 	ErrDepartmentNameTaken     = errors.New("department name taken")
 	ErrDepartmentHasChildren   = errors.New("department has children")
 	ErrDepartmentHasEmployees  = errors.New("department has employees")
+	ErrDepartmentDutyShift     = errors.New("invalid department duty shift")
 	ErrPositionNotFound        = errors.New("position not found")
 	ErrPositionNameInvalid     = errors.New("invalid position name")
 	ErrPositionNameTaken       = errors.New("position name taken")
@@ -176,6 +177,7 @@ type Store interface {
 		theme string,
 		digestBirthdays, digestHolidays, digestVacations bool,
 		digestEmail, digestTelegram, digestMattermost bool,
+		sidebarWidgetsEnabled bool,
 	) error
 	// UpdateUserCalendarLayers saves the comma-separated list of hidden
 	// calendar layers selected by the user.
@@ -362,8 +364,8 @@ type Store interface {
 	RemoveCompanyAdmin(ctx context.Context, actorUserID, companyID, userID int, newRole domain.Role) error
 
 	Departments(ctx context.Context, companyID int) ([]domain.Department, error)
-	CreateDepartment(ctx context.Context, actorUserID, companyID, parentID int, name string, sortOrder int) (int, error)
-	UpdateDepartment(ctx context.Context, actorUserID, companyID, departmentID, parentID int, name string, sortOrder int) error
+	CreateDepartment(ctx context.Context, actorUserID, companyID, parentID int, name string, sortOrder int, dutyShiftStart, dutyShiftEnd string) (int, error)
+	UpdateDepartment(ctx context.Context, actorUserID, companyID, departmentID, parentID int, name string, sortOrder int, dutyShiftStart, dutyShiftEnd string) error
 	DeleteDepartment(ctx context.Context, actorUserID, companyID, departmentID int) error
 	SetDepartmentHead(ctx context.Context, actorUserID, companyID, departmentID, employeeID int) error
 	IsSupervisorOf(ctx context.Context, companyID, viewerID, targetID int) (bool, error)

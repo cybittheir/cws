@@ -58,7 +58,7 @@
     {{end}}
   </nav>
   {{range .Widgets}}
-  <section class="widget">
+  <section class="widget{{if .Kind}} widget-{{.Kind}}{{end}}">
     <small>{{.Title}}</small>
     <ul>
       {{range .Items}}<li>{{.}}</li>{{end}}

@@ -1044,11 +1044,44 @@ button.danger {
   }
 }
 .sidebar-note { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: rgba(255, 193, 7, 0.15); }
-.widget { margin: 12px 0; font-size: 13px; }
-.widget small { display: block; opacity: 0.7; margin-bottom: 4px; }
+.widget {
+  margin: 12px 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--sb-fg);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--sb-border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.widget small {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
 .widget ul { margin: 0; padding-left: 16px; }
+.widget li + li { margin-top: 3px; }
 .widget a { color: var(--sb-fg); }
 .widget a:hover { text-decoration: underline; }
+.widget-birthdays {
+  border-left-color: #f4a7b9;
+  background: rgba(244, 167, 185, 0.16);
+}
+.widget-vacations {
+  border-left-color: #6ec6a0;
+  background: rgba(110, 198, 160, 0.16);
+}
+.widget-links {
+  border-left-color: #f0c674;
+  background: rgba(240, 198, 116, 0.16);
+}
 .company-link { padding: 12px 0; border-bottom: 1px solid var(--border); }
 .company-link:first-of-type { padding-top: 0; }
 .company-link:last-of-type { border-bottom: 0; padding-bottom: 0; }
@@ -1492,7 +1525,13 @@ button.danger {
 .legend-swatch.booking-car{background:var(--warn)}
 .legend-swatch.booking-room{background:var(--success)}
 .cal-pill.duty{border-left-color:var(--accent);background:var(--surface-alt);font-weight:bold}
-.cal-allday-item.duty{border-left-color:var(--accent)}
+.cal-pill.duty.mode-daily{border-left-color:var(--success);background:var(--success-bg)}
+.cal-pill.duty.continuation{opacity:.85;border-left-style:dashed}
+.cal-allday-item.duty{border-left-color:var(--accent);font-weight:bold}
+.cal-allday-item.duty.mode-daily{border-left-color:var(--success);background:var(--success-bg)}
+.cal-event.duty-event{border-left-color:var(--accent);background:var(--accent-soft);font-weight:bold}
+.cal-event.duty-event.mode-daily{border-left-color:var(--success);background:var(--success-bg)}
+.cal-event.duty-event.continuation{border-left-style:dashed;opacity:.88}
 .legend-swatch.duty{background:var(--accent)}
 .duty-list-card,.duty-history-card{margin-top:16px}
 .duty-list-card h2,.duty-history-card h2{padding:16px 16px 0;margin:0}

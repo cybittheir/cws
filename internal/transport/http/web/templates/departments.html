@@ -30,6 +30,7 @@
             <tr>
               <th scope="col">Подразделение</th>
               <th scope="col">Порядок</th>
+              <th scope="col">Смена дежурства</th>
               <th scope="col"></th>
             </tr>
           </thead>
@@ -38,6 +39,7 @@
             <tr>
               <td><b>{{.Path}}</b></td>
               <td>{{.SortOrder}}</td>
+              <td>{{.DutyShiftLabel}}</td>
               <td>
                 <a class="button secondary compact" href="/management/departments/{{.ID}}/edit">Изменить</a>
                 <a class="button secondary compact" href="/management/departments/new?parent={{.ID}}">+ Вложенное</a>
@@ -49,7 +51,7 @@
             </tr>
             {{else}}
             <tr>
-              <td colspan="3" class="empty">Подразделений пока нет.</td>
+              <td colspan="4" class="empty">Подразделений пока нет.</td>
             </tr>
             {{end}}
           </tbody>

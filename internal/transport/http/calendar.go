@@ -211,8 +211,11 @@ func (h *Handler) calendarPage(w http.ResponseWriter, r *http.Request) {
 
 	var duties []domain.DutyAssignment
 	if companySettings.DutiesEnabled && !hiddenLayers[domain.CalendarLayerDuties] {
+		// Also load the day before the visible range so an overnight duty from
+		// the previous day can continue into the first visible day.
+		dutyFromKey := domain.CalendarDateKey(from.AddDate(0, 0, -1))
 		duties, err = h.store.DutyAssignments(
-			r.Context(), session.ActiveCompanyID, fromKey, toKey,
+			r.Context(), session.ActiveCompanyID, dutyFromKey, toKey,
 		)
 		if err != nil {
 			h.logger.Printf("load calendar duties: %v", err)

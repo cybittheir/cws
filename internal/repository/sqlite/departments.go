@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -16,7 +17,8 @@ const maxDepartmentNameLength = 120
 func (s *Store) Departments(ctx context.Context, companyID int) ([]domain.Department, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT dp.id, dp.company_id, coalesce(dp.parent_id, 0), dp.name, dp.path,
-       dp.depth, dp.sort_order, coalesce(d.head_employee_id, 0)
+       dp.depth, dp.sort_order, coalesce(d.head_employee_id, 0),
+       coalesce(d.duty_shift_start, ''), coalesce(d.duty_shift_end, '')
 FROM department_paths dp
 JOIN departments d ON d.id = dp.id
 WHERE dp.company_id = ?
@@ -41,6 +43,8 @@ ORDER BY dp.sort_key
 			&d.Depth,
 			&d.SortOrder,
 			&d.HeadEmployeeID,
+			&d.DutyShiftStart,
+			&d.DutyShiftEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -56,10 +60,16 @@ func (s *Store) CreateDepartment(
 	actorUserID, companyID, parentID int,
 	name string,
 	sortOrder int,
+	dutyShiftStart, dutyShiftEnd string,
 ) (int, error) {
 	name, err := normalizeDepartmentName(name)
 	if err != nil {
 		return 0, err
+	}
+
+	shift, err := domain.ParseDutyShift(dutyShiftStart, dutyShiftEnd)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", repository.ErrDepartmentDutyShift, err)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -97,9 +107,11 @@ WHERE company_id = ? AND coalesce(parent_id, 0) = ?
 	}
 
 	result, err := tx.ExecContext(ctx, `
-INSERT INTO departments (company_id, parent_id, name, sort_order)
-VALUES (?, ?, ?, ?)
-`, companyID, departmentParentArg(parentID), name, sortOrder)
+INSERT INTO departments (
+	company_id, parent_id, name, sort_order, duty_shift_start, duty_shift_end
+)
+VALUES (?, ?, ?, ?, ?, ?)
+`, companyID, departmentParentArg(parentID), name, sortOrder, shift.Start, shift.End)
 	if err != nil {
 		return 0, err
 	}
@@ -126,10 +138,16 @@ func (s *Store) UpdateDepartment(
 	actorUserID, companyID, departmentID, parentID int,
 	name string,
 	sortOrder int,
+	dutyShiftStart, dutyShiftEnd string,
 ) error {
 	name, err := normalizeDepartmentName(name)
 	if err != nil {
 		return err
+	}
+
+	shift, err := domain.ParseDutyShift(dutyShiftStart, dutyShiftEnd)
+	if err != nil {
+		return fmt.Errorf("%w: %v", repository.ErrDepartmentDutyShift, err)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -192,9 +210,11 @@ SELECT count(*) FROM sub WHERE id = ?
 
 	if _, err = tx.ExecContext(ctx, `
 UPDATE departments
-SET name = ?, parent_id = ?, sort_order = ?
+SET name = ?, parent_id = ?, sort_order = ?,
+    duty_shift_start = ?, duty_shift_end = ?
 WHERE id = ? AND company_id = ?
-`, name, departmentParentArg(parentID), sortOrder, departmentID, companyID); err != nil {
+`, name, departmentParentArg(parentID), sortOrder,
+		shift.Start, shift.End, departmentID, companyID); err != nil {
 		return err
 	}
 

@@ -91,6 +91,116 @@ func TestBuildCalendarShowsDutyAssignmentOnEveryDayOfRange(t *testing.T) {
 	}
 }
 
+func findWeekDay(t *testing.T, week CalendarWeekView, date string) CalendarDayView {
+	t.Helper()
+	for _, day := range week.Days {
+		if day.Date == date {
+			return day
+		}
+	}
+
+	t.Fatalf("date %s not found in week grid", date)
+
+	return CalendarDayView{}
+}
+
+func TestBuildCalendarMarksDutyShiftTime(t *testing.T) {
+	anchor := time.Date(2026, time.December, 21, 0, 0, 0, 0, time.UTC)
+
+	t.Run("working day without shift time", func(t *testing.T) {
+		input := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
+		input.Duties = []domain.DutyAssignment{{
+			ID: 1, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-21",
+		}}
+		view := BuildCalendar(input)
+		day := findWeekDay(t, view.Week, "2026-12-21")
+		if len(day.Duties) != 1 {
+			t.Fatalf("duties = %+v, want one", day.Duties)
+		}
+		duty := day.Duties[0]
+		if duty.AllDay || duty.Mode != domain.DutyShiftModeWorkingDay ||
+			duty.TimeLabel != "рабочий день, 09:00–18:00" ||
+			duty.StartMinutes != 9*60 || duty.EndMinutes != 18*60 {
+			t.Fatalf("working-day duty = %+v", duty)
+		}
+		if view.GridStartMinutes != 8*60 || view.GridEndMinutes != 20*60 {
+			t.Fatalf("working-day grid = %d-%d, want default 08:00-20:00",
+				view.GridStartMinutes, view.GridEndMinutes)
+		}
+	})
+
+	t.Run("start time only is round-the-clock", func(t *testing.T) {
+		input := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
+		input.Duties = []domain.DutyAssignment{{
+			ID: 2, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-22",
+			DutyShiftStart: "07:00",
+		}}
+		view := BuildCalendar(input)
+		for _, date := range []string{"2026-12-21", "2026-12-22"} {
+			day := findWeekDay(t, view.Week, date)
+			if len(day.Duties) != 1 {
+				t.Fatalf("%s duties = %+v, want one", date, day.Duties)
+			}
+			duty := day.Duties[0]
+			if !duty.AllDay || duty.Mode != domain.DutyShiftModeDaily ||
+				duty.TimeLabel != "круглосуточно, с 07:00" {
+				t.Fatalf("%s daily duty = %+v", date, duty)
+			}
+		}
+	})
+
+	t.Run("timed shift widens the grid and is positioned", func(t *testing.T) {
+		input := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
+		input.Duties = []domain.DutyAssignment{{
+			ID: 3, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-21",
+			DutyShiftStart: "07:00", DutyShiftEnd: "19:00",
+		}}
+		view := BuildCalendar(input)
+		day := findWeekDay(t, view.Week, "2026-12-21")
+		if len(day.Duties) != 1 {
+			t.Fatalf("duties = %+v, want one", day.Duties)
+		}
+		duty := day.Duties[0]
+		if duty.AllDay || duty.Mode != domain.DutyShiftModeTimed ||
+			duty.TimeLabel != "07:00–19:00" ||
+			duty.StartMinutes != 7*60 || duty.EndMinutes != 19*60 {
+			t.Fatalf("timed duty = %+v", duty)
+		}
+		if duty.Height <= 0 || duty.Width <= 0 {
+			t.Fatalf("timed duty was not positioned: %+v", duty)
+		}
+		if view.GridStartMinutes != 7*60 || view.GridEndMinutes != 20*60 {
+			t.Fatalf("timed duty grid = %d-%d, want 07:00-20:00",
+				view.GridStartMinutes, view.GridEndMinutes)
+		}
+	})
+
+	t.Run("overnight shift continues into the next day", func(t *testing.T) {
+		input := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
+		input.Duties = []domain.DutyAssignment{{
+			ID: 4, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-21",
+			DutyShiftStart: "20:00", DutyShiftEnd: "08:00",
+		}}
+		view := BuildCalendar(input)
+		first := findWeekDay(t, view.Week, "2026-12-21")
+		if len(first.Duties) != 1 || first.Duties[0].StartMinutes != 20*60 ||
+			first.Duties[0].EndMinutes != 24*60 || first.Duties[0].TimeLabel != "20:00–08:00" ||
+			first.Duties[0].AllDay {
+			t.Fatalf("overnight first day = %+v", first.Duties)
+		}
+		next := findWeekDay(t, view.Week, "2026-12-22")
+		if len(next.Duties) != 1 || !next.Duties[0].Continuation ||
+			next.Duties[0].StartMinutes != 0 || next.Duties[0].EndMinutes != 8*60 ||
+			next.Duties[0].DOMID == "duty-4" {
+			t.Fatalf("overnight continuation = %+v", next.Duties)
+		}
+		after := findWeekDay(t, view.Week, "2026-12-23")
+		if len(after.Duties) != 0 {
+			t.Fatalf("day after overnight range = %+v, want none", after.Duties)
+		}
+	})
+}
+
 func TestBuildCalendarWeekStartsSundayWhenConfigured(t *testing.T) {
 	settings := domain.DefaultCalendarSettings(1)
 	settings.WeekStart = domain.CalendarWeekStartSunday

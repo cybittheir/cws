@@ -79,8 +79,11 @@ func TestUserSettingsDeliveryChannelCheckboxes(t *testing.T) {
 			t.Errorf("settings page does not contain %q", fragment)
 		}
 	}
-	if checked := checkboxMarkup(body, "calendar_digest_email"); !strings.Contains(checked, "checked") {
-		t.Error("e-mail delivery channel must be checked by default")
+	if checked := checkboxMarkup(body, "calendar_digest_email"); checked == "" || strings.Contains(checked, "checked") {
+		t.Error("e-mail delivery channel must be unchecked by default")
+	}
+	if checked := checkboxMarkup(body, "sidebar_widgets_enabled"); !strings.Contains(checked, "checked") {
+		t.Error("sidebar widgets must be checked by default")
 	}
 	if strings.Contains(body, `name="calendar_digest_telegram"`) {
 		t.Error("unconnected Telegram channel must render as a disabled checkbox without a field name")
@@ -109,8 +112,8 @@ func TestUserSettingsDeliveryChannelCheckboxes(t *testing.T) {
 		t.Fatalf("saved email/telegram channels = %v/%v, want true/false",
 			user.CalendarDigestEmail, user.CalendarDigestTelegram)
 	}
-	if !user.CalendarDigestMattermost {
-		t.Fatal("unavailable Mattermost channel must keep the stored default preference")
+	if user.CalendarDigestMattermost {
+		t.Fatal("unavailable Mattermost channel must keep the stored default preference (off)")
 	}
 
 	// Complete Telegram bot registration and configure Mattermost with an
@@ -135,11 +138,12 @@ func TestUserSettingsDeliveryChannelCheckboxes(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("connected settings page status = %d, want 200; body:\n%s", page.Code, page.Body.String())
 	}
-	for _, name := range []string{"calendar_digest_telegram", "calendar_digest_mattermost"} {
-		markup := checkboxMarkup(body, name)
-		if markup == "" || !strings.Contains(markup, "checked") {
-			t.Errorf("available channel %s must render as a checked checkbox", name)
-		}
+	if markup := checkboxMarkup(body, "calendar_digest_telegram"); markup == "" || !strings.Contains(markup, "checked") {
+		t.Error("Telegram channel must render checked after bot registration")
+	}
+	if markup := checkboxMarkup(body, "calendar_digest_mattermost"); markup == "" ||
+		strings.Contains(markup, "disabled") || strings.Contains(markup, "checked") {
+		t.Error("available Mattermost channel must render as an enabled unchecked checkbox by default")
 	}
 	if strings.Contains(body, "Подключите бота уведомлений ниже") {
 		t.Error("connected Telegram channel must not show the connection hint")

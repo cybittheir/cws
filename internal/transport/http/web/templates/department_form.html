@@ -30,6 +30,23 @@
           <input type="number" name="sort_order" min="0" value="{{if .Department.SortOrder}}{{.Department.SortOrder}}{{end}}" placeholder="в конец списка">
         </label>
 
+        <h2>Смена дежурства</h2>
+        <p class="hint">
+          Время смены задаётся для подразделения и применяется к дежурствам его
+          сотрудников. Если время не указано, дежурство считается обычным рабочим
+          днём (09:00–18:00). Если указано только начало смены, дежурство
+          круглосуточное (24 часа). Если указаны начало и окончание, смена идёт в
+          этом интервале; окончание раньше начала означает переход через полночь.
+        </p>
+        <div class="form-grid">
+          <label>Начало смены
+            <input type="time" name="duty_shift_start" value="{{.Department.DutyShiftStart}}">
+          </label>
+          <label>Окончание смены
+            <input type="time" name="duty_shift_end" value="{{.Department.DutyShiftEnd}}">
+          </label>
+        </div>
+
         <div class="form-actions">
           <button class="primary" type="submit">{{.SubmitLabel}}</button>
           <a class="secondary" href="/management/departments">Отмена</a>

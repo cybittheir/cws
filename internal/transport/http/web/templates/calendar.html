@@ -23,7 +23,7 @@
       <a class="cal-pill booking resource-{{.Resource}}" id="booking-{{.ID}}" href="{{if .Editable}}/calendar/bookings/{{.ID}}/edit{{else}}/calendar/bookings/{{if eq .Resource "car"}}car{{else}}meeting-room{{end}}?date={{.Date}}{{end}}" title="{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .Goal}} · {{.Goal}}{{end}}{{if .WithCompanion}} · можно с попутчиком{{end}}">{{if eq .Resource "car"}}🚗{{else}}🏢{{end}} {{.TimeRange}} {{if .Goal}}{{.Goal}}{{else}}{{.ResourceLabel}}{{end}}</a>
       {{end}}
       {{range .Duties}}
-      <span class="cal-pill duty" id="duty-{{.ID}}" title="Дежурство · {{.Employee}}{{if .Note}} · {{.Note}}{{end}}">Дежурство: {{.Employee}}</span>
+      <span class="cal-pill duty mode-{{.Mode}}{{if .Continuation}} continuation{{end}}" id="{{.DOMID}}" title="Дежурство · {{.Employee}}{{if .TimeLabel}} · {{.TimeLabel}}{{end}}{{if .Note}} · {{.Note}}{{end}}">Дежурство: {{.Employee}}{{if .TimeLabel}} · {{.TimeLabel}}{{end}}</span>
       {{end}}
     </div>
     {{end}}
@@ -206,10 +206,12 @@
             </div>
             {{end}}
             {{range .Duties}}
-            <div class="cal-allday-item duty" id="duty-{{.ID}}">
+            {{if .AllDay}}
+            <div class="cal-allday-item duty mode-{{.Mode}}" id="{{.DOMID}}">
               <span>Дежурство: {{.Employee}}</span>
-              {{if .Note}}<small>{{.Note}}</small>{{end}}
+              <small>{{.TimeLabel}}{{if .Note}} · {{.Note}}{{end}}</small>
             </div>
+            {{end}}
             {{end}}
           </div>
           {{end}}
@@ -254,6 +256,16 @@
                 {{end}}
                 <small>{{.ResourceLabel}} · {{.TimeRange}} · {{.BookerName}}{{if .WithCompanion}} · можно с попутчиком{{end}}</small>
               </div>
+              {{end}}
+              {{range .Duties}}
+              {{if not .AllDay}}
+              <div class="cal-event cal-timed duty-event mode-{{.Mode}}{{if .Continuation}} continuation{{end}}"
+                   id="{{.DOMID}}"
+                   style="top:{{printf "%.4f" .Top}}%;height:{{printf "%.4f" .Height}}%;left:{{printf "%.4f" .Left}}%;width:{{printf "%.4f" .Width}}%">
+                <span>Дежурство: {{.Employee}}</span>
+                <small>{{.TimeLabel}}{{if .Note}} · {{.Note}}{{end}}</small>
+              </div>
+              {{end}}
               {{end}}
             </div>
           </article>

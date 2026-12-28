@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +11,175 @@ import (
 // DutyMaxNoteLength is the maximum length of the optional note of a duty
 // assignment.
 const DutyMaxNoteLength = 200
+
+// Duty shift modes and the fallback working day. A department without its own
+// shift time works a regular working day; an empty end time with a start time
+// means a round-the-clock (24 hour) shift every day of the assignment.
+const (
+	DutyShiftModeWorkingDay = "working_day"
+	DutyShiftModeDaily      = "daily"
+	DutyShiftModeTimed      = "timed"
+
+	DutyWorkingDayStart = "09:00"
+	DutyWorkingDayEnd   = "18:00"
+)
+
+var (
+	ErrDutyShiftStartInvalid    = errors.New("invalid duty shift start time")
+	ErrDutyShiftEndInvalid      = errors.New("invalid duty shift end time")
+	ErrDutyShiftEndWithoutStart = errors.New("duty shift end time requires start time")
+)
+
+// DutyShift is the shift time template of a department's duties. Both times
+// are optional:
+//   - no start time: an ordinary working day (09:00–18:00);
+//   - only a start time: a round-the-clock shift starting at that time;
+//   - start and end time: a daily shift within that interval, including an
+//     overnight interval when the end is earlier than the start.
+type DutyShift struct {
+	Start string
+	End   string
+}
+
+// NormalizeDutyShiftTimes trims both values, drops an end time without a start
+// time and treats equal start and end times as a 24 hour shift (empty end).
+func NormalizeDutyShiftTimes(start, end string) (string, string) {
+	start = normalizeDutyShiftClock(start)
+	end = normalizeDutyShiftClock(end)
+
+	if start == "" {
+		return "", ""
+	}
+	if end == start {
+		end = ""
+	}
+
+	return start, end
+}
+
+func normalizeDutyShiftClock(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) == 8 && raw[5:] == ":00" {
+		raw = raw[:5]
+	}
+
+	return raw
+}
+
+// ParseDutyShift validates and normalizes the editable shift times.
+func ParseDutyShift(start, end string) (DutyShift, error) {
+	start = normalizeDutyShiftClock(start)
+	end = normalizeDutyShiftClock(end)
+
+	if start == "" && end == "" {
+		return DutyShift{}, nil
+	}
+	if start == "" {
+		return DutyShift{}, ErrDutyShiftEndWithoutStart
+	}
+
+	startMinutes, ok := ParseBookingMinutes(start)
+	if !ok || startMinutes >= 24*60 {
+		return DutyShift{}, ErrDutyShiftStartInvalid
+	}
+
+	if end != "" {
+		endMinutes, ok := ParseBookingMinutes(end)
+		if !ok || endMinutes > 24*60 {
+			return DutyShift{}, ErrDutyShiftEndInvalid
+		}
+		if endMinutes == startMinutes {
+			end = ""
+		}
+	}
+
+	return DutyShift{Start: start, End: end}, nil
+}
+
+// Normalize returns a safe view of stored shift times for rendering.
+func (s DutyShift) Normalize() DutyShift {
+	start, end := NormalizeDutyShiftTimes(s.Start, s.End)
+	if start == "" {
+		return DutyShift{}
+	}
+	if _, ok := ParseBookingMinutes(start); !ok {
+		return DutyShift{}
+	}
+	if end != "" {
+		if minutes, ok := ParseBookingMinutes(end); !ok || minutes > 24*60 {
+			end = ""
+		}
+	}
+
+	return DutyShift{Start: start, End: end}
+}
+
+// Mode returns the duty duration model of the shift.
+func (s DutyShift) Mode() string {
+	s = s.Normalize()
+	switch {
+	case s.Start == "":
+		return DutyShiftModeWorkingDay
+	case s.End == "":
+		return DutyShiftModeDaily
+	default:
+		return DutyShiftModeTimed
+	}
+}
+
+// StartMinutes returns the shift start as minutes from midnight.
+func (s DutyShift) StartMinutes() int {
+	s = s.Normalize()
+	if s.Start == "" {
+		return 9 * 60
+	}
+	minutes, _ := ParseBookingMinutes(s.Start)
+
+	return minutes
+}
+
+// EndMinutes returns the shift end as minutes from midnight. The end of a
+// working-day duty is 18:00 and the end of a daily 24 hour shift is the next
+// day's start, so callers always get a positive duration for modes with an end.
+func (s DutyShift) EndMinutes() int {
+	s = s.Normalize()
+	switch s.Mode() {
+	case DutyShiftModeWorkingDay:
+		return 18 * 60
+	case DutyShiftModeDaily:
+		return 24*60 + s.StartMinutes()
+	default:
+		minutes, _ := ParseBookingMinutes(s.End)
+		if minutes == 0 {
+			return 24 * 60
+		}
+
+		return minutes
+	}
+}
+
+// Overnight reports whether a timed shift ends on the next calendar day.
+func (s DutyShift) Overnight() bool {
+	s = s.Normalize()
+	if s.Mode() != DutyShiftModeTimed {
+		return false
+	}
+
+	return s.EndMinutes() < s.StartMinutes()
+}
+
+// Label returns the Russian description shown in duty tables and hints.
+func (s DutyShift) Label() string {
+	s = s.Normalize()
+	switch s.Mode() {
+	case DutyShiftModeWorkingDay:
+		return "рабочий день, " + DutyWorkingDayStart + "–" + DutyWorkingDayEnd
+	case DutyShiftModeDaily:
+		return "круглосуточно, с " + s.Start
+	default:
+		return s.Start + "–" + s.End
+	}
+}
 
 // DutyAssignment is one employee duty shift on a date or a date range.
 type DutyAssignment struct {
@@ -21,6 +191,8 @@ type DutyAssignment struct {
 	DepartmentID    int
 	DepartmentName  string
 	Position        string
+	DutyShiftStart  string
+	DutyShiftEnd    string
 	DateStart       string
 	DateEnd         string
 	Note            string
@@ -28,6 +200,26 @@ type DutyAssignment struct {
 	UpdatedByUserID int
 	CreatedAt       string
 	UpdatedAt       string
+}
+
+// Shift returns the department shift template that applies to the assignment.
+func (d DutyAssignment) Shift() DutyShift {
+	return DutyShift{Start: d.DutyShiftStart, End: d.DutyShiftEnd}.Normalize()
+}
+
+// DutyShiftLabel returns the shift description of the assignment.
+func (d DutyAssignment) DutyShiftLabel() string {
+	return d.Shift().Label()
+}
+
+// DutyShift returns the configured duty shift of the department.
+func (d Department) DutyShift() DutyShift {
+	return DutyShift{Start: d.DutyShiftStart, End: d.DutyShiftEnd}.Normalize()
+}
+
+// DutyShiftLabel returns the Russian description of the department duty shift.
+func (d Department) DutyShiftLabel() string {
+	return d.DutyShift().Label()
 }
 
 // DateRangeLabel returns the duty dates for display in the interface.
