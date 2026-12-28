@@ -334,6 +334,74 @@ func TestDutyDepartmentDailyDigestGroupsAndHierarchy(t *testing.T) {
 	}
 }
 
+func TestDutyNotificationsUseCustomTemplates(t *testing.T) {
+	store, scheduler, sent := dutyNotificationFixture(t)
+	store.employees = []domain.VacationEmployee{
+		dutyNotificationEmployee(2, 2, 1, "ИТ-служба"),
+	}
+	user := dutyNotificationUser(2, "Иван")
+	user.DutyNotifyDayBefore = true
+	user.DutyNotifyHourBefore = true
+	user.DutyNotifyDepartmentDaily = true
+	store.users[2] = user
+	store.departments = []domain.Department{
+		dutyNotificationDepartment(1, 0, 2, "ИТ-служба"),
+	}
+	store.duties = []domain.DutyAssignment{{
+		ID: 51, EmployeeID: 2, EmployeeName: "Петров Иван", DepartmentID: 1,
+		DepartmentName: "ИТ-служба", DateStart: "2026-12-16", DateEnd: "2026-12-16",
+		DutyShiftStart: "07:00",
+	}}
+	store.templates = map[string]domain.NotificationTemplate{
+		domain.NotificationTemplateDutyDayBefore: {
+			Subject: "СВОЁ-ЗАВТРА %TITLE% — %NAME%",
+			Body:    "ТЕЛО-ЗАВТРА %FULLNAME%: %LIST% (%COMPANY%)",
+		},
+		domain.NotificationTemplateDutyHourBefore: {
+			Subject: "СВОЁ-ЧАС %TITLE% — %NAME%",
+			Body:    "ТЕЛО-ЧАС %LIST%",
+		},
+		domain.NotificationTemplateDutyDepartmentDaily: {
+			Subject: "СВОДКА %TITLE%",
+			Body:    "ТЕЛО-СВОДКА %NAME%: %LIST%",
+		},
+	}
+
+	// Day before.
+	scheduler.now = func() time.Time {
+		return time.Date(2026, 12, 15, 7, 5, 0, 0, time.UTC)
+	}
+	scheduler.RunOnce(context.Background())
+	if len(*sent) != 1 || !strings.Contains((*sent)[0].Subject, "СВОЁ-ЗАВТРА") ||
+		!strings.Contains((*sent)[0].Text, "ТЕЛО-ЗАВТРА") ||
+		!strings.Contains((*sent)[0].Text, "ИТ-служба") {
+		t.Fatalf("custom day-before message = %+v", *sent)
+	}
+
+	// Daily department digest.
+	*sent = nil
+	scheduler.now = func() time.Time {
+		return time.Date(2026, 12, 15, 9, 5, 0, 0, time.UTC)
+	}
+	scheduler.RunOnce(context.Background())
+	if len(*sent) != 1 || !strings.Contains((*sent)[0].Subject, "СВОДКА") ||
+		!strings.Contains((*sent)[0].Text, "ТЕЛО-СВОДКА") ||
+		!strings.Contains((*sent)[0].Text, "Петров Иван") {
+		t.Fatalf("custom department digest message = %+v", *sent)
+	}
+
+	// One hour before.
+	*sent = nil
+	scheduler.now = func() time.Time {
+		return time.Date(2026, 12, 16, 6, 5, 0, 0, time.UTC)
+	}
+	scheduler.RunOnce(context.Background())
+	if len(*sent) != 1 || !strings.Contains((*sent)[0].Subject, "СВОЁ-ЧАС") ||
+		!strings.Contains((*sent)[0].Text, "ТЕЛО-ЧАС") {
+		t.Fatalf("custom hour-before message = %+v", *sent)
+	}
+}
+
 func TestDutyDepartmentDailyDigestWaitsForDigestTimeAndSkipsEmptyNextDay(t *testing.T) {
 	store, scheduler, sent := dutyNotificationFixture(t)
 	store.departments = []domain.Department{

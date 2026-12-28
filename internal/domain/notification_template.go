@@ -7,6 +7,10 @@ const (
 	NotificationTemplateBooking    = "booking"
 	NotificationTemplateEvent      = "event"
 
+	NotificationTemplateDutyDayBefore       = "duty_day_before"
+	NotificationTemplateDutyHourBefore      = "duty_hour_before"
+	NotificationTemplateDutyDepartmentDaily = "duty_department_daily"
+
 	NotificationTemplateOnboardingManager    = "onboarding_manager"
 	NotificationTemplateOnboardingExecutor   = "onboarding_executor"
 	NotificationTemplateOnboardingSysadmin   = "onboarding_sysadmin"
@@ -65,6 +69,11 @@ const (
 	notificationTemplateEventSubject = "Напоминание о событии — %COMPANY%"
 	notificationTemplateEventBody    = "Добрый день, %NAME%!\n\n" +
 		"%EVENT%\n\nОткрыть в календаре: %EVENT_URL%"
+
+	notificationTemplateDutyDayBeforeSubject       = "%TITLE% — %COMPANY%"
+	notificationTemplateDutyHourBeforeSubject      = "%TITLE% — %COMPANY%"
+	notificationTemplateDutyDepartmentDailySubject = "%TITLE% — %COMPANY%"
+	notificationTemplateDutyBody                   = "Добрый день, %NAME%!\n\n%TITLE%:\n%LIST%"
 
 	notificationTemplateOnboardingManagerSubject = "Заявка на рабочее место: %CANDIDATE% — %COMPANY%"
 	notificationTemplateOnboardingManagerBody    = "Здравствуйте, %FULLNAME%!\n\n" +
@@ -169,6 +178,39 @@ var notificationTemplateInfos = []NotificationTemplateInfo{
 		),
 		DefaultSubject: notificationTemplateEventSubject,
 		DefaultBody:    notificationTemplateEventBody,
+	},
+	{
+		Kind:        NotificationTemplateDutyDayBefore,
+		Label:       "Дежурство: за сутки",
+		Description: "Напоминание дежурному о своём дежурстве за сутки до начала.",
+		Variables: notificationTemplateCommonVariables(
+			NotificationTemplateVariable{Token: "%TITLE%", Description: "заголовок уведомления"},
+			NotificationTemplateVariable{Token: "%LIST%", Description: "список дежурств"},
+		),
+		DefaultSubject: notificationTemplateDutyDayBeforeSubject,
+		DefaultBody:    notificationTemplateDutyBody,
+	},
+	{
+		Kind:        NotificationTemplateDutyHourBefore,
+		Label:       "Дежурство: за час",
+		Description: "Напоминание дежурному о своём дежурстве за час до начала.",
+		Variables: notificationTemplateCommonVariables(
+			NotificationTemplateVariable{Token: "%TITLE%", Description: "заголовок уведомления"},
+			NotificationTemplateVariable{Token: "%LIST%", Description: "список дежурств"},
+		),
+		DefaultSubject: notificationTemplateDutyHourBeforeSubject,
+		DefaultBody:    notificationTemplateDutyBody,
+	},
+	{
+		Kind:        NotificationTemplateDutyDepartmentDaily,
+		Label:       "Дежурство: ежедневная сводка",
+		Description: "Ежедневная сводка о дежурствах на следующий день для дежурных и руководителей.",
+		Variables: notificationTemplateCommonVariables(
+			NotificationTemplateVariable{Token: "%TITLE%", Description: "заголовок сводки"},
+			NotificationTemplateVariable{Token: "%LIST%", Description: "список дежурств на следующий день"},
+		),
+		DefaultSubject: notificationTemplateDutyDepartmentDailySubject,
+		DefaultBody:    notificationTemplateDutyBody,
 	},
 	{
 		Kind:        NotificationTemplateOnboardingManager,

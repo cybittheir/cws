@@ -156,14 +156,16 @@ func (r *dutyNotificationRun) canDeliver(user domain.User) bool {
 	return false
 }
 
-func (r *dutyNotificationRun) deliver(user domain.User, subject, text string) bool {
+func (r *dutyNotificationRun) deliver(user domain.User, subject, text, htmlBody string) bool {
 	attempted := false
 
 	if r.settings.SMTPEnabled && user.CalendarDigestEmail &&
 		strings.TrimSpace(user.Email) != "" {
 		attempted = true
-		escaped := html.EscapeString(text)
-		htmlBody := "<div>" + strings.ReplaceAll(escaped, "\n", "<br>") + "</div>"
+		if htmlBody == "" {
+			escaped := html.EscapeString(text)
+			htmlBody = "<div>" + strings.ReplaceAll(escaped, "\n", "<br>") + "</div>"
+		}
 		if err := r.scheduler.settings.Send(r.ctx, r.company.ID, mailer.Message{
 			To:      user.Email,
 			Subject: subject,
@@ -330,28 +332,61 @@ func (r *dutyNotificationRun) sendOwnReminders(
 			}
 		}
 
-		subject := "Напоминание о дежурстве — «" + r.company.Name + "»"
+		templateKind := domain.NotificationTemplateDutyDayBefore
+		title := "Дежурство завтра"
 		switch {
 		case hasHour && !hasDay:
-			subject = "Дежурство через час — «" + r.company.Name + "»"
-		case hasDay && !hasHour:
-			subject = "Дежурство завтра — «" + r.company.Name + "»"
+			templateKind = domain.NotificationTemplateDutyHourBefore
+			title = "Дежурство через час"
+		case hasDay && hasHour:
+			title = "Напоминание о дежурстве"
 		}
 
-		text := r.greeting(*user) + "\n\n"
+		template, err := r.scheduler.settings.NotificationTemplate(
+			r.ctx, r.company.ID, templateKind,
+		)
+		if err != nil {
+			return err
+		}
+
+		var listText, listHTML strings.Builder
 		previousHeading := ""
+		grouped := hasDay && hasHour
 		for _, item := range items {
-			if item.heading != previousHeading {
+			if grouped && item.heading != previousHeading {
 				if previousHeading != "" {
-					text += "\n"
+					listText.WriteString("\n")
+					listHTML.WriteString("</ul>")
 				}
-				text += item.heading + ":\n"
+				listText.WriteString(item.heading + ":\n")
+				listHTML.WriteString("<p><strong>" + html.EscapeString(item.heading) + ":</strong></p><ul>")
+				previousHeading = item.heading
+			} else if !grouped && previousHeading == "" {
+				listHTML.WriteString("<ul>")
 				previousHeading = item.heading
 			}
-			text += dutyAssignmentLine(item.assignment) + "\n"
+			listText.WriteString(dutyAssignmentLine(item.assignment) + "\n")
+			listHTML.WriteString("<li>" + html.EscapeString(
+				strings.TrimPrefix(dutyAssignmentLine(item.assignment), "- "),
+			) + "</li>")
+		}
+		if listHTML.Len() > 0 {
+			listHTML.WriteString("</ul>")
 		}
 
-		if !r.deliver(*user, subject, strings.TrimRight(text, "\n")) {
+		extraText := map[string]string{
+			"TITLE": title,
+			"LIST":  strings.TrimRight(listText.String(), "\n"),
+		}
+		extraHTML := map[string]string{
+			"TITLE": html.EscapeString(title),
+			"LIST":  listHTML.String(),
+		}
+		subject, text, htmlBody := renderNotificationTemplate(
+			template, r.company.Name, userPerson(*user), extraText, extraHTML,
+		)
+
+		if !r.deliver(*user, subject, text, htmlBody) {
 			continue
 		}
 		for _, item := range items {
@@ -493,15 +528,39 @@ func (r *dutyNotificationRun) sendDepartmentDaily(
 			return list[i].ID < list[j].ID
 		})
 
-		subject := "Дежурства на " + dateLabel + " — «" + r.company.Name + "»"
-		var text strings.Builder
-		text.WriteString(r.greeting(*user))
-		text.WriteString("\n\nДежурства на " + dateLabel + ":\n")
-		for _, assignment := range list {
-			text.WriteString(dutyAssignmentLine(assignment) + "\n")
+		template, err := r.scheduler.settings.NotificationTemplate(
+			r.ctx, r.company.ID, domain.NotificationTemplateDutyDepartmentDaily,
+		)
+		if err != nil {
+			return err
 		}
 
-		if !r.deliver(*user, subject, strings.TrimRight(text.String(), "\n")) {
+		title := "Дежурства на " + dateLabel
+		var listText strings.Builder
+		var listHTML strings.Builder
+		listHTML.WriteString("<ul>")
+		for _, assignment := range list {
+			line := dutyAssignmentLine(assignment)
+			listText.WriteString(line + "\n")
+			listHTML.WriteString("<li>" + html.EscapeString(
+				strings.TrimPrefix(line, "- "),
+			) + "</li>")
+		}
+		listHTML.WriteString("</ul>")
+
+		extraText := map[string]string{
+			"TITLE": title,
+			"LIST":  strings.TrimRight(listText.String(), "\n"),
+		}
+		extraHTML := map[string]string{
+			"TITLE": html.EscapeString(title),
+			"LIST":  listHTML.String(),
+		}
+		subject, text, htmlBody := renderNotificationTemplate(
+			template, r.company.Name, userPerson(*user), extraText, extraHTML,
+		)
+
+		if !r.deliver(*user, subject, text, htmlBody) {
 			continue
 		}
 		if err := r.scheduler.store.MarkDutyNotificationSent(

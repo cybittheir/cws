@@ -513,16 +513,33 @@ func (s *Store) ActiveEmployeesByPosition(
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			e.id,
-			u.full_name,
-			p.name
+			coalesce(
+				nullif(trim(u.full_name), ''),
+				nullif(trim(
+					coalesce(u.last_name, '') || ' ' ||
+					coalesce(u.first_name, '') || ' ' ||
+					coalesce(u.middle_name, '')
+				), ''),
+				nullif(trim(e.work_email), ''),
+				'Сотрудник'
+			) AS full_name,
+			coalesce(p.name, '')
 		FROM employees AS e
-		JOIN users AS u ON u.id = e.user_id
-		JOIN positions AS p ON p.id = e.position_id
+		LEFT JOIN users AS u ON u.id = e.user_id
+		LEFT JOIN positions AS p ON p.id = e.position_id
 		WHERE e.company_id = ?
 			AND e.position_id = ?
 			AND e.status = 'active'
-			AND u.status = 'active'
-		ORDER BY lower(u.full_name)
+		ORDER BY lower(coalesce(
+			nullif(trim(u.full_name), ''),
+			nullif(trim(
+				coalesce(u.last_name, '') || ' ' ||
+				coalesce(u.first_name, '') || ' ' ||
+				coalesce(u.middle_name, '')
+			), ''),
+			nullif(trim(e.work_email), ''),
+			'Сотрудник'
+		))
 	`, companyID, positionID)
 	if err != nil {
 		return nil, err
@@ -621,15 +638,32 @@ func (s *Store) ActiveEmployees(
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			e.id,
-			u.full_name,
-			p.name
+			coalesce(
+				nullif(trim(u.full_name), ''),
+				nullif(trim(
+					coalesce(u.last_name, '') || ' ' ||
+					coalesce(u.first_name, '') || ' ' ||
+					coalesce(u.middle_name, '')
+				), ''),
+				nullif(trim(e.work_email), ''),
+				'Сотрудник'
+			) AS full_name,
+			coalesce(p.name, '')
 		FROM employees AS e
-		JOIN users AS u ON u.id = e.user_id
-		JOIN positions AS p ON p.id = e.position_id
+		LEFT JOIN users AS u ON u.id = e.user_id
+		LEFT JOIN positions AS p ON p.id = e.position_id
 		WHERE e.company_id = ?
 			AND e.status = 'active'
-			AND u.status = 'active'
-		ORDER BY lower(u.full_name)
+		ORDER BY lower(coalesce(
+			nullif(trim(u.full_name), ''),
+			nullif(trim(
+				coalesce(u.last_name, '') || ' ' ||
+				coalesce(u.first_name, '') || ' ' ||
+				coalesce(u.middle_name, '')
+			), ''),
+			nullif(trim(e.work_email), ''),
+			'Сотрудник'
+		))
 	`, companyID)
 	if err != nil {
 		return nil, err
@@ -817,10 +851,19 @@ func (s *Store) OffboardingSheetEmployee(
 	err := s.db.QueryRowContext(ctx, `
 		SELECT
 			e.id,
-			u.full_name,
+			coalesce(
+				nullif(trim(u.full_name), ''),
+				nullif(trim(
+					coalesce(u.last_name, '') || ' ' ||
+					coalesce(u.first_name, '') || ' ' ||
+					coalesce(u.middle_name, '')
+				), ''),
+				nullif(trim(e.work_email), ''),
+				'Сотрудник'
+			),
 			coalesce(p.name, '')
 		FROM employees AS e
-		JOIN users AS u ON u.id = e.user_id
+		LEFT JOIN users AS u ON u.id = e.user_id
 		LEFT JOIN positions AS p ON p.id = e.position_id
 		WHERE e.id = ?
 			AND e.company_id = ?

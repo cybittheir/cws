@@ -21,6 +21,9 @@ func TestNotificationTemplatesDefaultsAndCustomization(t *testing.T) {
 		domain.NotificationTemplateInvitation,
 		domain.NotificationTemplateBooking,
 		domain.NotificationTemplateEvent,
+		domain.NotificationTemplateDutyDayBefore,
+		domain.NotificationTemplateDutyHourBefore,
+		domain.NotificationTemplateDutyDepartmentDaily,
 	} {
 		template, err := svc.NotificationTemplate(ctx, 1, kind)
 		if err != nil {

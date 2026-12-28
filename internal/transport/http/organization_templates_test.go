@@ -241,6 +241,9 @@ func TestOrganizationNotificationTemplateSaveAllKinds(t *testing.T) {
 		domain.NotificationTemplateInvitation,
 		domain.NotificationTemplateBooking,
 		domain.NotificationTemplateEvent,
+		domain.NotificationTemplateDutyDayBefore,
+		domain.NotificationTemplateDutyHourBefore,
+		domain.NotificationTemplateDutyDepartmentDaily,
 	} {
 		subject := "Тема " + kind
 		body := "Текст " + kind + " для %NAME%"

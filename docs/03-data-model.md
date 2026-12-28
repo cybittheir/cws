@@ -41,7 +41,7 @@ Company
 | `duty_assignments` | График дежурств сотрудников: `company_id`, `employee_id`, даты начала и окончания (`date_start`, `date_end`, включительно), необязательное примечание (`note`), автор создания и последнего изменения |
 | `duty_history` | История изменений графика дежурств: `assignment_id`, `company_id`, `employee_id`, автор (`actor_user_id`), действие (`created`, `updated`, `deleted`), подробности изменения и время; записи сохраняются после удаления дежурства, параллельно изменения пишутся в `audit_logs` |
 | `company_links` | Внутренние сайты компании для виджета «Ссылки»: `company_id`, название (`title`) и абсолютный адрес (`url` с `http://` или `https://`), порядок по `id` |
-| `company_notification_templates` | Изменяемые шаблоны уведомлений организации: первичный ключ `(company_id, kind)`, где `kind` — `birthdays`, `vacations`, `invitation`, `booking` или `event`; тема (`subject`) и текст (`body`) с переменными `%NAME%`, `%FULLNAME%` и другими |
+| `company_notification_templates` | Изменяемые шаблоны уведомлений организации: первичный ключ `(company_id, kind)`, где `kind` — `birthdays`, `vacations`, `invitation`, `booking`, `event`, типы онбординга, а также `duty_day_before`, `duty_hour_before` и `duty_department_daily`; тема (`subject`) и текст (`body`) с переменными `%NAME%`, `%FULLNAME%` и другими |
 | `user_preferences` | Тема, язык, тихие часы, каналы уведомлений |
 | `audit_logs` | Неизменяемый журнал значимых действий |
 | `company_login_policies` | Настройки блокировки входа по паролю для компании: число неудачных попыток до блокировки M (по умолчанию 5) и длительность блокировки N в минутах (по умолчанию 60) |
