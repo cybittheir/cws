@@ -129,23 +129,41 @@ func TestBuildCalendarMarksDutyShiftTime(t *testing.T) {
 		}
 	})
 
-	t.Run("start time only is round-the-clock", func(t *testing.T) {
+	t.Run("start time only is round-the-clock with time on range edges", func(t *testing.T) {
 		input := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
 		input.Duties = []domain.DutyAssignment{{
-			ID: 2, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-22",
+			ID: 2, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-23",
 			DutyShiftStart: "07:00",
 		}}
 		view := BuildCalendar(input)
-		for _, date := range []string{"2026-12-21", "2026-12-22"} {
+		labels := map[string]string{
+			"2026-12-21": "круглосуточно, с 07:00",
+			"2026-12-22": "круглосуточно",
+			"2026-12-23": "до 07:00",
+		}
+		for date, wantLabel := range labels {
 			day := findWeekDay(t, view.Week, date)
 			if len(day.Duties) != 1 {
 				t.Fatalf("%s duties = %+v, want one", date, day.Duties)
 			}
 			duty := day.Duties[0]
 			if !duty.AllDay || duty.Mode != domain.DutyShiftModeDaily ||
-				duty.TimeLabel != "круглосуточно, с 07:00" {
-				t.Fatalf("%s daily duty = %+v", date, duty)
+				duty.TimeLabel != wantLabel {
+				t.Fatalf("%s daily duty = %+v, want label %q", date, duty, wantLabel)
 			}
+		}
+		if after := findWeekDay(t, view.Week, "2026-12-24"); len(after.Duties) != 0 {
+			t.Fatalf("day after daily range = %+v, want none", after.Duties)
+		}
+
+		singleInput := calendarTestInput(domain.CalendarViewWeek, anchor, domain.DefaultCalendarSettings(1))
+		singleInput.Duties = []domain.DutyAssignment{{
+			ID: 5, EmployeeName: "Петров Иван", DateStart: "2026-12-21", DateEnd: "2026-12-21",
+			DutyShiftStart: "07:00",
+		}}
+		single := findWeekDay(t, BuildCalendar(singleInput).Week, "2026-12-21")
+		if len(single.Duties) != 1 || single.Duties[0].TimeLabel != "круглосуточно, с 07:00 до 07:00" {
+			t.Fatalf("single-day daily duty = %+v", single.Duties)
 		}
 	})
 

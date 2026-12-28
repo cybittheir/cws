@@ -534,6 +534,16 @@ func (b calendarBuilder) dutiesOn(date time.Time) []CalendarDutyView {
 			case domain.DutyShiftModeDaily:
 				base.AllDay = true
 				base.StartTime = shift.Start
+				switch {
+				case assignment.DateStart == assignment.DateEnd:
+					base.TimeLabel = "круглосуточно, с " + shift.Start + " до " + shift.Start
+				case key == assignment.DateStart:
+					base.TimeLabel = "круглосуточно, с " + shift.Start
+				case key == assignment.DateEnd:
+					base.TimeLabel = "до " + shift.Start
+				default:
+					base.TimeLabel = "круглосуточно"
+				}
 				views = append(views, base)
 			default:
 				start := shift.StartMinutes()
